@@ -930,9 +930,16 @@ export function Office3DScene({
     scene.background = new THREE.Color(0x0b0b10);
     scene.fog = new THREE.FogExp2(0x0b0b10, 0.03);
 
+    const computeCameraFov = (w: number, h: number) => {
+      const aspect = Math.max(0.35, w / Math.max(1, h));
+      return aspect < 1 ? Math.min(62, Math.round(39 / Math.pow(aspect, 0.65))) : 39;
+    };
+
+    const initW = Math.max(1, container.clientWidth);
+    const initH = Math.max(1, container.clientHeight);
     const camera = new THREE.PerspectiveCamera(
-      39,
-      Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
+      computeCameraFov(initW, initH),
+      initW / initH,
       0.1,
       85
     );
@@ -940,7 +947,12 @@ export function Office3DScene({
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.domElement.style.position = 'absolute';
+    renderer.domElement.style.inset = '0';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
+    renderer.setSize(initW, initH, false);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1351,8 +1363,9 @@ export function Office3DScene({
       const w = Math.max(1, container.clientWidth);
       const h = Math.max(1, container.clientHeight);
       camera.aspect = w / h;
+      camera.fov = computeCameraFov(w, h);
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      renderer.setSize(w, h, false);
     });
     resizeObserver.observe(container);
 
@@ -1893,19 +1906,25 @@ export function Office3DScene({
         ? `${actText}${profile.currentTask ? ` · ${profile.currentTask}` : ''}`
         : `${actText} · Offline`;
 
-    // Prevent bubble from ever overlapping the top 3D viewport toolbar
+    // Keep bubbles clear of top 3D toolbar and inside horizontal edges on phones
     const clampedTop = Math.max(96, anchor.y);
+    const viewportW = mountRef.current?.clientWidth || 0;
+    const edgePad = viewportW < 640 ? 94 : 124;
+    const clampedX =
+      viewportW >= edgePad * 2 + 10 && anchor.x >= -24 && anchor.x <= viewportW + 24
+        ? Math.min(Math.max(edgePad, anchor.x), viewportW - edgePad)
+        : anchor.x;
 
     return (
       <button
         type="button"
         onClick={() => onSelectAgent(who)}
         style={{
-          left: `${anchor.x}px`,
+          left: `${clampedX}px`,
           top: `${clampedTop}px`,
           transform: 'translate(-50%, -100%)',
         }}
-        className={`pointer-events-auto absolute z-20 max-w-[238px] rounded-[13px] border px-2.5 py-1.5 text-left backdrop-blur-xl transition-all duration-150 ${
+        className={`pointer-events-auto absolute z-20 max-w-[180px] rounded-[13px] border px-2 py-1.5 text-left backdrop-blur-xl transition-all duration-150 sm:max-w-[238px] sm:px-2.5 ${
           isLive
             ? isHovered
               ? 'border-violet-300/85 bg-[#151122]/92 shadow-[0_10px_28px_rgba(139,92,246,0.52)] scale-[1.03]'
@@ -1936,7 +1955,7 @@ export function Office3DScene({
 
   return (
     <section
-      className="glass-card relative flex min-h-[190px] flex-1 flex-col overflow-hidden"
+      className="glass-card relative flex h-full min-h-[190px] flex-1 flex-col overflow-hidden"
       aria-label="Ruang Kantor 3D Interaktif"
     >
       {/* 3D WebGL Canvas Mount (touch-none so phone touch-orbit never conflicts with page scroll) */}
@@ -2099,7 +2118,7 @@ export function Office3DScene({
             ))}
           </div>
 
-          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto font-mono text-[10px]">
+          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto font-mono text-[9.5px] sm:text-[10px]">
             {ACTIVITY_OPTIONS.map((opt) => {
               const targetProf = activityAgent === 'priz' ? prizProfile : zuttaProfile;
               const active = (targetProf?.activity || 'auto') === opt.id;
@@ -2115,7 +2134,7 @@ export function Office3DScene({
                     else if (opt.id === 'working') onCameraPresetChange(activityAgent);
                     else if (opt.id === 'roaming') onCameraPresetChange('overview');
                   }}
-                  className={`flex shrink-0 items-center gap-1 rounded-[8px] border px-2 py-0.5 transition ${
+                  className={`flex shrink-0 items-center gap-1 rounded-[8px] border px-1.5 py-0.5 transition sm:px-2 ${
                     active
                       ? 'accent-pill-soft text-white'
                       : 'border-white/10 bg-white/[0.04] text-zinc-400 hover:border-white/25 hover:text-white'

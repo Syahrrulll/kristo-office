@@ -65,7 +65,7 @@ export function App() {
   const [studio3DMode, setStudio3DMode] = useState<Studio3DMode>(() => loadInitial3DMode());
   const [theme, setTheme] = useState<OfficeTheme>(() => loadInitialTheme());
   const [mobileTab, setMobileTab] = useState<MobileTab>('studio');
-  const { canNativeInstall, isInstalled, promptInstall } = usePwaInstall();
+  const { canNativeInstall, promptInstall } = usePwaInstall();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -323,7 +323,13 @@ export function App() {
 
   return (
     <AvatarProvider avatars={state.avatars}>
-      <div className="office-backdrop flex min-h-screen w-full max-w-[100vw] flex-col gap-2.5 overflow-x-hidden p-2.5 pb-20 sm:p-3.5 sm:pb-20 lg:h-screen lg:overflow-hidden lg:pb-3.5">
+      <div
+        className={`office-backdrop flex w-full max-w-[100vw] flex-col gap-1.5 overflow-x-hidden px-1.5 pt-[max(0.45rem,env(safe-area-inset-top))] sm:gap-2.5 sm:p-3.5 lg:static lg:h-screen lg:overflow-hidden lg:p-3.5 ${
+          mobileTab === 'studio'
+            ? 'fixed inset-0 h-[100dvh] overflow-hidden pb-[calc(4.05rem+env(safe-area-inset-bottom))]'
+            : 'min-h-[100dvh] pb-[calc(5rem+env(safe-area-inset-bottom))]'
+        }`}
+      >
         {/* Bar Atas */}
         <div className="shrink-0">
           <TopBar
@@ -335,7 +341,7 @@ export function App() {
             studio3DMode={studio3DMode}
             theme={theme}
             onCycleTheme={handleCycleTheme}
-            canInstallApp={canNativeInstall || !isInstalled}
+            canInstallApp={canNativeInstall}
             onInstallApp={handleInstallApp}
             onToggle3DMode={() =>
               update3DMode(studio3DMode === 'collapsed' ? 'compact' : 'collapsed')
@@ -367,22 +373,22 @@ export function App() {
         </section>
 
         {/* Baris 2 (Tengah, Area Terbesar): Collapsible 3D Studio + Papan Tugas 3 Kolom + Feed Aktivitas */}
-        <main className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 lg:grid-cols-12">
+        <main className="flex min-h-0 flex-1 flex-col gap-2.5 lg:grid lg:grid-cols-12">
           <div
             className={`${
-              mobileTab === 'studio' || mobileTab === 'tasks' ? 'flex' : 'hidden lg:flex'
+              mobileTab === 'studio' || mobileTab === 'tasks' ? 'flex flex-1' : 'hidden lg:flex'
             } min-h-0 flex-col gap-2.5 lg:col-span-8 xl:col-span-9`}
           >
-            {/* Collapsible 3D Studio Panel (Mobile: full immersive height on Studio tab!) */}
+            {/* Collapsible 3D Studio Panel (Mobile: TRUE 100% remaining fullscreen height!) */}
             <div
               className={`${
-                mobileTab === 'studio' ? 'flex' : 'hidden lg:flex'
+                mobileTab === 'studio' ? 'flex flex-1' : 'hidden lg:flex'
               } min-h-0 flex-col ${
                 studio3DMode === 'collapsed'
-                  ? 'lg:shrink-0'
+                  ? 'lg:flex-none lg:shrink-0'
                   : studio3DMode === 'expanded'
-                  ? 'h-[66dvh] min-h-[400px] lg:h-auto lg:flex-1'
-                  : 'h-[66dvh] min-h-[400px] lg:h-[225px] lg:min-h-0 lg:shrink-0'
+                  ? 'lg:h-auto lg:flex-1'
+                  : 'lg:h-[225px] lg:flex-none lg:shrink-0'
               }`}
             >
               {studio3DMode === 'collapsed' && (
@@ -419,7 +425,7 @@ export function App() {
                 <div
                   className={`${
                     studio3DMode === 'collapsed' ? 'flex lg:hidden' : 'flex'
-                  } h-full min-h-[380px] flex-1 flex-col lg:min-h-0`}
+                  } min-h-0 flex-1 flex-col`}
                 >
                   <Office3DScene
                     profiles={state.profiles}
