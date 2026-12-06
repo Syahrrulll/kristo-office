@@ -856,7 +856,14 @@ export function createVercelApp() {
       await updateAgentProfile(target, patch);
       const targetUser = await getUserByUsername(target);
       if (changes.length > 0 && targetUser) {
-        await addActivity(targetUser.name, targetUser.role, `memperbarui meja (${changes.join(' · ')})`, 'work');
+        const onlyActivityChange =
+          activity !== undefined && status === undefined && typeof currentTask !== 'string';
+        await addActivity(
+          targetUser.name,
+          targetUser.role,
+          `memperbarui meja (${changes.join(' · ')})`,
+          onlyActivityChange ? 'system' : 'work'
+        );
       }
 
       res.json({ ok: true, state: await getFullState() });

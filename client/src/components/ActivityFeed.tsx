@@ -31,6 +31,7 @@ const SYSTEM_CHURN_PATTERNS = [
   /kode masuk tanpa password/i,
   /mengacak ulang semua muse api token/i,
   /memperbarui muse api token/i,
+  /memperbarui meja \(aktivitas/i,
 ];
 
 function classifyEntry(item: ActivityEntry): 'work' | 'connection' | 'system' {

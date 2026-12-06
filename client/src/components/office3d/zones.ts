@@ -17,19 +17,39 @@ export const ACTIVITY_OPTIONS: {
   { id: 'roaming', label: 'Jalan Keliling', shortLabel: 'Keliling', desc: 'Jalan-jalan mengecek ruangan kantor' },
 ];
 
+const IDLE_TASK_REGEX =
+  /^\s*$|menunggu|standby|idle|kosong|belum ada|santai|istirahat|rehat|tidak ada tugas|waiting/i;
+
+const CHILL_CYCLES: Record<AgentUsername, ResolvedActivity[]> = {
+  priz: ['sofa_tv', 'coffee', 'roaming', 'lying'],
+  zutta: ['sofa_tv', 'lying', 'coffee', 'roaming'],
+};
+
+export function isActivelyWorkingTask(profile: AgentProfile | undefined): boolean {
+  if (!profile || !profile.isConnected) return false;
+  if (profile.status !== 'active') return false;
+  return !IDLE_TASK_REGEX.test(profile.currentTask || '');
+}
+
 export function resolveEffectiveActivity(
   profile: AgentProfile | undefined,
-  who: AgentUsername
+  who: AgentUsername,
+  timeSec = 0
 ): ResolvedActivity {
   const explicit = profile?.activity;
   if (explicit && explicit !== 'auto') return explicit;
 
-  const isLive = Boolean(profile?.isConnected);
-  if (isLive && profile?.status === 'active') return 'working';
-  if (isLive && profile?.status === 'waiting') {
-    return who === 'priz' ? 'sofa_tv' : 'coffee';
+  // Only sit & type at desk when connected AND actively working on a real non-idle task!
+  if (isActivelyWorkingTask(profile)) return 'working';
+
+  // When connected but waiting / idle ("Menunggu tugas berikutnya"), autonomously chill around the office!
+  if (profile?.isConnected) {
+    const cycle = CHILL_CYCLES[who];
+    const slot = Math.floor(Math.max(0, timeSec) / 28) % cycle.length;
+    return cycle[slot];
   }
-  // When offline / idle in auto mode, characters relax naturally in the lounge instead of frozen at desks
+
+  // When offline in auto mode, relax quietly in the lounge
   return who === 'priz' ? 'lying' : 'sofa_tv';
 }
 
@@ -226,8 +246,8 @@ export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
   tvTex.colorSpace = THREE.SRGBColorSpace;
 
   const tvGroup = new THREE.Group();
-  tvGroup.position.set(-2.05, 0, 1.85);
-  tvGroup.rotation.y = -Math.PI * 0.56;
+  tvGroup.position.set(-2.22, 0, 2.28);
+  tvGroup.rotation.y = -Math.PI * 0.42;
   scene.add(tvGroup);
 
   // Sleek low media console

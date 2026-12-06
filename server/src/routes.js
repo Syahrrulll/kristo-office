@@ -702,11 +702,13 @@ export function createApiRouter(realtime, { tunnel, discord } = {}) {
     updateAgentProfile(target, patch);
     const targetUser = getUserByUsername(target);
     if (changes.length > 0) {
+      const onlyActivityChange =
+        activity !== undefined && status === undefined && typeof currentTask !== 'string';
       addActivity(
         targetUser.name,
         targetUser.role,
         `memperbarui meja (${changes.join(' · ')})`,
-        'work'
+        onlyActivityChange ? 'system' : 'work'
       );
     }
 

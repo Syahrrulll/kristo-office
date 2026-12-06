@@ -872,6 +872,14 @@ export function Office3DScene({
   const autoOrbitRef = useRef(false);
   autoOrbitRef.current = autoOrbit;
   const [activityAgent, setActivityAgent] = useState<AgentUsername>('priz');
+  const [liveActivities, setLiveActivities] = useState<Record<AgentUsername, ResolvedActivity>>({
+    priz: 'working',
+    zutta: 'sofa_tv',
+  });
+  const liveActivitiesRef = useRef<Record<AgentUsername, ResolvedActivity>>({
+    priz: 'working',
+    zutta: 'sofa_tv',
+  });
 
   const targetCameraRef = useRef<{
     pos: THREE.Vector3;
@@ -1376,7 +1384,7 @@ export function Office3DScene({
     ): ResolvedActivity => {
       const status = profile?.status || 'offline';
       const isLive = Boolean(profile?.isConnected);
-      const activity = resolveEffectiveActivity(profile, who);
+      const activity = resolveEffectiveActivity(profile, who, t);
 
       // Keep characters clearly visible (0.58) when offline/resting, full 1.0 solid when live
       const targetPresence = isLive ? 1 : 0.58;
@@ -1680,11 +1688,16 @@ export function Office3DScene({
       const prizProf = curProfiles.find((p) => p.username === 'priz');
       const zuttaProf = curProfiles.find((p) => p.username === 'zutta');
 
-      const prizExpected = resolveEffectiveActivity(prizProf, 'priz');
-      const zuttaExpected = resolveEffectiveActivity(zuttaProf, 'zutta');
+      const prizExpected = resolveEffectiveActivity(prizProf, 'priz', t);
+      const zuttaExpected = resolveEffectiveActivity(zuttaProf, 'zutta', t);
 
       const prizAct = animateCharacter(prizRig, 'priz', prizProf, zuttaExpected, t, dt);
       const zuttaAct = animateCharacter(zuttaRig, 'zutta', zuttaProf, prizExpected, t, dt);
+
+      if (liveActivitiesRef.current.priz !== prizAct || liveActivitiesRef.current.zutta !== zuttaAct) {
+        liveActivitiesRef.current = { priz: prizAct, zutta: zuttaAct };
+        setLiveActivities({ priz: prizAct, zutta: zuttaAct });
+      }
 
       // Animate Coffee Bar espresso machine steam continuously
       coffeeHandles.espressoSteam.forEach((puff, idx) => {
@@ -1787,13 +1800,13 @@ export function Office3DScene({
       : 'bg-amber-400';
     const isHovered = hoveredAgent === who;
 
-    const effectiveAct = resolveEffectiveActivity(profile, who);
+    const effectiveAct = liveActivities[who] || resolveEffectiveActivity(profile, who);
     const actText = getActivityBadgeText(effectiveAct);
     const actionText =
       effectiveAct === 'working' && isLive
         ? profile.currentTask || (who === 'priz' ? 'Memantau tim' : 'Aktif bekerja')
         : isLive
-        ? actText
+        ? `${actText}${profile.currentTask ? ` · ${profile.currentTask}` : ''}`
         : `${actText} · Offline`;
 
     // Prevent bubble from ever overlapping the top 3D viewport toolbar
