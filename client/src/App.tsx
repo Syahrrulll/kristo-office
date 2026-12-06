@@ -1,0 +1,464 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Box, ChevronDown, Maximize2, Radio } from 'lucide-react';
+import { ActivityFeed } from './components/ActivityFeed';
+import { CustomAvatarModal } from './components/CustomAvatarModal';
+import { DeskDrawer } from './components/DeskDrawer';
+import { IncomePanel } from './components/IncomePanel';
+import { KanbanBoard } from './components/KanbanBoard';
+import { LoginScreen } from './components/LoginScreen';
+import { MuseConnectModal } from './components/MuseConnectModal';
+import { Office3DScene, type CameraPreset } from './components/Office3DScene';
+import { ProfileCard } from './components/ProfileCard';
+import { ServerStatusCard } from './components/ServerStatusCard';
+import { TaskModal } from './components/TaskModal';
+import { TopBar, type Studio3DMode } from './components/TopBar';
+import { useOfficeSocket } from './hooks/useOfficeSocket';
+import { getSavedToken, officeApi, saveToken } from './lib/api';
+import { AvatarProvider } from './lib/avatars';
+import type {
+  AgentProfile,
+  AgentStatus,
+  AgentUsername,
+  AuthUser,
+  FinanceData,
+  OfficeState,
+  OfficeTask,
+  TaskCategory,
+  TaskColumn,
+  TaskPriority,
+} from './types';
+
+const STUDIO_MODE_KEY = 'kristo_office_3d_mode';
+
+function loadInitial3DMode(): Studio3DMode {
+  try {
+    const saved = localStorage.getItem(STUDIO_MODE_KEY);
+    if (saved === 'collapsed' || saved === 'compact' || saved === 'expanded') return saved;
+  } catch {
+    // ignore
+  }
+  return 'compact';
+}
+
+export function App() {
+  const [sessionToken, setSessionToken] = useState<string | null>(() => getSavedToken());
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [state, setState] = useState<OfficeState | null>(null);
+  const [booting, setBooting] = useState<boolean>(() => Boolean(getSavedToken()));
+
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('overview');
+  const [studio3DMode, setStudio3DMode] = useState<Studio3DMode>(() => loadInitial3DMode());
+
+  const [deskUsername, setDeskUsername] = useState<AgentUsername | null>(null);
+  const [taskModalMode, setTaskModalMode] = useState<'create' | 'edit' | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
+  const [museModalOpen, setMuseModalOpen] = useState(false);
+  const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const update3DMode = useCallback((next: Studio3DMode) => {
+    setStudio3DMode(next);
+    try {
+      localStorage.setItem(STUDIO_MODE_KEY, next);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const showToast = useCallback((text: string) => {
+    setToast(text);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('pair')) {
+      saveToken(null);
+      setSessionToken(null);
+      setUser(null);
+      setState(null);
+      setBooting(false);
+      return;
+    }
+
+    if (!sessionToken) {
+      setBooting(false);
+      return;
+    }
+    let cancelled = false;
+    Promise.all([officeApi.me(), officeApi.getState()])
+      .then(([meRes, officeState]) => {
+        if (cancelled) return;
+        setUser(meRes.user);
+        setState(officeState);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        saveToken(null);
+        setSessionToken(null);
+        setUser(null);
+        setState(null);
+      })
+      .finally(() => {
+        if (!cancelled) setBooting(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionToken]);
+
+  const handleStateSync = useCallback(
+    (nextState: OfficeState, eventMeta?: { kind?: string; username?: string; name?: string }) => {
+      setState(nextState);
+      if (eventMeta?.kind === 'muse:online' && eventMeta.name) {
+        showToast(`${eventMeta.name} terhubung live ke kantor`);
+      } else if (eventMeta?.kind === 'muse:offline' && eventMeta.name) {
+        showToast(`${eventMeta.name} terputus (offline)`);
+      }
+    },
+    [showToast]
+  );
+
+  const handleSessionInvalid = useCallback(() => {
+    saveToken(null);
+    setSessionToken(null);
+    setUser(null);
+    setState(null);
+  }, []);
+
+  const socketStatus = useOfficeSocket(
+    user ? sessionToken : null,
+    handleStateSync,
+    handleSessionInvalid
+  );
+
+  const handleLoginSuccess = (token: string, loggedUser: AuthUser, initialState: OfficeState) => {
+    saveToken(token);
+    setSessionToken(token);
+    setUser(loggedUser);
+    setState(initialState);
+    showToast(`Masuk sebagai ${loggedUser.name}`);
+  };
+
+  const handleLogout = async () => {
+    try {
+      await officeApi.logout();
+    } catch {
+      // proceed with client logout
+    }
+    saveToken(null);
+    setSessionToken(null);
+    setUser(null);
+    setState(null);
+    setDeskUsername(null);
+    setMuseModalOpen(false);
+    setAvatarModalOpen(false);
+  };
+
+  const handleQuickStatus = async (username: AgentUsername, status: AgentStatus) => {
+    const res = await officeApi.updateProfile(username, { status });
+    setState(res.state);
+  };
+
+  const handleSaveDesk = async (
+    username: AgentUsername,
+    patch: { status: AgentStatus; currentTask: string; lastCompleted: string; deskNote: string }
+  ) => {
+    const res = await officeApi.updateProfile(username, patch);
+    setState(res.state);
+  };
+
+  const handleCreateTask = async (payload: {
+    title: string;
+    description: string;
+    owner: AgentUsername;
+    category: TaskCategory;
+    priority: TaskPriority;
+    columnStatus: TaskColumn;
+    dueDate: string;
+    resultSummary: string;
+  }) => {
+    const res = await officeApi.createTask(payload);
+    setState(res.state);
+  };
+
+  const handleUpdateTask = async (
+    id: number,
+    patch: {
+      title: string;
+      description: string;
+      owner: AgentUsername;
+      category: TaskCategory;
+      priority: TaskPriority;
+      columnStatus: TaskColumn;
+      dueDate: string;
+      resultSummary: string;
+    }
+  ) => {
+    const res = await officeApi.updateTask(id, patch);
+    setState(res.state);
+  };
+
+  const handleMoveTask = async (task: OfficeTask, nextColumn: TaskColumn) => {
+    const res = await officeApi.updateTask(task.id, { columnStatus: nextColumn });
+    setState(res.state);
+  };
+
+  const handleAddTimeline = async (id: number, action: string) => {
+    const res = await officeApi.addTaskTimeline(id, action);
+    setState(res.state);
+  };
+
+  const handleDeleteTask = async (id: number) => {
+    const res = await officeApi.deleteTask(id);
+    setState(res.state);
+  };
+
+  const handlePostActivity = async (message: string) => {
+    const res = await officeApi.postActivity(message);
+    setState(res.state);
+  };
+
+  const handleUpdateFinance = async (patch: Partial<Omit<FinanceData, 'updatedAt'>>) => {
+    const res = await officeApi.updateFinance(patch);
+    setState(res.state);
+  };
+
+  const handleUpdateServer = async (patch: { isOnline?: boolean; pid?: number; note?: string }) => {
+    const res = await officeApi.updateServerStatus(patch);
+    setState(res.state);
+  };
+
+  const focusCameraOn = (preset: CameraPreset) => {
+    if (studio3DMode === 'collapsed') {
+      update3DMode('compact');
+    }
+    setCameraPreset(preset);
+  };
+
+  if (booting) {
+    return (
+      <div className="office-backdrop flex min-h-screen items-center justify-center">
+        <div className="glass-card flex items-center gap-3 px-5 py-4 text-sm text-zinc-300">
+          <span className="h-2.5 w-2.5 animate-ping rounded-full bg-violet-400" />
+          Memuat Kristo Office...
+        </div>
+      </div>
+    );
+  }
+
+  if (!user || !state) {
+    return <LoginScreen onSuccess={handleLoginSuccess} />;
+  }
+
+  const activeDeskProfile: AgentProfile | null =
+    state.profiles.find((p) => p.username === deskUsername) || null;
+
+  const selectedTask: OfficeTask | null =
+    state.tasks.find((t) => t.id === selectedTaskId) || null;
+
+  const liveOnlineCount = state.profiles.filter((p) => p.isConnected).length;
+
+  return (
+    <AvatarProvider avatars={state.avatars}>
+      <div className="office-backdrop flex min-h-screen flex-col gap-2.5 p-3 sm:p-3.5 lg:h-screen lg:overflow-hidden">
+        {/* Bar Atas */}
+        <div className="shrink-0">
+          <TopBar
+            user={user}
+            profiles={state.profiles}
+            socketStatus={socketStatus}
+            tunnel={state.tunnel}
+            studio3DMode={studio3DMode}
+            onToggle3DMode={() =>
+              update3DMode(studio3DMode === 'collapsed' ? 'compact' : 'collapsed')
+            }
+            onOpenMuseConnect={() => setMuseModalOpen(true)}
+            onOpenCustomAvatars={() => setAvatarModalOpen(true)}
+            onLogout={handleLogout}
+          />
+        </div>
+
+        {/* Baris 1: DUA KARTU PROFIL BERDAMPINGAN — Priz (Bos) kiri, Zutta (Karyawan) kanan */}
+        <section
+          className="grid shrink-0 grid-cols-1 gap-2.5 md:grid-cols-2"
+          aria-label="Profil Tim"
+        >
+          {state.profiles.map((profile) => (
+            <ProfileCard
+              key={profile.username}
+              profile={profile}
+              currentUser={user}
+              isCameraFocused={studio3DMode !== 'collapsed' && cameraPreset === profile.username}
+              onFocus3D={(who) => focusCameraOn(who)}
+              onOpenDesk={(p) => setDeskUsername(p.username)}
+              onQuickStatus={handleQuickStatus}
+            />
+          ))}
+        </section>
+
+        {/* Baris 2 (Tengah, Area Terbesar): Collapsible 3D Studio + Papan Tugas 3 Kolom (Kiri) + Feed Aktivitas (Kanan) */}
+        <main className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 lg:grid-cols-12">
+          <div className="flex min-h-0 flex-col gap-2.5 lg:col-span-8 xl:col-span-9">
+            {/* Collapsible 3D Studio Panel */}
+            {studio3DMode === 'collapsed' ? (
+              <div className="glass-card flex shrink-0 items-center justify-between gap-2 px-3.5 py-2">
+                <div className="flex items-center gap-2.5">
+                  <Box className="h-3.5 w-3.5 text-violet-400" />
+                  <span className="label-caps">3D Studio Kantor</span>
+                  <span className="hidden font-mono text-[10px] text-zinc-500 sm:inline">
+                    · Diciutkan ({liveOnlineCount}/2 karakter terhubung)
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => update3DMode('compact')}
+                    className="btn-glass flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium"
+                  >
+                    <ChevronDown className="h-3.5 w-3.5 text-violet-300" />
+                    Buka 3D
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => update3DMode('expanded')}
+                    className="btn-purple flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium"
+                  >
+                    <Maximize2 className="h-3 w-3" />
+                    Fokus 3D
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div
+                className={`flex min-h-0 flex-col ${
+                  studio3DMode === 'expanded'
+                    ? 'h-[420px] lg:h-auto lg:flex-1'
+                    : 'h-[235px] lg:h-[225px] shrink-0'
+                }`}
+              >
+                <Office3DScene
+                  profiles={state.profiles}
+                  tasks={state.tasks}
+                  finance={state.finance}
+                  serverStatus={state.serverStatus}
+                  cameraPreset={cameraPreset}
+                  onCameraPresetChange={setCameraPreset}
+                  expanded={studio3DMode === 'expanded'}
+                  onToggleExpand={() =>
+                    update3DMode(studio3DMode === 'expanded' ? 'compact' : 'expanded')
+                  }
+                  onCollapse={() => update3DMode('collapsed')}
+                  onSelectAgent={(who) => {
+                    setCameraPreset(who);
+                    setDeskUsername(who);
+                  }}
+                />
+              </div>
+            )}
+
+            {/* Papan Tugas 3 Kolom */}
+            {studio3DMode !== 'expanded' && (
+              <div className="flex min-h-0 flex-1 flex-col">
+                <KanbanBoard
+                  tasks={state.tasks}
+                  onCreateClick={() => {
+                    setSelectedTaskId(null);
+                    setTaskModalMode('create');
+                  }}
+                  onSelectTask={(task) => {
+                    setSelectedTaskId(task.id);
+                    setTaskModalMode('edit');
+                  }}
+                  onMoveTask={handleMoveTask}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Right Column: Full-height Real-Time Activity Feed */}
+          <div className="flex min-h-0 flex-col lg:col-span-4 xl:col-span-3">
+            <ActivityFeed
+              activities={state.activities}
+              currentUser={user}
+              onPostActivity={handlePostActivity}
+            />
+          </div>
+        </main>
+
+        {/* Baris 3 (Bawah): Panel Pemasukan PR.SOCIAL + Status Server Downloader */}
+        <footer className="grid shrink-0 grid-cols-1 gap-2.5 lg:grid-cols-12">
+          <div className="lg:col-span-8 xl:col-span-9">
+            <IncomePanel finance={state.finance} onUpdate={handleUpdateFinance} />
+          </div>
+          <div className="lg:col-span-4 xl:col-span-3">
+            <ServerStatusCard
+              server={state.serverStatus}
+              onFocus3D={() => focusCameraOn('server')}
+              onUpdate={handleUpdateServer}
+            />
+          </div>
+        </footer>
+
+        {/* Desk & Activity Log Drawer */}
+        <DeskDrawer
+          profile={activeDeskProfile}
+          activities={state.activities}
+          currentUser={user}
+          onClose={() => setDeskUsername(null)}
+          onStateChange={(next) => setState(next)}
+          onSave={handleSaveDesk}
+        />
+
+        {/* Task Modal */}
+        <TaskModal
+          mode={taskModalMode}
+          task={selectedTask}
+          onClose={() => {
+            setTaskModalMode(null);
+            setSelectedTaskId(null);
+          }}
+          onCreate={handleCreateTask}
+          onUpdate={handleUpdateTask}
+          onAddTimeline={handleAddTimeline}
+          onDelete={handleDeleteTask}
+        />
+
+        {/* Muse Connect, Public Tunnel, Security & Discord Bridge Modal */}
+        <MuseConnectModal
+          open={museModalOpen}
+          currentUser={user}
+          profiles={state.profiles}
+          tunnel={state.tunnel}
+          discord={state.discord}
+          onClose={() => setMuseModalOpen(false)}
+          onStateChange={(next) => setState(next)}
+        />
+
+        {/* Custom Character Avatar Upload Modal */}
+        <CustomAvatarModal
+          open={avatarModalOpen}
+          currentUser={user}
+          onClose={() => setAvatarModalOpen(false)}
+          onStateChange={(next) => {
+            setState(next);
+            showToast('Foto karakter diperbarui secara real-time');
+          }}
+        />
+
+        {/* Live Toast */}
+        {toast && (
+          <div className="pointer-events-none fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-[14px] border border-violet-400/45 bg-[#14111d]/95 px-4 py-2.5 text-xs font-medium text-violet-100 shadow-[0_12px_36px_rgba(124,58,237,0.4)] backdrop-blur-xl">
+            <Radio className="h-3.5 w-3.5 text-violet-400" />
+            <span>{toast}</span>
+          </div>
+        )}
+      </div>
+    </AvatarProvider>
+  );
+}
+
+export default App;

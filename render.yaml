@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: kristo-office
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: KRISTO_PASSWORD
+        sync: false
+      - key: PRIZ_PASSWORD
+        sync: false
+      - key: ZUTTA_PASSWORD
+        sync: false

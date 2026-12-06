@@ -1,0 +1,17 @@
+{
+  "name": "kristo-office",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kristo Office — Virtual office monitoring dashboard for Priz (Bos) and Zutta (Karyawan) with real-time Muse login",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "dev": "concurrently -k -n SERVER,CLIENT -c magenta,cyan \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server run start",
+    "muse:priz": "node scripts/muse-client.mjs priz",
+    "muse:zutta": "node scripts/muse-client.mjs zutta"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+server/node_modules/
+client/node_modules/
+
+# Production build outputs
+client/dist/
+
+# Local SQLite database, uploaded avatars & secrets (NEVER commit!)
+server/data/
+.env
+.env.*
+
+# Local Windows tunnel binary (downloaded locally only)
+server/bin/
+
+# Logs & OS junk
+*.log
+.DS_Store
+Thumbs.db
