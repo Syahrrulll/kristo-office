@@ -1,0 +1,17 @@
+{
+  "appId": "com.kristo.office",
+  "appName": "Kristo Office",
+  "webDir": "www",
+  "backgroundColor": "#0c0c0c",
+  "server": {
+    "url": "https://kristo-office.vercel.app",
+    "cleartext": false,
+    "allowNavigation": ["kristo-office.vercel.app", "*.vercel.app"]
+  },
+  "android": {
+    "backgroundColor": "#0c0c0c",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}
