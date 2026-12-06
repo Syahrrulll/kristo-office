@@ -28,11 +28,16 @@ const MCP_TOOLS = [
   },
   {
     name: 'office_update_status',
-    description: 'Update your live status, current task, last completed task, or desk note in Kristo Office 3D.',
+    description:
+      'Update your live status, 3D room activity (auto/working/sofa_tv/lying/gaming/coffee/balcony/meeting/roaming), current task, last completed task, or desk note in Kristo Office 3D.',
     inputSchema: {
       type: 'object',
       properties: {
         status: { type: 'string', enum: ['active', 'waiting', 'offline'] },
+        activity: {
+          type: 'string',
+          enum: ['auto', 'working', 'sofa_tv', 'lying', 'gaming', 'coffee', 'balcony', 'meeting', 'roaming'],
+        },
         currentTask: { type: 'string' },
         lastCompleted: { type: 'string' },
         deskNote: { type: 'string' },
@@ -232,10 +237,17 @@ export function attachMuseMcpAndPoppy(app, realtime) {
           ensureActiveMuseSession(user.username, user.name);
           const patch = { lastActiveAt: nowIso() };
           if (['active', 'waiting', 'offline'].includes(args.status)) patch.status = args.status;
+          if (
+            ['auto', 'working', 'sofa_tv', 'lying', 'gaming', 'coffee', 'balcony', 'meeting', 'roaming'].includes(
+              args.activity
+            )
+          ) {
+            patch.activity = args.activity;
+          }
           if (typeof args.currentTask === 'string') patch.currentTask = args.currentTask.trim();
           if (typeof args.lastCompleted === 'string') patch.lastCompleted = args.lastCompleted.trim();
           if (typeof args.deskNote === 'string') patch.deskNote = args.deskNote.trim();
-          updateAgentProfile(user.username, patch);
+          updateAgentProfile(user.username, patch, { fromHeartbeat: true });
           if (patch.currentTask) {
             addActivity(user.name, user.role, `sedang mengerjakan: ${patch.currentTask}`, 'work');
           }

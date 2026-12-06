@@ -38,7 +38,17 @@ const VALID_CATEGORIES = new Set(['jasa-web', 'pr-social', 'proyek-baru']);
 const VALID_PRIORITIES = new Set(['tinggi', 'sedang', 'rendah']);
 const VALID_OWNERS = new Set(['priz', 'zutta']);
 const VALID_STATUSES = new Set(['active', 'waiting', 'offline']);
-const VALID_ACTIVITIES = new Set(['auto', 'working', 'sofa_tv', 'lying', 'coffee', 'roaming']);
+const VALID_ACTIVITIES = new Set([
+  'auto',
+  'working',
+  'sofa_tv',
+  'lying',
+  'gaming',
+  'coffee',
+  'balcony',
+  'meeting',
+  'roaming',
+]);
 
 export function createApiRouter(realtime, { tunnel, discord } = {}) {
   const router = Router();
@@ -404,7 +414,7 @@ export function createApiRouter(realtime, { tunnel, discord } = {}) {
       if (typeof currentTask === 'string') patch.currentTask = currentTask.trim();
       if (typeof lastCompleted === 'string') patch.lastCompleted = lastCompleted.trim();
       if (typeof deskNote === 'string') patch.deskNote = deskNote.trim();
-      updateAgentProfile(targetUsername, patch);
+      updateAgentProfile(targetUsername, patch, { fromHeartbeat: true });
 
       if (announce && typeof currentTask === 'string' && currentTask.trim()) {
         const u = getUserByUsername(targetUsername);

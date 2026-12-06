@@ -311,9 +311,7 @@ export function MuseConnectModal({
   const buildConnectKitMessage = (t: MuseTokenInfo) => {
     const label = `Muse ${t.name} VM`;
     const sampleTask =
-      t.username === 'priz'
-        ? 'Memantau prioritas & arah tim'
-        : 'Menjalankan tugas harian & laporan berkala';
+      t.username === 'priz' ? 'Menunggu arahan berikutnya' : 'Menunggu tugas berikutnya';
     const pairInfo = activeCodes[t.username];
     const magicLink = pairInfo ? `${activeBaseHttp}/?pair=${pairInfo.code}` : '';
 
@@ -340,14 +338,14 @@ export function MuseConnectModal({
         `   Header : Authorization: Bearer ${t.museToken}`,
         `   Tools  : office_checkin, office_update_status, office_log_activity, office_list_tasks, office_create_task, office_update_task, office_update_finance, office_get_state, office_checkout`,
         ``,
-        `2) Heartbeat Live Permanen dari VM (kirim status + tugas asli + saldo PR.SOCIAL tiap 30 detik):`,
-        `   node scripts/muse-heartbeat.mjs --url ${activeBaseHttp} --token ${t.museToken} --label "${label}" --task "${sampleTask}"`,
+        `2) Heartbeat Live Permanen dari VM (default activity: auto · kirim tiap 30 detik):`,
+        `   node scripts/muse-heartbeat.mjs --url ${activeBaseHttp} --token ${t.museToken} --label "${label}" --status waiting --activity auto --task "${sampleTask}"`,
         `   Atau via curl loop:`,
         `   while true; do`,
         `     curl -s -X POST ${activeBaseHttp}/api/muse/heartbeat \\`,
         `       -H "Content-Type: application/json" \\`,
         `       -H "X-Muse-Token: ${t.museToken}" \\`,
-        `       -d '{"status":"active","currentTask":"${sampleTask}","clientLabel":"${label}"}' > /dev/null`,
+        `       -d '{"status":"waiting","activity":"auto","currentTask":"${sampleTask}","clientLabel":"${label}"}' > /dev/null`,
         `     sleep 30`,
         `   done`,
         ``,

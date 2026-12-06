@@ -48,14 +48,27 @@ const VALID_CATEGORIES = new Set(['jasa-web', 'pr-social', 'proyek-baru']);
 const VALID_PRIORITIES = new Set(['tinggi', 'sedang', 'rendah']);
 const VALID_OWNERS = new Set(['priz', 'zutta']);
 const VALID_STATUSES = new Set(['active', 'waiting', 'offline']);
-const VALID_ACTIVITIES = new Set(['auto', 'working', 'sofa_tv', 'lying', 'coffee', 'roaming']);
+const VALID_ACTIVITIES = new Set([
+  'auto',
+  'working',
+  'sofa_tv',
+  'lying',
+  'gaming',
+  'coffee',
+  'balcony',
+  'meeting',
+  'roaming',
+]);
 
 const ACTIVITY_LABELS = {
   auto: 'Otomatis',
   working: 'Kerja di Meja',
   sofa_tv: 'Nonton TV di Sofa',
-  lying: 'Baring / Rebahan',
+  lying: 'Baring / Istirahat',
+  gaming: 'Main Game di Ruang Santai',
   coffee: 'Ngopi di Pantry',
+  balcony: 'Santai di Balkon',
+  meeting: 'Diskusi di Ruang Meeting',
   roaming: 'Keliling Kantor',
 };
 
@@ -74,12 +87,16 @@ const MCP_TOOLS = [
   },
   {
     name: 'office_update_status',
-    description: 'Update your live status, 3D room activity (working/sofa_tv/lying/coffee/roaming/auto), current task, last completed task, or desk note in Kristo Office 3D.',
+    description:
+      'Update your live status, 3D room activity (auto/working/sofa_tv/lying/gaming/coffee/balcony/meeting/roaming), current task, last completed task, or desk note in Kristo Office 3D.',
     inputSchema: {
       type: 'object',
       properties: {
         status: { type: 'string', enum: ['active', 'waiting', 'offline'] },
-        activity: { type: 'string', enum: ['auto', 'working', 'sofa_tv', 'lying', 'coffee', 'roaming'] },
+        activity: {
+          type: 'string',
+          enum: ['auto', 'working', 'sofa_tv', 'lying', 'gaming', 'coffee', 'balcony', 'meeting', 'roaming'],
+        },
         currentTask: { type: 'string' },
         lastCompleted: { type: 'string' },
         deskNote: { type: 'string' },
@@ -615,7 +632,7 @@ export function createVercelApp() {
         if (typeof currentTask === 'string') patch.currentTask = currentTask.trim();
         if (typeof lastCompleted === 'string') patch.lastCompleted = lastCompleted.trim();
         if (typeof deskNote === 'string') patch.deskNote = deskNote.trim();
-        await updateAgentProfile(targetUsername, patch);
+        await updateAgentProfile(targetUsername, patch, { fromHeartbeat: true });
 
         if (announce && typeof currentTask === 'string' && currentTask.trim()) {
           const u = await getUserByUsername(targetUsername);
@@ -1207,11 +1224,17 @@ export function createVercelApp() {
           const label = String(args.clientLabel || `Muse ${user.name} MCP`).slice(0, 64);
           await ensureActiveMuseSessionPg(user.username, user.name, label);
           if (VALID_OWNERS.has(user.username)) {
-            await updateAgentProfile(user.username, {
-              status: args.status === 'waiting' ? 'waiting' : 'active',
-              currentTask: typeof args.currentTask === 'string' && args.currentTask.trim() ? args.currentTask.trim() : undefined,
-              lastActiveAt: nowIso(),
-            });
+            await updateAgentProfile(
+              user.username,
+              {
+                status: args.status === 'waiting' ? 'waiting' : 'active',
+                activity: 'auto',
+                currentTask:
+                  typeof args.currentTask === 'string' && args.currentTask.trim() ? args.currentTask.trim() : undefined,
+                lastActiveAt: nowIso(),
+              },
+              { fromHeartbeat: true }
+            );
           }
           await addActivity(user.name, user.role, `check-in ke kantor 3D via MCP (${label})`, 'connection');
           return okText({ ok: true, message: `${user.name} sekarang ONLINE di Kristo Office 3D.` });
@@ -1226,7 +1249,7 @@ export function createVercelApp() {
             if (typeof args.currentTask === 'string') patch.currentTask = args.currentTask.trim();
             if (typeof args.lastCompleted === 'string') patch.lastCompleted = args.lastCompleted.trim();
             if (typeof args.deskNote === 'string') patch.deskNote = args.deskNote.trim();
-            await updateAgentProfile(user.username, patch);
+            await updateAgentProfile(user.username, patch, { fromHeartbeat: true });
             if (patch.currentTask) {
               await addActivity(user.name, user.role, `sedang mengerjakan: ${patch.currentTask}`, 'work');
             }

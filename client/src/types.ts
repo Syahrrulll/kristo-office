@@ -1,7 +1,16 @@
 export type UserRole = 'owner' | 'bos' | 'karyawan';
 export type AgentUsername = 'priz' | 'zutta';
 export type AgentStatus = 'active' | 'waiting' | 'offline';
-export type AgentActivity = 'auto' | 'working' | 'sofa_tv' | 'lying' | 'coffee' | 'roaming';
+export type AgentActivity =
+  | 'auto'
+  | 'working'
+  | 'sofa_tv'
+  | 'lying'
+  | 'gaming'
+  | 'coffee'
+  | 'balcony'
+  | 'meeting'
+  | 'roaming';
 export type TaskCategory = 'jasa-web' | 'pr-social' | 'proyek-baru';
 export type TaskPriority = 'tinggi' | 'sedang' | 'rendah';
 export type TaskColumn = 'antrean' | 'dikerjakan' | 'selesai';

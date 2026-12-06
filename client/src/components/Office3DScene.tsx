@@ -2,7 +2,24 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Box, Camera, ChevronUp, Coffee, Maximize2, Minimize2, Orbit, Radio, RotateCcw, Sofa, Tv } from 'lucide-react';
+import {
+  Box,
+  Camera,
+  ChevronUp,
+  Coffee,
+  Expand,
+  Gamepad2,
+  Maximize2,
+  Minimize2,
+  Orbit,
+  Radio,
+  RotateCcw,
+  Shrink,
+  Sofa,
+  Trees,
+  Tv,
+  Users,
+} from 'lucide-react';
 import type { AgentActivity, AgentProfile, AgentUsername, FinanceData, OfficeTask, ServerStatusData } from '../types';
 import { AvatarBadge } from './AvatarBadge';
 import {
@@ -14,8 +31,14 @@ import {
   drawWallBoardCanvas,
 } from './office3d/materials';
 import {
+  buildArchitecturalPartitions,
+  buildExpandedRooms,
+  drawGamingScreenCanvas,
+} from './office3d/rooms';
+import {
   ACTIVITY_OPTIONS,
   CAT_WAYPOINTS,
+  CHAIR_REST_GRACE_SEC,
   ROAMING_WAYPOINTS,
   buildCoffeeBarZone,
   buildLoungeAndTvZone,
@@ -27,7 +50,18 @@ import {
   type ResolvedActivity,
 } from './office3d/zones';
 
-export type CameraPreset = 'overview' | 'priz' | 'zutta' | 'lounge' | 'pantry' | 'cat' | 'server' | 'top';
+export type CameraPreset =
+  | 'overview'
+  | 'priz'
+  | 'zutta'
+  | 'meeting'
+  | 'lounge'
+  | 'rest'
+  | 'pantry'
+  | 'balcony'
+  | 'cat'
+  | 'server'
+  | 'top';
 
 interface Office3DSceneProps {
   profiles: AgentProfile[];
@@ -89,14 +123,17 @@ interface CharacterRig {
 }
 
 const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
-  overview: { pos: [0.4, 5.4, 8.9], target: [0.0, 0.85, -0.5] },
-  priz: { pos: [-1.8, 2.3, 1.35], target: [-3.55, 1.15, -1.95] },
-  zutta: { pos: [1.8, 2.3, 1.35], target: [3.45, 1.15, -1.85] },
-  lounge: { pos: [-1.4, 2.45, 5.95], target: [-5.1, 0.75, 2.45] },
-  pantry: { pos: [2.2, 2.55, 5.65], target: [5.75, 0.95, 2.35] },
-  cat: { pos: [0.55, 1.35, 3.25], target: [-1.05, 0.28, 1.45] },
-  server: { pos: [3.9, 2.6, 0.25], target: [6.45, 1.25, -4.35] },
-  top: { pos: [0.0, 14.8, 2.8], target: [0.0, 0.2, -0.5] },
+  overview: { pos: [0.5, 8.6, 13.8], target: [0.0, 0.8, -0.4] },
+  priz: { pos: [-1.1, 2.35, 0.25], target: [-2.55, 1.15, -3.55] },
+  zutta: { pos: [1.1, 2.35, 0.25], target: [2.55, 1.15, -3.55] },
+  meeting: { pos: [-4.4, 3.0, -0.6], target: [-8.4, 1.05, -4.3] },
+  lounge: { pos: [-4.2, 2.65, 7.2], target: [-8.6, 0.8, 3.55] },
+  rest: { pos: [0.6, 3.1, 1.6], target: [0.3, 0.65, 5.85] },
+  pantry: { pos: [4.4, 2.75, 5.6], target: [8.8, 0.95, 2.15] },
+  balcony: { pos: [4.2, 2.8, 8.8], target: [8.3, 0.85, 6.1] },
+  cat: { pos: [-0.2, 1.45, 3.45], target: [-1.85, 0.28, 1.45] },
+  server: { pos: [4.8, 2.75, -0.4], target: [8.5, 1.25, -5.6] },
+  top: { pos: [0.0, 21.5, 3.2], target: [0.0, 0.2, 0.0] },
 };
 
 function buildWorkstationAndCharacter(
@@ -871,25 +908,70 @@ export function Office3DScene({
   onChangeActivity,
   onPetCat,
 }: Office3DSceneProps) {
+  const sectionRef = useRef<HTMLElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef({ profiles, tasks, finance, serverStatus });
   stateRef.current = { profiles, tasks, finance, serverStatus };
   const onPetCatRef = useRef(onPetCat);
   onPetCatRef.current = onPetCat;
   const idleStartRef = useRef<Record<AgentUsername, number | null>>({ priz: null, zutta: null });
+  const wasWorkingRef = useRef<Record<AgentUsername, boolean>>({ priz: false, zutta: false });
 
+  const [isFullscreen3D, setIsFullscreen3D] = useState(false);
   const [autoOrbit, setAutoOrbit] = useState(false);
   const autoOrbitRef = useRef(false);
   autoOrbitRef.current = autoOrbit;
   const [activityAgent, setActivityAgent] = useState<AgentUsername>('priz');
   const [liveActivities, setLiveActivities] = useState<Record<AgentUsername, ResolvedActivity>>({
-    priz: 'working',
-    zutta: 'sofa_tv',
+    priz: 'sofa_tv',
+    zutta: 'gaming',
   });
   const liveActivitiesRef = useRef<Record<AgentUsername, ResolvedActivity>>({
-    priz: 'working',
-    zutta: 'sofa_tv',
+    priz: 'sofa_tv',
+    zutta: 'gaming',
   });
+
+  const toggleFullscreen3D = () => {
+    if (!isFullscreen3D) {
+      setIsFullscreen3D(true);
+      const el = sectionRef.current as (HTMLElement & { webkitRequestFullscreen?: () => Promise<void> }) | null;
+      if (el) {
+        try {
+          if (typeof el.requestFullscreen === 'function') {
+            void el.requestFullscreen().catch(() => {});
+          } else if (typeof el.webkitRequestFullscreen === 'function') {
+            void el.webkitRequestFullscreen();
+          }
+        } catch {
+          // CSS fixed inset-0 fallback still gives true fullscreen on iOS / Android WebView
+        }
+      }
+    } else {
+      setIsFullscreen3D(false);
+      if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+        void document.exitFullscreen().catch(() => {});
+      }
+    }
+  };
+
+  useEffect(() => {
+    const handleFsChange = () => {
+      if (!document.fullscreenElement) {
+        setIsFullscreen3D(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isFullscreen3D) {
+        setIsFullscreen3D(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', handleFsChange);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isFullscreen3D]);
 
   const targetCameraRef = useRef<{
     pos: THREE.Vector3;
@@ -928,7 +1010,7 @@ export function Office3DScene({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0b0b10);
-    scene.fog = new THREE.FogExp2(0x0b0b10, 0.03);
+    scene.fog = new THREE.FogExp2(0x0b0b10, 0.017);
 
     const computeCameraFov = (w: number, h: number) => {
       const aspect = Math.max(0.35, w / Math.max(1, h));
@@ -971,7 +1053,7 @@ export function Office3DScene({
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
     controls.minDistance = 2.6;
-    controls.maxDistance = 21.0;
+    controls.maxDistance = 30.0;
     controls.maxPolarAngle = Math.PI / 2 - 0.05;
     controls.minPolarAngle = 0.18;
     controls.autoRotateSpeed = 0.78;
@@ -981,36 +1063,36 @@ export function Office3DScene({
     };
     controls.addEventListener('start', stopLerp);
 
-    // --- Warm Luxury Architectural Studio Lighting ---
-    const hemiLight = new THREE.HemisphereLight(0xfff7ed, 0x1c1917, 1.2);
+    // --- Warm Luxury Architectural Studio Lighting (23.0m x 15.6m 7-Room Floorplan) ---
+    const hemiLight = new THREE.HemisphereLight(0xfff7ed, 0x1c1917, 1.28);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfffbf2, 1.85);
-    keyLight.position.set(6.5, 12.5, 8.5);
+    const keyLight = new THREE.DirectionalLight(0xfffbf2, 1.9);
+    keyLight.position.set(8.5, 16.5, 11.5);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 36;
-    keyLight.shadow.camera.left = -11.5;
-    keyLight.shadow.camera.right = 11.5;
-    keyLight.shadow.camera.top = 11.5;
-    keyLight.shadow.camera.bottom = -11.5;
+    keyLight.shadow.camera.far = 48;
+    keyLight.shadow.camera.left = -15.5;
+    keyLight.shadow.camera.right = 15.5;
+    keyLight.shadow.camera.top = 15.5;
+    keyLight.shadow.camera.bottom = -15.5;
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const windowRimLeft = new THREE.PointLight(0x93c5fd, 2.2, 18);
-    windowRimLeft.position.set(-7.2, 3.4, -1.2);
+    const windowRimLeft = new THREE.PointLight(0x93c5fd, 2.3, 24);
+    windowRimLeft.position.set(-10.2, 3.6, -0.5);
     scene.add(windowRimLeft);
 
-    const warmRimRight = new THREE.PointLight(0xfde68a, 2.8, 18);
-    warmRimRight.position.set(6.2, 3.5, -1.0);
+    const warmRimRight = new THREE.PointLight(0xfde68a, 2.8, 24);
+    warmRimRight.position.set(8.2, 3.8, -0.8);
     scene.add(warmRimRight);
 
-    const frontFill = new THREE.DirectionalLight(0xfef3c7, 0.58);
-    frontFill.position.set(-3, 5, 9);
+    const frontFill = new THREE.DirectionalLight(0xfef3c7, 0.62);
+    frontFill.position.set(-3, 7, 13);
     scene.add(frontFill);
 
-    const blenderGrid = new THREE.GridHelper(44, 44, 0x3b352f, 0x171513);
+    const blenderGrid = new THREE.GridHelper(60, 60, 0x3b352f, 0x171513);
     blenderGrid.position.y = -0.25;
     scene.add(blenderGrid);
 
@@ -1019,81 +1101,83 @@ export function Office3DScene({
     const skylineTex = createSkylineTexture();
 
     const floorSlab = new THREE.Mesh(
-      new THREE.BoxGeometry(16.4, 0.24, 11.4),
+      new THREE.BoxGeometry(23.0, 0.24, 15.6),
       new THREE.MeshStandardMaterial({
         map: floorTex,
         roughness: 0.36,
         metalness: 0.14,
       })
     );
-    floorSlab.position.set(0, -0.12, -0.4);
+    floorSlab.position.set(0, -0.12, 0);
     floorSlab.receiveShadow = true;
     scene.add(floorSlab);
 
     const slabEdge = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(16.44, 0.25, 11.44)),
-      new THREE.LineBasicMaterial({ color: 0xd4a359, transparent: true, opacity: 0.42 })
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(23.04, 0.25, 15.64)),
+      new THREE.LineBasicMaterial({ color: 0xd4a359, transparent: true, opacity: 0.44 })
     );
-    slabEdge.position.set(0, -0.12, -0.4);
+    slabEdge.position.set(0, -0.12, 0);
     scene.add(slabEdge);
 
+    // Main Workspace Center Carpet
     const rugMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(10.8, 0.02, 5.2),
+      new THREE.BoxGeometry(9.6, 0.02, 5.2),
       new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.92, metalness: 0.02 })
     );
-    rugMesh.position.set(-0.05, 0.01, -1.75);
+    rugMesh.position.set(0, 0.01, -3.5);
     rugMesh.receiveShadow = true;
     scene.add(rugMesh);
 
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x1b1917, roughness: 0.62, metalness: 0.1 });
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(16.4, 4.1, 0.16), wallMat);
-    backWall.position.set(0, 2.05, -6.02);
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(23.0, 4.1, 0.16), wallMat);
+    backWall.position.set(0, 2.05, -7.72);
     backWall.receiveShadow = true;
     scene.add(backWall);
 
     const slatMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.52, metalness: 0.08 });
-    for (let sx = -7.85; sx <= 7.85; sx += 0.24) {
-      if (sx > -2.55 && sx < 2.25) continue;
+    for (let sx = -11.1; sx <= 11.1; sx += 0.26) {
+      // Leave clean cutouts for Meeting Whiteboard (-10.1..-6.7) and Main Live Command Screen (-2.4..+2.4)
+      if ((sx > -10.1 && sx < -6.7) || (sx > -2.4 && sx < 2.4)) continue;
       const slat = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.8, 0.08), slatMat);
-      slat.position.set(sx, 1.95, -5.9);
+      slat.position.set(sx, 1.95, -7.6);
       slat.castShadow = true;
       slat.receiveShadow = true;
       scene.add(slat);
     }
 
     const coveLightTop = new THREE.Mesh(
-      new THREE.BoxGeometry(15.6, 0.042, 0.045),
+      new THREE.BoxGeometry(22.2, 0.042, 0.045),
       new THREE.MeshBasicMaterial({ color: 0xfde68a })
     );
-    coveLightTop.position.set(0, 3.92, -5.88);
+    coveLightTop.position.set(0, 3.92, -7.58);
     scene.add(coveLightTop);
 
     const baseboard = new THREE.Mesh(
-      new THREE.BoxGeometry(16.3, 0.09, 0.06),
+      new THREE.BoxGeometry(22.9, 0.09, 0.06),
       new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.4, metalness: 0.5 })
     );
-    baseboard.position.set(0, 0.045, -5.92);
+    baseboard.position.set(0, 0.045, -7.62);
     scene.add(baseboard);
 
     const beamMat = new THREE.MeshStandardMaterial({ color: 0x221f1d, roughness: 0.4, metalness: 0.6 });
-    const topBeamBack = new THREE.Mesh(new THREE.BoxGeometry(16.4, 0.16, 0.22), beamMat);
-    topBeamBack.position.set(0, 4.02, -5.95);
+    const topBeamBack = new THREE.Mesh(new THREE.BoxGeometry(23.0, 0.16, 0.22), beamMat);
+    topBeamBack.position.set(0, 4.02, -7.65);
     scene.add(topBeamBack);
 
-    const topBeamLeft = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 11.4), beamMat);
-    topBeamLeft.position.set(-8.12, 4.02, -0.4);
+    const topBeamLeft = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 15.6), beamMat);
+    topBeamLeft.position.set(-11.42, 4.02, 0);
     scene.add(topBeamLeft);
 
     const skylinePlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(11.0, 3.8),
+      new THREE.PlaneGeometry(15.2, 3.8),
       new THREE.MeshBasicMaterial({ map: skylineTex })
     );
     skylinePlane.rotation.y = Math.PI / 2;
-    skylinePlane.position.set(-8.28, 1.98, -0.4);
+    skylinePlane.position.set(-11.58, 1.98, 0);
     scene.add(skylinePlane);
 
     const windowGlass = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 3.8, 11.1),
+      new THREE.BoxGeometry(0.05, 3.8, 15.3),
       new THREE.MeshPhysicalMaterial({
         color: 0x1e293b,
         roughness: 0.08,
@@ -1103,17 +1187,17 @@ export function Office3DScene({
         clearcoat: 1.0,
       })
     );
-    windowGlass.position.set(-8.12, 1.98, -0.4);
+    windowGlass.position.set(-11.42, 1.98, 0);
     scene.add(windowGlass);
 
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.35, metalness: 0.72 });
-    for (const mz of [-5.88, -3.14, -0.4, 2.34, 5.08]) {
+    for (const mz of [-7.55, -4.5, -1.5, 1.5, 4.5, 7.55]) {
       const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.11, 3.9, 0.08), frameMat);
-      mullion.position.set(-8.12, 1.98, mz);
+      mullion.position.set(-11.42, 1.98, mz);
       scene.add(mullion);
     }
-    const windowSill = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 11.2), frameMat);
-    windowSill.position.set(-8.1, 0.05, -0.4);
+    const windowSill = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 15.4), frameMat);
+    windowSill.position.set(-11.4, 0.05, 0);
     scene.add(windowSill);
 
     const wallCanvas = document.createElement('canvas');
@@ -1134,7 +1218,7 @@ export function Office3DScene({
       new THREE.BoxGeometry(4.5, 1.88, 0.1),
       new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.28, metalness: 0.76 })
     );
-    wallScreenFrame.position.set(-0.15, 2.58, -5.82);
+    wallScreenFrame.position.set(0, 2.58, -7.52);
     scene.add(wallScreenFrame);
 
     const wallScreenFace = new THREE.Mesh(
@@ -1147,11 +1231,11 @@ export function Office3DScene({
         roughness: 0.18,
       })
     );
-    wallScreenFace.position.set(-0.15, 2.58, -5.766);
+    wallScreenFace.position.set(0, 2.58, -7.466);
     scene.add(wallScreenFace);
 
     const shelfGroup = new THREE.Group();
-    shelfGroup.position.set(-5.55, 0, -5.42);
+    shelfGroup.position.set(-4.35, 0, -7.12);
     scene.add(shelfGroup);
 
     const shelfFrameMat = new THREE.MeshStandardMaterial({ color: 0x2c241e, roughness: 0.45, metalness: 0.25 });
@@ -1200,7 +1284,7 @@ export function Office3DScene({
     shelfGroup.add(crystalTrophy);
 
     const plantGroup = new THREE.Group();
-    plantGroup.position.set(-7.2, 0, -5.0);
+    plantGroup.position.set(-10.55, 0, -6.7);
     scene.add(plantGroup);
 
     const pot = new THREE.Mesh(
@@ -1227,13 +1311,15 @@ export function Office3DScene({
       plantGroup.add(leaf);
     }
 
+    buildArchitecturalPartitions(scene);
     const loungeHandles = buildLoungeAndTvZone(scene);
     const coffeeHandles = buildCoffeeBarZone(scene);
+    const extraRooms = buildExpandedRooms(scene);
     const catRig: OfficeCatRig = buildOfficeCat(scene);
 
     const serverGroup = new THREE.Group();
-    serverGroup.position.set(6.45, 0, -4.35);
-    serverGroup.rotation.y = -0.34;
+    serverGroup.position.set(8.85, 0, -6.15);
+    serverGroup.rotation.y = -0.22;
     scene.add(serverGroup);
 
     const serverPlinth = new THREE.Mesh(
@@ -1281,16 +1367,16 @@ export function Office3DScene({
       serverGroup.add(ledCyan);
     }
 
-    const serverLight = new THREE.PointLight(0x22c55e, 1.4, 4.6);
-    serverLight.position.set(6.0, 1.35, -3.4);
+    const serverLight = new THREE.PointLight(0x22c55e, 1.5, 6.2);
+    serverLight.position.set(8.3, 1.6, -4.8);
     scene.add(serverLight);
 
-    const moteCount = 65;
+    const moteCount = 85;
     const motePos = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i++) {
-      motePos[i * 3] = (Math.random() - 0.5) * 14.8;
-      motePos[i * 3 + 1] = 0.4 + Math.random() * 3.3;
-      motePos[i * 3 + 2] = -5.4 + Math.random() * 9.8;
+      motePos[i * 3] = (Math.random() - 0.5) * 21.5;
+      motePos[i * 3 + 1] = 0.4 + Math.random() * 3.4;
+      motePos[i * 3 + 2] = -7.0 + Math.random() * 14.0;
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
@@ -1306,8 +1392,8 @@ export function Office3DScene({
     );
     scene.add(motes);
 
-    const prizRig = buildWorkstationAndCharacter(scene, 'priz', [-3.55, 0, -1.95], 0.2);
-    const zuttaRig = buildWorkstationAndCharacter(scene, 'zutta', [3.45, 0, -1.85], -0.22);
+    const prizRig = buildWorkstationAndCharacter(scene, 'priz', [-2.55, 0, -3.55], 0.16);
+    const zuttaRig = buildWorkstationAndCharacter(scene, 'zutta', [2.55, 0, -3.55], -0.16);
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -1448,9 +1534,20 @@ export function Office3DScene({
     };
 
     const getIdleElapsed = (who: AgentUsername, profile: AgentProfile | undefined, t: number): number => {
-      if (!profile || !profile.isConnected || isActivelyWorkingTask(profile)) {
+      if (!profile || !profile.isConnected) {
+        wasWorkingRef.current[who] = false;
+        idleStartRef.current[who] = null;
+        return CHAIR_REST_GRACE_SEC + 1;
+      }
+      if (isActivelyWorkingTask(profile)) {
+        wasWorkingRef.current[who] = true;
         idleStartRef.current[who] = null;
         return 0;
+      }
+      // Only rest briefly at the desk chair when transitioning straight from real work -> idle;
+      // if already idle on page load, chill freely around all rooms immediately!
+      if (!wasWorkingRef.current[who]) {
+        return CHAIR_REST_GRACE_SEC + 1;
       }
       if (idleStartRef.current[who] === null) {
         idleStartRef.current[who] = t;
@@ -1531,41 +1628,67 @@ export function Office3DScene({
       let targetZ = rig.deskSeatPos.z;
       let targetRotY = rig.deskSeatRotY;
 
+      const usingSofaForLying = activity === 'lying' && who === 'zutta' && otherActivity === 'lying';
+
       if (activity === 'working' || activity === 'chair_rest') {
         targetX = rig.deskSeatPos.x;
         targetZ = rig.deskSeatPos.z;
         targetRotY = rig.deskSeatRotY;
       } else if (activity === 'sofa_tv') {
-        if (otherActivity === 'lying') {
-          targetX = -4.65;
-          targetZ = 3.85;
+        if (otherActivity === 'lying' && who === 'priz') {
+          targetX = -9.72;
+          targetZ = 2.85;
+          targetRotY = Math.PI / 2 - 0.1;
+        } else if (otherActivity === 'lying') {
+          targetX = -8.1;
+          targetZ = 5.45;
           targetRotY = 2.3;
         } else {
-          targetX = -6.22;
-          targetZ = who === 'priz' ? 1.75 : 2.95;
-          targetRotY = Math.PI / 2 - 0.12;
+          targetX = -9.72;
+          targetZ = who === 'priz' ? 2.85 : 4.05;
+          targetRotY = Math.PI / 2 - 0.1;
         }
       } else if (activity === 'lying') {
-        if (who === 'zutta' && otherActivity === 'lying') {
-          targetX = -4.65;
-          targetZ = 3.85;
-          targetRotY = 2.3;
-        } else {
-          targetX = -6.22;
-          targetZ = 2.35;
+        if (usingSofaForLying) {
+          // Second agent relaxes horizontally on the Cinema Lounge daybed sofa!
+          targetX = -9.72;
+          targetZ = 3.45;
           targetRotY = Math.PI / 2;
+        } else {
+          // Primary lying spot: Plush Japanese Futon Nap Bed in Room 5!
+          targetX = -1.55;
+          targetZ = 5.85;
+          targetRotY = 0;
+        }
+      } else if (activity === 'gaming') {
+        if (who === 'zutta' && otherActivity === 'gaming') {
+          targetX = 3.05;
+          targetZ = 5.48;
+          targetRotY = -0.32;
+        } else {
+          targetX = 2.15;
+          targetZ = 5.38;
+          targetRotY = 0;
         }
       } else if (activity === 'coffee') {
-        targetX = 5.42;
-        targetZ = who === 'priz' ? 1.85 : 2.65;
+        targetX = 9.02;
+        targetZ = who === 'priz' ? 1.7 : 2.6;
         targetRotY = Math.PI / 2;
+      } else if (activity === 'balcony') {
+        targetX = who === 'priz' ? 7.75 : 8.75;
+        targetZ = 6.55;
+        targetRotY = Math.PI;
+      } else if (activity === 'meeting') {
+        targetX = who === 'priz' ? -9.05 : -7.75;
+        targetZ = who === 'priz' ? -3.25 : -5.35;
+        targetRotY = who === 'priz' ? Math.PI : 0;
       } else if (activity === 'roaming') {
         const pts = ROAMING_WAYPOINTS[who];
         const wp = pts[rig.roamIndex % pts.length];
         targetX = wp[0];
         targetZ = wp[1];
         const dWp = Math.hypot(targetX - rig.actorRoot.position.x, targetZ - rig.actorRoot.position.z);
-        if (dWp < 0.16) {
+        if (dWp < 0.18) {
           rig.roamPause += dt;
           if (rig.roamPause > 2.2) {
             rig.roamPause = 0;
@@ -1584,13 +1707,13 @@ export function Office3DScene({
       const isWalking = dist > 0.12;
 
       if (isWalking) {
-        const speed = activity === 'roaming' ? 1.15 : 1.65;
+        const speed = activity === 'roaming' ? 1.35 : 2.1;
         const step = Math.min(dist, speed * dt);
         rig.actorRoot.position.x += (dx / dist) * step;
         rig.actorRoot.position.z += (dz / dist) * step;
         const walkHeading = Math.atan2(dx, dz);
         rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, walkHeading, Math.min(1, dt * 8));
-        rig.walkPhase += dt * (activity === 'roaming' ? 6.2 : 8.2);
+        rig.walkPhase += dt * (activity === 'roaming' ? 6.5 : 8.6);
       } else {
         rig.actorRoot.position.x += (targetX - rig.actorRoot.position.x) * Math.min(1, dt * 8);
         rig.actorRoot.position.z += (targetZ - rig.actorRoot.position.z) * Math.min(1, dt * 8);
@@ -1598,8 +1721,8 @@ export function Office3DScene({
       }
 
       // Held props visibility
-      rig.heldCup.visible = !isWalking && activity === 'coffee';
-      rig.heldRemote.visible = !isWalking && activity === 'sofa_tv';
+      rig.heldCup.visible = !isWalking && (activity === 'coffee' || activity === 'balcony');
+      rig.heldRemote.visible = !isWalking && (activity === 'sofa_tv' || activity === 'gaming');
 
       // Smooth Pose Targets (hips height/tilt, leg angles, arm angles, head)
       const ease = Math.min(1, dt * 8);
@@ -1688,22 +1811,65 @@ export function Office3DScene({
         lForeX = 0.12;
         rShX = -0.26 + Math.sin(t * 1.1) * 0.05; // holding TV remote!
         rForeX = -0.1;
-      } else if (activity === 'lying' && !(who === 'zutta' && otherActivity === 'lying')) {
-        // Full horizontal lounging / rebahan on the wide sofa cushions!
-        hipsY = 0.55;
-        hipsRotZ = Math.PI / 2; // lie sideways along the sofa length (Z-axis in world because actorRotY = PI/2)
+      } else if (activity === 'lying') {
+        // Full horizontal lounging / rebahan on the Japanese Nap Futon Bed (or Cinema Sofa if both lying!)
+        hipsY = usingSofaForLying ? 0.55 : 0.42;
+        hipsRotZ = Math.PI / 2;
         hipsRotX = -0.15;
         bodyRotX = -0.06;
-        lHipX = -0.28;
-        rHipX = -0.52;
-        lKneeX = 0.35;
-        rKneeX = 0.72;
+        lHipX = -0.24;
+        rHipX = -0.48;
+        lKneeX = 0.32;
+        rKneeX = 0.68;
         lShX = -0.35;
         rShX = -0.18;
         lForeX = -0.45;
         rForeX = -0.25;
         headRotX = 0.12;
         headRotY = Math.sin(t * 0.45) * 0.14;
+      } else if (activity === 'gaming') {
+        // Seated reclined on plush Gaming Beanbag playing console arcade!
+        hipsY = 0.38;
+        bodyRotX = 0.12 + Math.sin(t * 3.8) * 0.035;
+        lHipX = -Math.PI / 2 + 0.32;
+        rHipX = -Math.PI / 2 + 0.28;
+        lKneeX = Math.PI / 2 - 0.36;
+        rKneeX = Math.PI / 2 - 0.32;
+        lShX = -0.38 + Math.sin(t * 6.5) * 0.05;
+        rShX = -0.38 + Math.cos(t * 6.5) * 0.05;
+        lForeX = -0.32 + Math.sin(t * 9.0) * 0.08;
+        rForeX = -0.32 + Math.cos(t * 9.0) * 0.08;
+        headRotY = Math.sin(t * 1.6) * 0.18;
+        headRotX = 0.04;
+      } else if (activity === 'balcony') {
+        // Sitting relaxed on the Zen Rooftop Balcony teak bench sipping warm drink!
+        hipsY = 0.52;
+        bodyRotX = -0.14 + Math.sin(t * 0.7) * 0.02;
+        lHipX = -Math.PI / 2 + 0.2;
+        rHipX = -Math.PI / 2 + 0.14;
+        lKneeX = Math.PI / 2 - 0.2;
+        rKneeX = Math.PI / 2 - 0.14;
+        const sipWave = Math.max(0, Math.sin(t * 0.65 + (who === 'priz' ? 0 : 1.9)));
+        rShX = -0.28 - sipWave * 0.52;
+        rForeX = -0.25 - sipWave * 0.45;
+        lShX = 0.1;
+        lForeX = 0.1;
+        headRotY = Math.sin(t * 0.42) * 0.36;
+        headRotX = -0.08;
+      } else if (activity === 'meeting') {
+        // Seated around the Glass War Room conference table discussing strategy!
+        hipsY = 0.51;
+        bodyRotX = 0.08 + Math.sin(t * 1.4) * 0.02;
+        lHipX = -Math.PI / 2 + 0.08;
+        rHipX = -Math.PI / 2 + 0.08;
+        lKneeX = Math.PI / 2 - 0.08;
+        rKneeX = Math.PI / 2 - 0.08;
+        lShX = -0.24 + Math.sin(t * 1.9) * 0.08;
+        rShX = -0.28 + Math.cos(t * 2.1) * 0.1;
+        lForeX = -0.2;
+        rForeX = -0.22;
+        headRotY = Math.sin(t * 0.9) * 0.25;
+        headRotX = 0.04;
       } else if (activity === 'coffee') {
         // Standing relaxed at the Coffee Bar sipping warm espresso!
         hipsY = 0.74;
@@ -1808,6 +1974,15 @@ export function Office3DScene({
         prizAct === 'sofa_tv' || zuttaAct === 'sofa_tv' || prizAct === 'lying' || zuttaAct === 'lying';
       loungeHandles.tvLight.intensity = tvWatching ? 1.45 + Math.sin(t * 2.2) * 0.25 : 0.25;
 
+      const isGamingActive = prizAct === 'gaming' || zuttaAct === 'gaming';
+      extraRooms.gamingLight.intensity = isGamingActive ? 1.65 + Math.sin(t * 3.5) * 0.3 : 0.45;
+
+      // Soft warm twinkle on balcony fairy bulbs
+      extraRooms.fairyBulbs.forEach((mat, i) => {
+        const glow = Math.sin(t * 1.8 + i * 0.9) > -0.35;
+        mat.color.setHex(glow ? 0xfef3c7 : 0xf59e0b);
+      });
+
       serverLeds.forEach((mat, i) => {
         if (curServer.isOnline) {
           const pulse = Math.sin(t * 4.5 + i * 1.1) > -0.2;
@@ -1818,7 +1993,7 @@ export function Office3DScene({
         }
       });
       serverLight.color.setHex(curServer.isOnline ? 0x22c55e : 0xef4444);
-      serverLight.intensity = curServer.isOnline ? 1.25 + Math.sin(t * 2.5) * 0.2 : 1.5 * Math.abs(Math.sin(t * 4));
+      serverLight.intensity = curServer.isOnline ? 1.35 + Math.sin(t * 2.5) * 0.2 : 1.5 * Math.abs(Math.sin(t * 4));
 
       if (t - lastCanvasRedraw > 0.22) {
         lastCanvasRedraw = t;
@@ -1830,21 +2005,23 @@ export function Office3DScene({
         wallTex.needsUpdate = true;
         drawSmartTvCanvas(loungeHandles.tvCanvas, tvWatching, t);
         loungeHandles.tvTex.needsUpdate = true;
+        drawGamingScreenCanvas(extraRooms.gamingCanvas, isGamingActive, t);
+        extraRooms.gamingTex.needsUpdate = true;
       }
 
       renderer.render(scene, camera);
 
       if (t - lastAnchorUpdate > 0.033) {
         lastAnchorUpdate = t;
-        // Dynamically follow each character wherever they are (Desk, Sofa, Lying, Coffee Bar, Roaming!)
+        // Dynamically follow each character wherever they are across all 7 rooms!
         prizRig.anchorWorldPos.copy(prizRig.actorRoot.position);
-        prizRig.anchorWorldPos.y += prizAct === 'lying' ? 1.15 : 1.78;
+        prizRig.anchorWorldPos.y += prizAct === 'lying' ? 1.05 : 1.78;
 
         zuttaRig.anchorWorldPos.copy(zuttaRig.actorRoot.position);
-        zuttaRig.anchorWorldPos.y += zuttaAct === 'lying' ? 1.15 : 1.78;
+        zuttaRig.anchorWorldPos.y += zuttaAct === 'lying' ? 1.05 : 1.78;
 
-        // Place Server Downloader badge cleanly above the expanded back-right rack
-        const serverWorldPos = new THREE.Vector3(6.45, 2.5, -4.35);
+        // Place Server Downloader badge cleanly above the primary rack in the Glass Server Lab
+        const serverWorldPos = new THREE.Vector3(8.85, 2.55, -6.15);
 
         setAnchors({
           priz: projectToScreen(prizRig.anchorWorldPos),
@@ -1869,6 +2046,8 @@ export function Office3DScene({
       skylineTex.dispose();
       wallTex.dispose();
       loungeHandles.tvTex.dispose();
+      extraRooms.whiteboardTex.dispose();
+      extraRooms.gamingTex.dispose();
       prizRig.screenTex.dispose();
       zuttaRig.screenTex.dispose();
       envTarget.dispose();
@@ -1955,7 +2134,12 @@ export function Office3DScene({
 
   return (
     <section
-      className="glass-card relative flex h-full min-h-[190px] flex-1 flex-col overflow-hidden"
+      ref={sectionRef}
+      className={
+        isFullscreen3D
+          ? 'fixed inset-0 z-[100] flex h-[100dvh] w-[100vw] flex-col overflow-hidden bg-[#0b0a09]'
+          : 'glass-card relative flex h-full min-h-[190px] flex-1 flex-col overflow-hidden'
+      }
       aria-label="Ruang Kantor 3D Interaktif"
     >
       {/* 3D WebGL Canvas Mount (touch-none so phone touch-orbit never conflicts with page scroll) */}
@@ -1988,8 +2172,8 @@ export function Office3DScene({
         )}
       </div>
 
-      {/* Top-Left Blender Viewport Camera Preset Toolbar */}
-      <div className="pointer-events-auto absolute left-2.5 top-2.5 z-30 flex max-w-[calc(100%-86px)] items-center gap-1.5 sm:left-3 sm:top-3 sm:max-w-[calc(100%-265px)]">
+      {/* Top-Left Blender Viewport Camera Preset Toolbar (All 7 Rooms!) */}
+      <div className="pointer-events-auto absolute left-2.5 top-2.5 z-30 flex max-w-[calc(100%-122px)] items-center gap-1.5 sm:left-3 sm:top-3 sm:max-w-[calc(100%-340px)]">
         <div className="hidden shrink-0 items-center gap-1.5 rounded-[12px] border border-white/10 bg-[#0c0c10]/82 px-2.5 py-1.5 backdrop-blur-xl sm:flex">
           <Box className="h-3.5 w-3.5 text-violet-400" />
           <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-200">
@@ -2003,8 +2187,11 @@ export function Office3DScene({
               { id: 'overview', label: 'Overview' },
               { id: 'priz', label: 'Priz' },
               { id: 'zutta', label: 'Zutta' },
+              { id: 'meeting', label: 'Meeting' },
               { id: 'lounge', label: 'Lounge' },
+              { id: 'rest', label: 'Rest/Game' },
               { id: 'pantry', label: 'Pantry' },
+              { id: 'balcony', label: 'Balkon' },
               { id: 'cat', label: 'Mochi' },
               { id: 'server', label: 'Server' },
               { id: 'top', label: 'Top' },
@@ -2066,7 +2253,23 @@ export function Office3DScene({
           <RotateCcw className="h-3.5 w-3.5" />
         </button>
 
-        {onCollapse && (
+        {/* TRUE Fullscreen 3D Model Toggle (Visible on BOTH Mobile AND Desktop!) */}
+        <button
+          type="button"
+          onClick={toggleFullscreen3D}
+          title={isFullscreen3D ? 'Keluar Fullscreen 3D (ESC)' : 'Layar Penuh 3D Model'}
+          aria-label={isFullscreen3D ? 'Keluar Fullscreen 3D' : 'Fullscreen 3D Model'}
+          className={`flex h-7 items-center gap-1 rounded-[10px] border px-2 text-[10.5px] font-medium backdrop-blur-xl transition ${
+            isFullscreen3D
+              ? 'accent-pill border-white/30 text-white shadow'
+              : 'border-white/12 bg-[#0c0c10]/85 text-zinc-200 hover:border-amber-400/50 hover:text-white'
+          }`}
+        >
+          {isFullscreen3D ? <Shrink className="h-3.5 w-3.5" /> : <Expand className="h-3.5 w-3.5" />}
+          <span className="hidden sm:inline">{isFullscreen3D ? 'Keluar' : 'Fullscreen'}</span>
+        </button>
+
+        {!isFullscreen3D && onCollapse && (
           <button
             type="button"
             onClick={onCollapse}
@@ -2078,15 +2281,17 @@ export function Office3DScene({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={onToggleExpand}
-          title={expanded ? 'Kembali ke tampilan split' : 'Perbesar 3D Kantor'}
-          className="btn-purple hidden items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium lg:flex"
-        >
-          {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-          <span className="hidden sm:inline">{expanded ? 'Split View' : 'Fokus 3D'}</span>
-        </button>
+        {!isFullscreen3D && (
+          <button
+            type="button"
+            onClick={onToggleExpand}
+            title={expanded ? 'Kembali ke tampilan split' : 'Perbesar 3D Kantor'}
+            className="btn-purple hidden items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium lg:flex"
+          >
+            {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            <span className="hidden sm:inline">{expanded ? 'Split View' : 'Fokus 3D'}</span>
+          </button>
+        )}
       </div>
 
       {/* Bottom-Left Subtle Blender Navigation Legend */}
@@ -2129,10 +2334,13 @@ export function Office3DScene({
                   title={`${opt.label} — ${opt.desc}`}
                   onClick={() => {
                     onChangeActivity(activityAgent, opt.id);
-                    if (opt.id === 'sofa_tv' || opt.id === 'lying') onCameraPresetChange('lounge');
+                    if (opt.id === 'sofa_tv') onCameraPresetChange('lounge');
+                    else if (opt.id === 'lying' || opt.id === 'gaming') onCameraPresetChange('rest');
                     else if (opt.id === 'coffee') onCameraPresetChange('pantry');
+                    else if (opt.id === 'balcony') onCameraPresetChange('balcony');
+                    else if (opt.id === 'meeting') onCameraPresetChange('meeting');
                     else if (opt.id === 'working') onCameraPresetChange(activityAgent);
-                    else if (opt.id === 'roaming') onCameraPresetChange('overview');
+                    else if (opt.id === 'roaming' || opt.id === 'auto') onCameraPresetChange('overview');
                   }}
                   className={`flex shrink-0 items-center gap-1 rounded-[8px] border px-1.5 py-0.5 transition sm:px-2 ${
                     active
@@ -2142,7 +2350,10 @@ export function Office3DScene({
                 >
                   {opt.id === 'sofa_tv' && <Tv className="h-2.5 w-2.5 text-amber-300" />}
                   {opt.id === 'lying' && <Sofa className="h-2.5 w-2.5 text-amber-300" />}
+                  {opt.id === 'gaming' && <Gamepad2 className="h-2.5 w-2.5 text-sky-300" />}
                   {opt.id === 'coffee' && <Coffee className="h-2.5 w-2.5 text-amber-300" />}
+                  {opt.id === 'balcony' && <Trees className="h-2.5 w-2.5 text-emerald-300" />}
+                  {opt.id === 'meeting' && <Users className="h-2.5 w-2.5 text-amber-200" />}
                   <span>{opt.shortLabel}</span>
                 </button>
               );

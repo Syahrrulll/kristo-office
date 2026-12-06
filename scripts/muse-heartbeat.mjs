@@ -36,8 +36,8 @@ const museToken = getArg('--token', process.env.MUSE_TOKEN || '').trim();
 const clientLabel = getArg('--label', process.env.MUSE_LABEL || 'Muse VM Heartbeat').trim();
 const intervalSec = Math.max(10, Math.min(50, Number(getArg('--interval', process.env.HEARTBEAT_INTERVAL || '30')) || 30));
 
-let currentStatus = getArg('--status', process.env.MUSE_STATUS || 'active').trim();
-let currentTask = getArg('--task', process.env.MUSE_TASK || '').trim();
+let currentStatus = getArg('--status', process.env.MUSE_STATUS || 'waiting').trim();
+let currentTask = getArg('--task', process.env.MUSE_TASK || 'Menunggu tugas berikutnya').trim();
 let currentActivity = getArg('--activity', process.env.MUSE_ACTIVITY || 'auto').trim();
 
 if (!museToken) {

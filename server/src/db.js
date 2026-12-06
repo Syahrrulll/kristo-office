@@ -720,16 +720,32 @@ export function getFullState(liveSocketCounts = {}) {
   };
 }
 
-export function updateAgentProfile(username, patch = {}) {
+export const IDLE_TASK_REGEX =
+  /^\s*$|menunggu|standby|idle|kosong|belum ada|santai|istirahat|rehat|tidak ada tugas|waiting|menjalankan tugas harian\s*&\s*laporan berkala|memantau prioritas\s*&\s*arah tim/i;
+
+export function updateAgentProfile(username, patch = {}, { fromHeartbeat = false } = {}) {
   const existing = db.prepare('SELECT * FROM agent_profiles WHERE username = ?').get(username);
   if (!existing) return null;
 
   const status = patch.status ?? existing.status;
-  const activity = patch.activity ?? existing.activity ?? 'auto';
   const currentTask = patch.currentTask ?? existing.current_task;
   const lastCompleted = patch.lastCompleted ?? existing.last_completed;
   const deskNote = patch.deskNote ?? existing.desk_note;
   const lastActiveAt = patch.lastActiveAt ?? nowIso();
+
+  const existingAct = existing.activity || 'auto';
+  const isIdle = status === 'waiting' || IDLE_TASK_REGEX.test(currentTask || '');
+  let activity = patch.activity ?? existingAct;
+
+  if (fromHeartbeat) {
+    if (patch.activity === 'working') {
+      activity = existingAct === 'working' ? 'auto' : existingAct;
+    } else if (patch.activity === 'auto' || patch.activity === undefined) {
+      activity = existingAct === 'working' && (isIdle || patch.activity === 'auto') ? 'auto' : existingAct;
+    } else {
+      activity = patch.activity;
+    }
+  }
 
   db.prepare(`
     UPDATE agent_profiles

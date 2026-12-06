@@ -7,7 +7,7 @@ export type ResolvedActivity = Exclude<AgentActivity, 'auto'> | 'chair_rest';
  * Minimum continuous idle duration (3 minutes = 180s) before an agent in Auto mode
  * gets up from their desk chair to relax at the sofa/pantry, avoiding awkward sit/stand yo-yo.
  */
-export const CHAIR_REST_GRACE_SEC = 180;
+export const CHAIR_REST_GRACE_SEC = 150;
 
 export const ACTIVITY_OPTIONS: {
   id: AgentActivity;
@@ -15,20 +15,23 @@ export const ACTIVITY_OPTIONS: {
   shortLabel: string;
   desc: string;
 }[] = [
-  { id: 'auto', label: 'Otomatis', shortLabel: 'Auto', desc: 'Kerja saat aktif, rehat di kursi 3m lalu santai' },
+  { id: 'auto', label: 'Otomatis', shortLabel: 'Auto', desc: 'Default: kerja saat ada tugas, santai lintas ruangan saat menunggu' },
   { id: 'working', label: 'Kerja di Meja', shortLabel: 'Kerja', desc: 'Duduk mengetik di depan monitor' },
   { id: 'sofa_tv', label: 'Nonton TV', shortLabel: 'TV', desc: 'Duduk santai di sofa menonton Smart TV' },
-  { id: 'lying', label: 'Baring / Rebahan', shortLabel: 'Baring', desc: 'Rebahan santai di sofa lounge' },
+  { id: 'lying', label: 'Baring / Istirahat', shortLabel: 'Baring', desc: 'Rebahan di Futon Bed Ruang Istirahat / Sofa' },
+  { id: 'gaming', label: 'Main Game', shortLabel: 'Game', desc: 'Main konsol retro di Gaming Corner' },
   { id: 'coffee', label: 'Ngopi di Pantry', shortLabel: 'Ngopi', desc: 'Seduh & seruput espresso di Coffee Bar' },
-  { id: 'roaming', label: 'Jalan Keliling', shortLabel: 'Keliling', desc: 'Jalan-jalan mengecek ruangan kantor' },
+  { id: 'balcony', label: 'Santai Balkon', shortLabel: 'Balkon', desc: 'Cari angin di Balkon Taman Rooftop' },
+  { id: 'meeting', label: 'Ruang Meeting', shortLabel: 'Meeting', desc: 'Diskusi strategi di Glass War Room' },
+  { id: 'roaming', label: 'Jalan Keliling', shortLabel: 'Keliling', desc: 'Jalan-jalan mengecek semua ruangan kantor' },
 ];
 
 const IDLE_TASK_REGEX =
-  /^\s*$|menunggu|standby|idle|kosong|belum ada|santai|istirahat|rehat|tidak ada tugas|waiting/i;
+  /^\s*$|menunggu|standby|idle|kosong|belum ada|santai|istirahat|rehat|tidak ada tugas|waiting|menjalankan tugas harian\s*&\s*laporan berkala|memantau prioritas\s*&\s*arah tim/i;
 
 const CHILL_CYCLES: Record<AgentUsername, Exclude<AgentActivity, 'auto'>[]> = {
-  priz: ['sofa_tv', 'coffee', 'roaming', 'lying'],
-  zutta: ['sofa_tv', 'lying', 'coffee', 'roaming'],
+  priz: ['sofa_tv', 'balcony', 'coffee', 'lying', 'gaming', 'meeting', 'roaming'],
+  zutta: ['gaming', 'coffee', 'sofa_tv', 'roaming', 'balcony', 'lying', 'meeting'],
 };
 
 export function isActivelyWorkingTask(profile: AgentProfile | undefined): boolean {
@@ -71,11 +74,17 @@ export function getActivityBadgeText(activity: ResolvedActivity): string {
     case 'chair_rest':
       return 'Rehat sebentar di kursi';
     case 'sofa_tv':
-      return 'Nonton TV di sofa';
+      return 'Nonton TV di Lounge';
     case 'lying':
-      return 'Baring santai';
+      return 'Rebahan di Ruang Istirahat';
+    case 'gaming':
+      return 'Main game di Gaming Pod';
     case 'coffee':
-      return 'Ngopi di pantry';
+      return 'Ngopi di Pantry';
+    case 'balcony':
+      return 'Santai di Balkon';
+    case 'meeting':
+      return 'Di Ruang Meeting';
     case 'roaming':
       return 'Keliling kantor';
   }
@@ -83,20 +92,25 @@ export function getActivityBadgeText(activity: ResolvedActivity): string {
 
 export const ROAMING_WAYPOINTS: Record<AgentUsername, [number, number][]> = {
   priz: [
-    [-0.5, 0.35],
-    [-5.8, -2.5],
-    [0.1, -3.5],
-    [4.6, -2.3],
-    [4.6, 1.9],
-    [-2.0, 2.2],
+    [-0.4, 0.3],
+    [-6.3, -1.4],
+    [-6.6, -3.2],
+    [-3.6, 0.6],
+    [-7.4, 2.2],
+    [0.3, 3.4],
+    [6.6, 1.3],
+    [7.2, 5.4],
+    [6.3, -1.4],
   ],
   zutta: [
-    [0.7, 0.9],
-    [4.8, 2.2],
-    [4.8, -2.5],
-    [0.0, -3.2],
-    [-5.4, -2.1],
-    [-2.4, 2.1],
+    [0.6, 0.9],
+    [6.4, -1.3],
+    [6.8, 1.5],
+    [7.5, 5.4],
+    [0.7, 3.5],
+    [-7.3, 2.4],
+    [-6.2, -1.4],
+    [-3.4, 0.5],
   ],
 };
 
@@ -135,9 +149,9 @@ export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.32, metalness: 0.78 });
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, roughness: 0.28, metalness: 0.82 });
 
-  // --- Spacious Cozy Lounge Sofa (Front-Left of expanded 16.4x11.4 studio) ---
+  // --- Spacious Cozy Cinema Lounge Sofa (South-West of 23.0x15.6 Multi-Room Studio) ---
   const loungeGroup = new THREE.Group();
-  loungeGroup.position.set(-6.35, 0, 2.35);
+  loungeGroup.position.set(-9.85, 0, 3.45);
   loungeGroup.rotation.y = Math.PI / 2;
   scene.add(loungeGroup);
 
@@ -223,18 +237,18 @@ export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
 
   // Plush Round Ottoman / Pouf for second agent when one is lying across the sofa
   const ottoman = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.36, 0.4, 24), cushionFabric);
-  ottoman.position.set(-4.65, 0.2, 3.85);
+  ottoman.position.set(-8.1, 0.2, 5.45);
   ottoman.castShadow = true;
   ottoman.receiveShadow = true;
   scene.add(ottoman);
   const ottomanTrim = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.014, 8, 24), brassMat);
   ottomanTrim.rotation.x = Math.PI / 2;
-  ottomanTrim.position.set(-4.65, 0.04, 3.85);
+  ottomanTrim.position.set(-8.1, 0.04, 5.45);
   scene.add(ottomanTrim);
 
   // Warm Architectural Floor Arc Lamp beside Sofa
   const lampGroup = new THREE.Group();
-  lampGroup.position.set(-6.6, 0, 4.05);
+  lampGroup.position.set(-10.15, 0, 5.45);
   scene.add(lampGroup);
 
   const lampFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.04, 18), darkMetal);
@@ -257,7 +271,7 @@ export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
   lampGroup.add(lampShade);
 
   const floorLampLight = new THREE.PointLight(0xfde68a, 1.55, 5.5);
-  floorLampLight.position.set(-6.2, 1.75, 3.7);
+  floorLampLight.position.set(-9.7, 1.75, 5.1);
   scene.add(floorLampLight);
 
   // --- 65" Floating Smart OLED TV & Walnut Media Console ---
@@ -268,8 +282,8 @@ export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
   tvTex.colorSpace = THREE.SRGBColorSpace;
 
   const tvGroup = new THREE.Group();
-  tvGroup.position.set(-3.15, 0, 3.15);
-  tvGroup.rotation.y = -Math.PI * 0.4;
+  tvGroup.position.set(-6.35, 0, 4.1);
+  tvGroup.rotation.y = -Math.PI * 0.42;
   scene.add(tvGroup);
 
   const consoleBox = new THREE.Mesh(
@@ -324,7 +338,7 @@ export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
   tvGroup.add(tvBackGlow);
 
   const tvLight = new THREE.PointLight(0xfbbf24, 1.4, 5.2);
-  tvLight.position.set(-3.9, 1.2, 2.95);
+  tvLight.position.set(-7.2, 1.2, 3.9);
   scene.add(tvLight);
 
   return { tvCanvas, tvTex, tvLight };
@@ -333,7 +347,7 @@ export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
 export function buildCoffeeBarZone(scene: THREE.Scene): CoffeeBarHandles {
   const espressoSteam: THREE.Mesh[] = [];
   const barGroup = new THREE.Group();
-  barGroup.position.set(6.45, 0, 2.25);
+  barGroup.position.set(10.05, 0, 2.15);
   barGroup.rotation.y = -Math.PI / 2;
   scene.add(barGroup);
 
@@ -438,7 +452,7 @@ export function buildCoffeeBarZone(scene: THREE.Scene): CoffeeBarHandles {
 
   // Cozy Café Bistro Table + 2 Stools in the spacious Pantry Lounge!
   const bistroGroup = new THREE.Group();
-  bistroGroup.position.set(4.1, 0, 3.25);
+  bistroGroup.position.set(7.2, 0, 2.25);
   scene.add(bistroGroup);
 
   const bistroTop = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.045, 24), walnutMat);
@@ -462,13 +476,13 @@ export function buildCoffeeBarZone(scene: THREE.Scene): CoffeeBarHandles {
   }
 
   // Warm overhead Coffee Bar Light
-  const barLight = new THREE.PointLight(0xfde68a, 1.6, 5.6);
-  barLight.position.set(5.6, 2.4, 2.25);
+  const barLight = new THREE.PointLight(0xfde68a, 1.6, 5.8);
+  barLight.position.set(9.1, 2.4, 2.15);
   scene.add(barLight);
 
   // Lush indoor plant next to Coffee Bar
   const plant2 = new THREE.Group();
-  plant2.position.set(7.1, 0, 4.15);
+  plant2.position.set(10.45, 0, 0.35);
   scene.add(plant2);
   const pot2 = new THREE.Mesh(
     new THREE.CylinderGeometry(0.3, 0.24, 0.48, 18),
@@ -494,7 +508,7 @@ export function buildCoffeeBarZone(scene: THREE.Scene): CoffeeBarHandles {
  * Adorable Articulated 3D Office Cat ("Mochi") + Cozy Cat Bed & Mini Scratching Post!
  */
 export function buildOfficeCat(scene: THREE.Scene): OfficeCatRig {
-  const bedPos = new THREE.Vector3(-1.05, 0, 1.45);
+  const bedPos = new THREE.Vector3(-1.85, 0, 1.45);
 
   // Cozy round fleece cat bed + mini scratching post
   const bedGroup = new THREE.Group();
@@ -679,10 +693,13 @@ export function buildOfficeCat(scene: THREE.Scene): OfficeCatRig {
 }
 
 export const CAT_WAYPOINTS: [number, number][] = [
-  [-1.05, 1.45], // Cat Bed
-  [-3.2, -0.2],  // Near Priz's desk
-  [0.2, -1.3],   // Center open floor
-  [3.0, -0.3],   // Near Zutta's desk
-  [4.2, 1.8],    // Near Coffee Bar & Bistro
-  [-4.4, 2.3],   // Near Cozy Sofa Lounge
+  [-1.85, 1.45], // Cat Bed
+  [-2.4, -1.2],  // Near Priz's desk
+  [0.0, -1.8],   // Main Workspace center
+  [2.4, -1.2],   // Near Zutta's desk
+  [-6.4, -1.6],  // Meeting Room doorway
+  [-7.5, 2.6],   // Cinema Sofa Lounge
+  [0.2, 3.6],    // Nap & Gaming Pod
+  [6.7, 1.7],    // Pantry Café Bar
+  [7.3, 5.4],    // Zen Balcony Terrace
 ];

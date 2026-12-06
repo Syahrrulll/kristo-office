@@ -205,8 +205,11 @@ export function App() {
       auto: 'Otomatis',
       working: 'Kerja di meja',
       sofa_tv: 'Nonton TV di sofa',
-      lying: 'Baring santai',
+      lying: 'Baring / istirahat',
+      gaming: 'Main game di ruang santai',
       coffee: 'Ngopi di pantry',
+      balcony: 'Santai di balkon',
+      meeting: 'Diskusi di ruang meeting',
       roaming: 'Keliling kantor',
     };
     showToast(`${username === 'priz' ? 'Priz' : 'Zutta'} → ${labelMap[activity]}`);
