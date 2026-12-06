@@ -14,3 +14,4 @@ Dockerfile
 render.yaml
 railway.json
 *.log
+*.apk

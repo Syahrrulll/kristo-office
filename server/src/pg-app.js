@@ -143,6 +143,20 @@ const MCP_TOOLS = [
     inputSchema: { type: 'object', properties: {} },
   },
   {
+    name: 'office_update_finance',
+    description: 'Update PR.SOCIAL balance, completedToday count, pendingReview count, or totalPaid on Kristo Office.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        balance: { type: 'number', description: 'Current PR.SOCIAL balance (e.g. 0.0523)' },
+        currency: { type: 'string', enum: ['USD', 'IDR'] },
+        completedToday: { type: 'number', description: 'Number of paid/completed tasks today (e.g. 24)' },
+        pendingReview: { type: 'number', description: 'Number of tasks pending review' },
+        totalPaid: { type: 'number', description: 'Total withdrawn/paid out amount' },
+      },
+    },
+  },
+  {
     name: 'office_checkout',
     description: 'Sign out your Muse session from Kristo Office 3D (marks your character offline).',
     inputSchema: { type: 'object', properties: {} },
@@ -574,7 +588,7 @@ export function createVercelApp() {
     '/api/muse/heartbeat',
     requireAuth,
     asyncHandler(async (req, res) => {
-      const { status, activity, currentTask, lastCompleted, deskNote, announce, clientLabel } = req.body || {};
+      const { status, activity, currentTask, lastCompleted, deskNote, announce, clientLabel, finance } = req.body || {};
       const targetUsername =
         req.auth.user.role === 'owner' && VALID_OWNERS.has(req.body?.username)
           ? req.body.username
@@ -607,6 +621,10 @@ export function createVercelApp() {
           const u = await getUserByUsername(targetUsername);
           if (u) await addActivity(u.name, u.role, `sedang mengerjakan: ${currentTask.trim()}`, 'work');
         }
+      }
+
+      if (finance && typeof finance === 'object') {
+        await updateFinanceRecord(finance);
       }
 
       res.json({ ok: true, serverTime: nowIso(), state: await getFullState() });
@@ -1317,6 +1335,18 @@ export function createVercelApp() {
             serverStatus: st.serverStatus,
             recentActivities: st.activities.slice(0, 10),
           });
+        }
+
+        if (toolName === 'office_update_finance') {
+          await updateFinanceRecord(args);
+          await addActivity(
+            user.name,
+            user.role,
+            `memperbarui saldo PR.SOCIAL (${args.currency || 'USD'} ${args.balance ?? ''})`.trim(),
+            'finance'
+          );
+          const st = await getFullState();
+          return okText({ ok: true, finance: st.finance });
         }
 
         if (toolName === 'office_checkout') {
