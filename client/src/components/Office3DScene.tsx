@@ -1796,8 +1796,8 @@ export function Office3DScene({
         ? actText
         : `${actText} · Offline`;
 
-    // Prevent bubble from ever overlapping the top 3D viewport toolbar in compact height
-    const clampedTop = Math.max(86, anchor.y);
+    // Prevent bubble from ever overlapping the top 3D viewport toolbar
+    const clampedTop = Math.max(96, anchor.y);
 
     return (
       <button
@@ -1854,7 +1854,7 @@ export function Office3DScene({
           <div
             style={{
               left: `${anchors.server.x}px`,
-              top: `${Math.max(54, anchors.server.y)}px`,
+              top: `${Math.max(66, anchors.server.y)}px`,
               transform: 'translate(-50%, -50%)',
             }}
             className="absolute z-10 whitespace-nowrap rounded-[10px] border border-white/12 bg-[#0b0b10]/86 px-2 py-1 font-mono text-[9px] shadow-lg backdrop-blur-md"
@@ -1873,15 +1873,15 @@ export function Office3DScene({
       </div>
 
       {/* Top-Left Blender Viewport Camera Preset Toolbar */}
-      <div className="pointer-events-auto absolute left-3 top-3 z-30 flex flex-wrap items-center gap-1.5">
-        <div className="flex items-center gap-1.5 rounded-[12px] border border-white/10 bg-[#0c0c10]/82 px-2.5 py-1.5 backdrop-blur-xl">
+      <div className="pointer-events-auto absolute left-2.5 top-2.5 z-30 flex max-w-[calc(100%-118px)] items-center gap-1.5 sm:left-3 sm:top-3 sm:max-w-[calc(100%-260px)]">
+        <div className="hidden shrink-0 items-center gap-1.5 rounded-[12px] border border-white/10 bg-[#0c0c10]/82 px-2.5 py-1.5 backdrop-blur-xl sm:flex">
           <Box className="h-3.5 w-3.5 text-violet-400" />
           <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-200">
             3D Studio
           </span>
         </div>
 
-        <div className="flex items-center overflow-x-auto rounded-[12px] border border-white/10 bg-[#0c0c10]/82 p-0.5 font-mono text-[10px] backdrop-blur-xl">
+        <div className="flex min-w-0 items-center overflow-x-auto rounded-[12px] border border-white/10 bg-[#0c0c10]/82 p-0.5 font-mono text-[10px] backdrop-blur-xl">
           {(
             [
               { id: 'overview', label: 'Overview' },

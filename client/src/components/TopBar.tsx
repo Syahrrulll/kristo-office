@@ -48,7 +48,7 @@ export function TopBar({
   const isCloudHosted = !['localhost', '127.0.0.1'].includes(window.location.hostname);
 
   return (
-    <header className="glass-card flex flex-wrap items-center justify-between gap-2.5 px-4 py-2">
+    <header className="glass-card flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4">
       {/* Left: Brand & Honest Live Presence Chips */}
       <div className="flex items-center gap-3">
         <div className="relative flex h-9 w-9 items-center justify-center rounded-[12px] border border-violet-400/40 bg-gradient-to-br from-violet-500/30 to-violet-900/20 shadow-[0_0_24px_rgba(139,92,246,0.32)]">
@@ -106,7 +106,7 @@ export function TopBar({
       </div>
 
       {/* Right: 3D Studio Toggle + WITA Clock + WS Status + Foto + Muse Connect + User */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
         {/* Quick 3D Studio Collapse / Expand Toggle (Desktop) */}
         <button
           type="button"
@@ -138,7 +138,7 @@ export function TopBar({
         )}
 
         {/* WITA Clock */}
-        <div className="glass-well flex items-center gap-2 rounded-[12px] px-3 py-1.5">
+        <div className="glass-well hidden items-center gap-2 rounded-[12px] px-3 py-1.5 sm:flex">
           <span className="data-cyan text-xs font-medium tracking-tight">{clock.time}</span>
           <span className="font-mono text-[10px] text-zinc-500">WITA</span>
           <span className="hidden border-l border-white/10 pl-2 font-mono text-[10px] text-zinc-400 lg:inline">
@@ -178,14 +178,15 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenMuseConnect}
-          className="btn-purple flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-xs font-medium"
+          className="btn-purple flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 text-xs font-medium sm:px-3"
         >
           {tunnel?.status === 'running' || isCloudHosted ? (
             <Globe className="h-3.5 w-3.5 shrink-0" />
           ) : (
             <PlugZap className="h-3.5 w-3.5 shrink-0" />
           )}
-          <span>
+          <span className="sm:hidden">Muse</span>
+          <span className="hidden sm:inline">
             {isCloudHosted
               ? 'Muse · Cloud'
               : tunnel?.status === 'running'
