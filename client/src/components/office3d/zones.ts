@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import type { AgentActivity, AgentProfile, AgentUsername } from '../../types';
 
-export type ResolvedActivity = Exclude<AgentActivity, 'auto'>;
+export type ResolvedActivity = Exclude<AgentActivity, 'auto'> | 'chair_rest';
+
+/**
+ * Minimum continuous idle duration (3 minutes = 180s) before an agent in Auto mode
+ * gets up from their desk chair to relax at the sofa/pantry, avoiding awkward sit/stand yo-yo.
+ */
+export const CHAIR_REST_GRACE_SEC = 180;
 
 export const ACTIVITY_OPTIONS: {
   id: AgentActivity;
@@ -9,7 +15,7 @@ export const ACTIVITY_OPTIONS: {
   shortLabel: string;
   desc: string;
 }[] = [
-  { id: 'auto', label: 'Otomatis', shortLabel: 'Auto', desc: 'Kerja saat aktif, nyantai saat senggang' },
+  { id: 'auto', label: 'Otomatis', shortLabel: 'Auto', desc: 'Kerja saat aktif, rehat di kursi 3m lalu santai' },
   { id: 'working', label: 'Kerja di Meja', shortLabel: 'Kerja', desc: 'Duduk mengetik di depan monitor' },
   { id: 'sofa_tv', label: 'Nonton TV', shortLabel: 'TV', desc: 'Duduk santai di sofa menonton Smart TV' },
   { id: 'lying', label: 'Baring / Rebahan', shortLabel: 'Baring', desc: 'Rebahan santai di sofa lounge' },
@@ -20,7 +26,7 @@ export const ACTIVITY_OPTIONS: {
 const IDLE_TASK_REGEX =
   /^\s*$|menunggu|standby|idle|kosong|belum ada|santai|istirahat|rehat|tidak ada tugas|waiting/i;
 
-const CHILL_CYCLES: Record<AgentUsername, ResolvedActivity[]> = {
+const CHILL_CYCLES: Record<AgentUsername, Exclude<AgentActivity, 'auto'>[]> = {
   priz: ['sofa_tv', 'coffee', 'roaming', 'lying'],
   zutta: ['sofa_tv', 'lying', 'coffee', 'roaming'],
 };
@@ -34,22 +40,27 @@ export function isActivelyWorkingTask(profile: AgentProfile | undefined): boolea
 export function resolveEffectiveActivity(
   profile: AgentProfile | undefined,
   who: AgentUsername,
-  timeSec = 0
+  timeSec = 0,
+  idleElapsedSec = 0
 ): ResolvedActivity {
   const explicit = profile?.activity;
   if (explicit && explicit !== 'auto') return explicit;
 
-  // Only sit & type at desk when connected AND actively working on a real non-idle task!
+  // Actively working on a real task -> sit upright and type at desk
   if (isActivelyWorkingTask(profile)) return 'working';
 
-  // When connected but waiting / idle ("Menunggu tugas berikutnya"), autonomously chill around the office!
+  // Connected but waiting/idle: rest comfortably in chair for the first 3 minutes (no stand/sit yo-yo!),
+  // then autonomously stroll to sofa TV, coffee bar, lying down, or roaming!
   if (profile?.isConnected) {
+    if (idleElapsedSec < CHAIR_REST_GRACE_SEC) {
+      return 'chair_rest';
+    }
     const cycle = CHILL_CYCLES[who];
-    const slot = Math.floor(Math.max(0, timeSec) / 28) % cycle.length;
+    const slot = Math.floor(Math.max(0, timeSec) / 36) % cycle.length;
     return cycle[slot];
   }
 
-  // When offline in auto mode, relax quietly in the lounge
+  // Offline in Auto mode: relax peacefully in the spacious lounge
   return who === 'priz' ? 'lying' : 'sofa_tv';
 }
 
@@ -57,6 +68,8 @@ export function getActivityBadgeText(activity: ResolvedActivity): string {
   switch (activity) {
     case 'working':
       return 'Kerja di meja';
+    case 'chair_rest':
+      return 'Rehat sebentar di kursi';
     case 'sofa_tv':
       return 'Nonton TV di sofa';
     case 'lying':
@@ -70,20 +83,20 @@ export function getActivityBadgeText(activity: ResolvedActivity): string {
 
 export const ROAMING_WAYPOINTS: Record<AgentUsername, [number, number][]> = {
   priz: [
-    [-0.4, 0.25],
-    [-4.1, -1.6],
-    [0.2, -2.35],
-    [3.35, -1.55],
-    [3.1, 1.35],
-    [-1.4, 1.1],
+    [-0.5, 0.35],
+    [-5.8, -2.5],
+    [0.1, -3.5],
+    [4.6, -2.3],
+    [4.6, 1.9],
+    [-2.0, 2.2],
   ],
   zutta: [
-    [0.5, 0.65],
-    [3.4, 1.5],
-    [3.4, -1.75],
-    [0.0, -2.2],
-    [-3.6, -1.4],
-    [-1.6, 1.4],
+    [0.7, 0.9],
+    [4.8, 2.2],
+    [4.8, -2.5],
+    [0.0, -3.2],
+    [-5.4, -2.1],
+    [-2.4, 2.1],
   ],
 };
 
@@ -97,148 +110,157 @@ export interface CoffeeBarHandles {
   espressoSteam: THREE.Mesh[];
 }
 
-export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x292938, roughness: 0.35, metalness: 0.78 });
-  const sofaFabric = new THREE.MeshStandardMaterial({ color: 0x262436, roughness: 0.84 });
-  const cushionFabric = new THREE.MeshStandardMaterial({ color: 0x2d2a40, roughness: 0.86 });
-  const pillowMat = new THREE.MeshStandardMaterial({ color: 0x6d28d9, roughness: 0.76 });
-  const throwMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.88 });
-  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x181822, roughness: 0.3, metalness: 0.82 });
+export interface OfficeCatRig {
+  root: THREE.Group;
+  bodyGroup: THREE.Group;
+  headGroup: THREE.Group;
+  eyes: THREE.Mesh[];
+  tailSegments: THREE.Group[];
+  paws: THREE.Group[];
+  hitGroup: THREE.Group;
+  bedPos: THREE.Vector3;
+  waypointIndex: number;
+  state: 'walk' | 'nap' | 'sit';
+  stateTimer: number;
+  walkPhase: number;
+}
 
-  // --- Cozy Wide Daybed Lounge Sofa (Front-Left, facing +X toward Smart TV) ---
+export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2c2a29, roughness: 0.35, metalness: 0.72 });
+  const sofaFabric = new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 0.86 });
+  const cushionFabric = new THREE.MeshStandardMaterial({ color: 0x4b4640, roughness: 0.88 });
+  const pillowAmber = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78 });
+  const pillowSand = new THREE.MeshStandardMaterial({ color: 0xd6c7b2, roughness: 0.82 });
+  const throwMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.9 });
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.32, metalness: 0.78 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, roughness: 0.28, metalness: 0.82 });
+
+  // --- Spacious Cozy Lounge Sofa (Front-Left of expanded 16.4x11.4 studio) ---
   const loungeGroup = new THREE.Group();
-  loungeGroup.position.set(-4.72, 0, 1.55);
+  loungeGroup.position.set(-6.35, 0, 2.35);
   loungeGroup.rotation.y = Math.PI / 2;
   scene.add(loungeGroup);
 
-  // Soft lounge rug beneath sofa & TV area
+  // Soft warm lounge carpet beneath sofa & TV area
   const loungeRug = new THREE.Mesh(
-    new THREE.BoxGeometry(3.2, 0.016, 3.25),
-    new THREE.MeshStandardMaterial({ color: 0x181625, roughness: 0.94 })
+    new THREE.BoxGeometry(4.2, 0.018, 4.4),
+    new THREE.MeshStandardMaterial({ color: 0x221f1c, roughness: 0.94 })
   );
-  loungeRug.position.set(0.05, 0.008, 1.1);
+  loungeRug.position.set(0.15, 0.009, 1.45);
   loungeRug.receiveShadow = true;
   loungeGroup.add(loungeRug);
 
-  // Sofa frame + wider plush seating (2.48 wide so lying down looks super comfortable!)
-  const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.22, 0.94), sofaFabric);
+  // Wide daybed sofa (2.75m wide — super roomy for sitting side-by-side or full lying down)
+  const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.22, 1.02), sofaFabric);
   sofaBase.position.y = 0.2;
   sofaBase.castShadow = true;
   sofaBase.receiveShadow = true;
   loungeGroup.add(sofaBase);
 
-  for (const cx of [-0.56, 0.56]) {
-    const cushion = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.17, 0.84), cushionFabric);
-    cushion.position.set(cx, 0.39, 0.04);
+  for (const cx of [-0.62, 0.62]) {
+    const cushion = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.18, 0.9), cushionFabric);
+    cushion.position.set(cx, 0.4, 0.04);
     cushion.castShadow = true;
     cushion.receiveShadow = true;
     loungeGroup.add(cushion);
   }
 
-  const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.58, 0.22), sofaFabric);
-  sofaBack.position.set(0, 0.64, -0.37);
+  const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.6, 0.22), sofaFabric);
+  sofaBack.position.set(0, 0.66, -0.4);
   sofaBack.castShadow = true;
   loungeGroup.add(sofaBack);
 
-  for (const ax of [-1.18, 1.18]) {
-    const armRest = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.44, 0.94), sofaFabric);
+  for (const ax of [-1.3, 1.3]) {
+    const armRest = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.46, 1.02), sofaFabric);
     armRest.position.set(ax, 0.46, 0);
     armRest.castShadow = true;
     loungeGroup.add(armRest);
   }
 
-  // Soft draped throw blanket over the right armrest
-  const blanketTop = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.66), throwMat);
-  blanketTop.position.set(1.18, 0.69, 0.05);
+  // Warm knitted terracotta throw blanket draped over armrest
+  const blanketTop = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.72), throwMat);
+  blanketTop.position.set(1.3, 0.71, 0.06);
   loungeGroup.add(blanketTop);
-  const blanketSide = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.62), throwMat);
-  blanketSide.position.set(1.28, 0.49, 0.05);
+  const blanketSide = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.44, 0.68), throwMat);
+  blanketSide.position.set(1.41, 0.5, 0.06);
   loungeGroup.add(blanketSide);
 
-  // Plush violet pillows
-  const pillow1 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.32, 0.13), pillowMat);
-  pillow1.position.set(-0.84, 0.57, -0.17);
+  // Warm terracotta & sand-cream pillows
+  const pillow1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.14), pillowAmber);
+  pillow1.position.set(-0.95, 0.59, -0.19);
   pillow1.rotation.z = 0.22;
   pillow1.rotation.x = -0.18;
   loungeGroup.add(pillow1);
 
-  const pillow2 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.12), pillowMat);
-  pillow2.position.set(0.84, 0.55, -0.17);
+  const pillow2 = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.3, 0.13), pillowSand);
+  pillow2.position.set(0.95, 0.57, -0.19);
   pillow2.rotation.z = -0.2;
   pillow2.rotation.x = -0.15;
   loungeGroup.add(pillow2);
 
-  // Glass Coffee Table with TV Remote & Mug
+  // Smoked Glass Coffee Table + TV Remote
   const coffeeTable = new THREE.Mesh(
-    new THREE.BoxGeometry(1.18, 0.04, 0.58),
+    new THREE.BoxGeometry(1.35, 0.045, 0.66),
     new THREE.MeshPhysicalMaterial({
-      color: 0x242038,
+      color: 0x262320,
       roughness: 0.08,
       clearcoat: 1.0,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.8,
     })
   );
-  coffeeTable.position.set(0, 0.36, 1.08);
+  coffeeTable.position.set(0, 0.36, 1.28);
   loungeGroup.add(coffeeTable);
 
-  const coffeeBase = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.34, 0.4), frameMat);
-  coffeeBase.position.set(0, 0.17, 1.08);
+  const coffeeBase = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.34, 0.44), frameMat);
+  coffeeBase.position.set(0, 0.17, 1.28);
   loungeGroup.add(coffeeBase);
 
   const tableRemote = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.018, 0.18), darkMetal);
-  tableRemote.position.set(-0.22, 0.39, 1.05);
+  tableRemote.position.set(-0.26, 0.395, 1.25);
   tableRemote.rotation.y = 0.28;
   loungeGroup.add(tableRemote);
 
-  // Plush Round Lounge Ottoman / Pouf (extra chill seat when the other agent is lying down!)
-  const ottoman = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.32, 0.38, 22), cushionFabric);
-  ottoman.position.set(-3.35, 0.19, 2.75);
+  // Plush Round Ottoman / Pouf for second agent when one is lying across the sofa
+  const ottoman = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.36, 0.4, 24), cushionFabric);
+  ottoman.position.set(-4.65, 0.2, 3.85);
   ottoman.castShadow = true;
   ottoman.receiveShadow = true;
   scene.add(ottoman);
-  const ottomanTrim = new THREE.Mesh(
-    new THREE.TorusGeometry(0.33, 0.012, 8, 24),
-    new THREE.MeshBasicMaterial({ color: 0x8b5cf6 })
-  );
+  const ottomanTrim = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.014, 8, 24), brassMat);
   ottomanTrim.rotation.x = Math.PI / 2;
-  ottomanTrim.position.set(-3.35, 0.04, 2.75);
+  ottomanTrim.position.set(-4.65, 0.04, 3.85);
   scene.add(ottomanTrim);
 
-  // Warm Cozy Floor Arc Lamp next to Sofa
+  // Warm Architectural Floor Arc Lamp beside Sofa
   const lampGroup = new THREE.Group();
-  lampGroup.position.set(-4.95, 0, 2.98);
+  lampGroup.position.set(-6.6, 0, 4.05);
   scene.add(lampGroup);
 
-  const lampFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.04, 18), darkMetal);
+  const lampFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.04, 18), darkMetal);
   lampFoot.position.y = 0.02;
   lampGroup.add(lampFoot);
-  const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 1.82, 10), darkMetal);
-  lampPole.position.y = 0.92;
+  const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 1.95, 10), brassMat);
+  lampPole.position.y = 0.98;
   lampGroup.add(lampPole);
   const lampShade = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.14, 0.22, 0.24, 18, 1, true),
+    new THREE.CylinderGeometry(0.16, 0.25, 0.26, 18, 1, true),
     new THREE.MeshStandardMaterial({
-      color: 0x262135,
+      color: 0x332c26,
       emissive: 0xf59e0b,
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.55,
       roughness: 0.6,
       side: THREE.DoubleSide,
     })
   );
-  lampShade.position.set(0.16, 1.78, -0.18);
+  lampShade.position.set(0.18, 1.9, -0.2);
   lampGroup.add(lampShade);
 
-  const lampArm = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.024, 0.28), darkMetal);
-  lampArm.position.set(0.08, 1.85, -0.09);
-  lampArm.rotation.y = -0.65;
-  lampGroup.add(lampArm);
-
-  const floorLampLight = new THREE.PointLight(0xfde68a, 1.25, 4.4);
-  floorLampLight.position.set(-4.72, 1.65, 2.72);
+  const floorLampLight = new THREE.PointLight(0xfde68a, 1.55, 5.5);
+  floorLampLight.position.set(-6.2, 1.75, 3.7);
   scene.add(floorLampLight);
 
-  // --- 65" Floating Smart OLED TV & Media Console facing the Lounge Sofa ---
+  // --- 65" Floating Smart OLED TV & Walnut Media Console ---
   const tvCanvas = document.createElement('canvas');
   tvCanvas.width = 512;
   tvCanvas.height = 288;
@@ -246,43 +268,40 @@ export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
   tvTex.colorSpace = THREE.SRGBColorSpace;
 
   const tvGroup = new THREE.Group();
-  tvGroup.position.set(-2.22, 0, 2.28);
-  tvGroup.rotation.y = -Math.PI * 0.42;
+  tvGroup.position.set(-3.15, 0, 3.15);
+  tvGroup.rotation.y = -Math.PI * 0.4;
   scene.add(tvGroup);
 
-  // Sleek low media console
   const consoleBox = new THREE.Mesh(
-    new THREE.BoxGeometry(1.75, 0.34, 0.42),
-    new THREE.MeshStandardMaterial({ color: 0x1c1a28, roughness: 0.38, metalness: 0.3 })
+    new THREE.BoxGeometry(1.92, 0.36, 0.44),
+    new THREE.MeshStandardMaterial({ color: 0x26211e, roughness: 0.42, metalness: 0.2 })
   );
-  consoleBox.position.y = 0.17;
+  consoleBox.position.y = 0.18;
   consoleBox.castShadow = true;
   consoleBox.receiveShadow = true;
   tvGroup.add(consoleBox);
 
   const consoleLed = new THREE.Mesh(
-    new THREE.BoxGeometry(1.64, 0.016, 0.02),
-    new THREE.MeshBasicMaterial({ color: 0x8b5cf6 })
+    new THREE.BoxGeometry(1.8, 0.016, 0.02),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
   );
-  consoleLed.position.set(0, 0.345, 0.21);
+  consoleLed.position.set(0, 0.365, 0.22);
   tvGroup.add(consoleLed);
 
-  // TV Stand Pedestal
-  const tvStand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.08), darkMetal);
-  tvStand.position.set(0, 0.48, 0);
+  const tvStand = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.08), darkMetal);
+  tvStand.position.set(0, 0.5, 0);
   tvGroup.add(tvStand);
 
-  // Thin OLED TV Chassis
-  const tvBody = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.94, 0.045), darkMetal);
-  tvBody.position.set(0, 1.04, 0);
+  const tvBody = new THREE.Mesh(new THREE.BoxGeometry(1.82, 1.02, 0.048), darkMetal);
+  tvBody.position.set(0, 1.1, 0);
   tvBody.castShadow = true;
   tvGroup.add(tvBody);
 
   const tvEdge = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(1.68, 0.96, 0.05)),
-    new THREE.LineBasicMaterial({ color: 0xa78bfa, transparent: true, opacity: 0.55 })
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(1.84, 1.04, 0.052)),
+    new THREE.LineBasicMaterial({ color: 0xd4a359, transparent: true, opacity: 0.52 })
   );
-  tvEdge.position.set(0, 1.04, 0);
+  tvEdge.position.set(0, 1.1, 0);
   tvGroup.add(tvEdge);
 
   const tvScreenMat = new THREE.MeshStandardMaterial({
@@ -292,22 +311,20 @@ export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
     emissiveIntensity: 0.95,
     roughness: 0.12,
   });
-  // Front OLED face (facing sofa)
-  const tvScreenFront = new THREE.Mesh(new THREE.PlaneGeometry(1.58, 0.86), tvScreenMat);
-  tvScreenFront.position.set(0, 1.04, 0.026);
+  const tvScreenFront = new THREE.Mesh(new THREE.PlaneGeometry(1.74, 0.94), tvScreenMat);
+  tvScreenFront.position.set(0, 1.1, 0.028);
   tvGroup.add(tvScreenFront);
 
-  // Subtle translucent preview glass on rear so overview angle also catches the TV glow
   const tvBackGlow = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.52, 0.82),
-    new THREE.MeshBasicMaterial({ map: tvTex, transparent: true, opacity: 0.34 })
+    new THREE.PlaneGeometry(1.66, 0.88),
+    new THREE.MeshBasicMaterial({ map: tvTex, transparent: true, opacity: 0.36 })
   );
   tvBackGlow.rotation.y = Math.PI;
-  tvBackGlow.position.set(0, 1.04, -0.026);
+  tvBackGlow.position.set(0, 1.1, -0.028);
   tvGroup.add(tvBackGlow);
 
-  const tvLight = new THREE.PointLight(0xa78bfa, 1.4, 4.2);
-  tvLight.position.set(-2.65, 1.15, 1.85);
+  const tvLight = new THREE.PointLight(0xfbbf24, 1.4, 5.2);
+  tvLight.position.set(-3.9, 1.2, 2.95);
   scene.add(tvLight);
 
   return { tvCanvas, tvTex, tvLight };
@@ -316,66 +333,65 @@ export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
 export function buildCoffeeBarZone(scene: THREE.Scene): CoffeeBarHandles {
   const espressoSteam: THREE.Mesh[] = [];
   const barGroup = new THREE.Group();
-  barGroup.position.set(4.68, 0, 1.45);
+  barGroup.position.set(6.45, 0, 2.25);
   barGroup.rotation.y = -Math.PI / 2;
   scene.add(barGroup);
 
-  const walnutMat = new THREE.MeshStandardMaterial({ color: 0x2b2233, roughness: 0.45, metalness: 0.12 });
-  const counterTopMat = new THREE.MeshStandardMaterial({ color: 0x161620, roughness: 0.22, metalness: 0.45 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.22, metalness: 0.88 });
-  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x181822, roughness: 0.32, metalness: 0.72 });
+  const walnutMat = new THREE.MeshStandardMaterial({ color: 0x332821, roughness: 0.48, metalness: 0.1 });
+  const counterTopMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.24, metalness: 0.38 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.22, metalness: 0.86 });
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.32, metalness: 0.72 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, roughness: 0.3, metalness: 0.8 });
 
   // Bar Counter Cabinet
-  const cabinet = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.88, 0.68), walnutMat);
-  cabinet.position.set(0, 0.44, 0);
+  const cabinet = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.9, 0.74), walnutMat);
+  cabinet.position.set(0, 0.45, 0);
   cabinet.castShadow = true;
   cabinet.receiveShadow = true;
   barGroup.add(cabinet);
 
-  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.05, 0.74), counterTopMat);
-  counterTop.position.set(0, 0.905, 0);
+  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.055, 0.82), counterTopMat);
+  counterTop.position.set(0, 0.925, 0);
   counterTop.castShadow = true;
   barGroup.add(counterTop);
 
-  // Warm under-counter ambient LED strip
   const barLed = new THREE.Mesh(
-    new THREE.BoxGeometry(2.04, 0.018, 0.02),
+    new THREE.BoxGeometry(2.38, 0.018, 0.02),
     new THREE.MeshBasicMaterial({ color: 0xfde68a })
   );
-  barLed.position.set(0, 0.86, 0.355);
+  barLed.position.set(0, 0.88, 0.385);
   barGroup.add(barLed);
 
   // Pro Stainless Espresso Machine
-  const espBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.34), steelMat);
-  espBody.position.set(-0.42, 1.11, -0.06);
+  const espBody = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.38, 0.36), steelMat);
+  espBody.position.set(-0.52, 1.14, -0.06);
   espBody.castShadow = true;
   barGroup.add(espBody);
 
-  const espBase = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.05, 0.38), darkMetal);
-  espBase.position.set(-0.42, 0.955, -0.04);
+  const espBase = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.05, 0.4), darkMetal);
+  espBase.position.set(-0.52, 0.975, -0.04);
   barGroup.add(espBase);
 
   const espLed = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 0.024, 0.02),
+    new THREE.BoxGeometry(0.15, 0.024, 0.02),
     new THREE.MeshBasicMaterial({ color: 0x34d399 })
   );
-  espLed.position.set(-0.42, 1.24, 0.115);
+  espLed.position.set(-0.52, 1.28, 0.125);
   barGroup.add(espLed);
 
-  // Mug on Espresso Drip Tray + Rising Steam
   const barMug = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.048, 0.042, 0.095, 14),
-    new THREE.MeshStandardMaterial({ color: 0xf4f4f5, roughness: 0.25 })
+    new THREE.CylinderGeometry(0.05, 0.044, 0.098, 14),
+    new THREE.MeshStandardMaterial({ color: 0xfafaf9, roughness: 0.25 })
   );
-  barMug.position.set(-0.42, 1.02, 0.08);
+  barMug.position.set(-0.52, 1.04, 0.09);
   barGroup.add(barMug);
 
   for (let s = 0; s < 3; s++) {
     const puff = new THREE.Mesh(
-      new THREE.SphereGeometry(0.024, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.25 })
+      new THREE.SphereGeometry(0.025, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.28 })
     );
-    puff.position.set(-0.42, 1.1 + s * 0.07, 0.08);
+    puff.position.set(-0.52, 1.12 + s * 0.07, 0.09);
     barGroup.add(puff);
     espressoSteam.push(puff);
   }
@@ -383,65 +399,89 @@ export function buildCoffeeBarZone(scene: THREE.Scene): CoffeeBarHandles {
   // Stacked Ceramic Mugs on counter
   for (let m = 0; m < 3; m++) {
     const mCup = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.044, 0.04, 0.085, 12),
-      new THREE.MeshStandardMaterial({ color: m === 1 ? 0x8b5cf6 : 0xe4e4e7, roughness: 0.3 })
+      new THREE.CylinderGeometry(0.046, 0.042, 0.09, 12),
+      new THREE.MeshStandardMaterial({ color: m === 1 ? 0xd97706 : 0xe7e5e4, roughness: 0.3 })
     );
-    mCup.position.set(0.12 + m * 0.12, 0.97, 0.05);
+    mCup.position.set(0.1 + m * 0.13, 0.995, 0.06);
     barGroup.add(mCup);
   }
 
-  // Glass-Door Mini Beverage Fridge on right side of bar
-  const fridgeBody = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.62, 0.44), darkMetal);
-  fridgeBody.position.set(0.68, 1.24, -0.08);
+  // Glass-Door Mini Beverage Fridge
+  const fridgeBody = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.66, 0.48), darkMetal);
+  fridgeBody.position.set(0.8, 1.28, -0.08);
   fridgeBody.castShadow = true;
   barGroup.add(fridgeBody);
 
   const fridgeGlass = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.46, 0.52),
+    new THREE.PlaneGeometry(0.5, 0.56),
     new THREE.MeshPhysicalMaterial({
       color: 0x1e293b,
       roughness: 0.08,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.44,
       clearcoat: 1.0,
     })
   );
-  fridgeGlass.position.set(0.68, 1.24, 0.145);
+  fridgeGlass.position.set(0.8, 1.28, 0.165);
   barGroup.add(fridgeGlass);
 
-  // Glowing chilled cans inside fridge
   for (let row = 0; row < 2; row++) {
     for (let col = 0; col < 3; col++) {
       const can = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.032, 0.032, 0.11, 10),
-        new THREE.MeshBasicMaterial({ color: (row + col) % 2 === 0 ? 0x67e8f9 : 0xa78bfa })
+        new THREE.CylinderGeometry(0.034, 0.034, 0.115, 10),
+        new THREE.MeshBasicMaterial({ color: (row + col) % 2 === 0 ? 0x67e8f9 : 0xfbbf24 })
       );
-      can.position.set(0.55 + col * 0.13, 1.08 + row * 0.24, 0.02);
+      can.position.set(0.66 + col * 0.14, 1.11 + row * 0.25, 0.02);
       barGroup.add(can);
     }
   }
 
+  // Cozy Café Bistro Table + 2 Stools in the spacious Pantry Lounge!
+  const bistroGroup = new THREE.Group();
+  bistroGroup.position.set(4.1, 0, 3.25);
+  scene.add(bistroGroup);
+
+  const bistroTop = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.045, 24), walnutMat);
+  bistroTop.position.y = 0.76;
+  bistroTop.castShadow = true;
+  bistroGroup.add(bistroTop);
+  const bistroLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.74, 12), darkMetal);
+  bistroLeg.position.y = 0.37;
+  bistroGroup.add(bistroLeg);
+  const bistroBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.03, 18), brassMat);
+  bistroBase.position.y = 0.015;
+  bistroGroup.add(bistroBase);
+
+  for (const sx of [-0.72, 0.72]) {
+    const stoolTop = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.17, 0.06, 16), walnutMat);
+    stoolTop.position.set(sx, 0.54, 0.08);
+    bistroGroup.add(stoolTop);
+    const stoolLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.032, 0.52, 10), darkMetal);
+    stoolLeg.position.set(sx, 0.26, 0.08);
+    bistroGroup.add(stoolLeg);
+  }
+
   // Warm overhead Coffee Bar Light
-  const barLight = new THREE.PointLight(0xfde68a, 1.35, 4.2);
-  barLight.position.set(4.15, 2.2, 1.45);
+  const barLight = new THREE.PointLight(0xfde68a, 1.6, 5.6);
+  barLight.position.set(5.6, 2.4, 2.25);
   scene.add(barLight);
 
-  // Second lush indoor plant next to Coffee Bar
+  // Lush indoor plant next to Coffee Bar
   const plant2 = new THREE.Group();
-  plant2.position.set(5.15, 0, 2.88);
+  plant2.position.set(7.1, 0, 4.15);
   scene.add(plant2);
   const pot2 = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.26, 0.21, 0.42, 18),
-    new THREE.MeshStandardMaterial({ color: 0x2c2a3a, roughness: 0.45 })
+    new THREE.CylinderGeometry(0.3, 0.24, 0.48, 18),
+    new THREE.MeshStandardMaterial({ color: 0x3b3530, roughness: 0.48 })
   );
-  pot2.position.y = 0.21;
+  pot2.position.y = 0.24;
   pot2.castShadow = true;
   plant2.add(pot2);
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x227a58, roughness: 0.52 });
-  for (let i = 0; i < 7; i++) {
-    const ang = (i / 7) * Math.PI * 2;
-    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.58, 7), leafMat);
-    leaf.position.set(Math.cos(ang) * 0.13, 0.62, Math.sin(ang) * 0.13);
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x267c59, roughness: 0.52 });
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2;
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.68, 7), leafMat);
+    leaf.position.set(Math.cos(ang) * 0.15, 0.72, Math.sin(ang) * 0.15);
     leaf.rotation.z = -Math.cos(ang) * 0.45;
     leaf.rotation.x = Math.sin(ang) * 0.45;
     plant2.add(leaf);
@@ -449,3 +489,200 @@ export function buildCoffeeBarZone(scene: THREE.Scene): CoffeeBarHandles {
 
   return { espressoSteam };
 }
+
+/**
+ * Adorable Articulated 3D Office Cat ("Mochi") + Cozy Cat Bed & Mini Scratching Post!
+ */
+export function buildOfficeCat(scene: THREE.Scene): OfficeCatRig {
+  const bedPos = new THREE.Vector3(-1.05, 0, 1.45);
+
+  // Cozy round fleece cat bed + mini scratching post
+  const bedGroup = new THREE.Group();
+  bedGroup.position.copy(bedPos);
+  scene.add(bedGroup);
+
+  const bedOuter = new THREE.Mesh(
+    new THREE.TorusGeometry(0.36, 0.09, 12, 24),
+    new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.92 })
+  );
+  bedOuter.rotation.x = Math.PI / 2;
+  bedOuter.position.y = 0.09;
+  bedOuter.castShadow = true;
+  bedGroup.add(bedOuter);
+
+  const bedInner = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.34, 0.07, 20),
+    new THREE.MeshStandardMaterial({ color: 0xe7dfd3, roughness: 0.95 })
+  );
+  bedInner.position.y = 0.04;
+  bedGroup.add(bedInner);
+
+  // Mini scratching post right beside cat bed
+  const postBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.2, 0.22, 0.04, 16),
+    new THREE.MeshStandardMaterial({ color: 0x3b3530, roughness: 0.7 })
+  );
+  postBase.position.set(0.55, 0.02, -0.22);
+  bedGroup.add(postBase);
+
+  const postRope = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.055, 0.46, 12),
+    new THREE.MeshStandardMaterial({ color: 0xc2a378, roughness: 0.95 })
+  );
+  postRope.position.set(0.55, 0.26, -0.22);
+  bedGroup.add(postRope);
+
+  const postTop = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.14, 0.04, 14),
+    new THREE.MeshStandardMaterial({ color: 0xe7dfd3, roughness: 0.9 })
+  );
+  postTop.position.set(0.55, 0.5, -0.22);
+  bedGroup.add(postTop);
+
+  // --- Articulated 3D Ginger-Cream Office Cat ("Mochi") ---
+  const root = new THREE.Group();
+  root.position.set(bedPos.x, 0, bedPos.z);
+  root.userData.cat = 'mochi';
+  scene.add(root);
+
+  const hitGroup = new THREE.Group();
+  hitGroup.userData.cat = 'mochi';
+  root.add(hitGroup);
+
+  const gingerMat = new THREE.MeshStandardMaterial({ color: 0xe69f5c, roughness: 0.72 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xfaf3e8, roughness: 0.76 });
+  const pinkMat = new THREE.MeshStandardMaterial({ color: 0xf4a7b9, roughness: 0.6 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x141418, roughness: 0.1 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.45 });
+  const bellMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.2 });
+
+  const bodyGroup = new THREE.Group();
+  bodyGroup.position.y = 0.2;
+  hitGroup.add(bodyGroup);
+
+  // Plump rounded cat torso + soft cream belly
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.24, 8, 14), gingerMat);
+  torso.rotation.x = Math.PI / 2;
+  torso.castShadow = true;
+  bodyGroup.add(torso);
+
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 12), creamMat);
+  belly.scale.set(0.95, 0.75, 1.35);
+  belly.position.set(0, -0.04, 0.02);
+  bodyGroup.add(belly);
+
+  // Emerald collar + tiny golden bell
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.014, 8, 16), collarMat);
+  collar.position.set(0, 0.045, 0.155);
+  collar.rotation.x = 0.42;
+  bodyGroup.add(collar);
+
+  const bell = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 10), bellMat);
+  bell.position.set(0, -0.015, 0.215);
+  bodyGroup.add(bell);
+
+  // Cute articulated Head + Pointy Ears + Blinking Eyes + Pink Nose
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.125, 0.19);
+  bodyGroup.add(headGroup);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), gingerMat);
+  head.scale.set(1.06, 0.94, 0.98);
+  head.castShadow = true;
+  headGroup.add(head);
+
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 12), creamMat);
+  muzzle.scale.set(1.15, 0.78, 0.8);
+  muzzle.position.set(0, -0.026, 0.082);
+  headGroup.add(muzzle);
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), pinkMat);
+  nose.position.set(0, -0.012, 0.125);
+  headGroup.add(nose);
+
+  const eyes: THREE.Mesh[] = [];
+  for (const ex of [-0.044, 0.044]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.019, 10, 10), eyeMat);
+    eye.position.set(ex, 0.018, 0.096);
+    headGroup.add(eye);
+    eyes.push(eye);
+
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.09, 4), gingerMat);
+    ear.position.set(ex * 1.45, 0.1, -0.01);
+    ear.rotation.z = ex > 0 ? -0.22 : 0.22;
+    ear.rotation.y = Math.PI / 4;
+    headGroup.add(ear);
+
+    const innerEar = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.055, 4), pinkMat);
+    innerEar.position.set(ex * 1.45, 0.095, 0.008);
+    innerEar.rotation.z = ex > 0 ? -0.22 : 0.22;
+    innerEar.rotation.y = Math.PI / 4;
+    headGroup.add(innerEar);
+  }
+
+  // 4 Articulated Paws (cream socks!)
+  const pawCoords: [number, number, number][] = [
+    [-0.068, -0.06, 0.12],
+    [0.068, -0.06, 0.12],
+    [-0.068, -0.06, -0.12],
+    [0.068, -0.06, -0.12],
+  ];
+  const paws: THREE.Group[] = [];
+  for (const [px, py, pz] of pawCoords) {
+    const pawGroup = new THREE.Group();
+    pawGroup.position.set(px, py, pz);
+    bodyGroup.add(pawGroup);
+
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.024, 0.13, 8), gingerMat);
+    leg.position.y = -0.055;
+    pawGroup.add(leg);
+
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), creamMat);
+    foot.position.set(0, -0.12, 0.012);
+    pawGroup.add(foot);
+    paws.push(pawGroup);
+  }
+
+  // 3-Segment Articulated Swishing Tail
+  const tailSegments: THREE.Group[] = [];
+  let parentTail: THREE.Object3D = bodyGroup;
+  for (let s = 0; s < 3; s++) {
+    const seg = new THREE.Group();
+    if (s === 0) seg.position.set(0, 0.04, -0.18);
+    else seg.position.set(0, 0.11, -0.02);
+    parentTail.add(seg);
+
+    const cyl = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.021 - s * 0.003, 0.09, 6, 8),
+      s === 2 ? creamMat : gingerMat
+    );
+    cyl.position.y = 0.055;
+    seg.add(cyl);
+    tailSegments.push(seg);
+    parentTail = seg;
+  }
+
+  return {
+    root,
+    bodyGroup,
+    headGroup,
+    eyes,
+    tailSegments,
+    paws,
+    hitGroup,
+    bedPos,
+    waypointIndex: 0,
+    state: 'walk',
+    stateTimer: 0,
+    walkPhase: 0,
+  };
+}
+
+export const CAT_WAYPOINTS: [number, number][] = [
+  [-1.05, 1.45], // Cat Bed
+  [-3.2, -0.2],  // Near Priz's desk
+  [0.2, -1.3],   // Center open floor
+  [3.0, -0.3],   // Near Zutta's desk
+  [4.2, 1.8],    // Near Coffee Bar & Bistro
+  [-4.4, 2.3],   // Near Cozy Sofa Lounge
+];

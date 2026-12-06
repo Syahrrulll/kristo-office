@@ -3,7 +3,7 @@ import { formatCurrency } from '../../lib/time';
 import type { AgentProfile, AgentUsername, FinanceData, OfficeTask, ServerStatusData } from '../../types';
 
 /**
- * Procedural dark architectural smoked-slate / walnut plank floor texture
+ * Procedural warm dark walnut architectural hardwood plank floor texture
  */
 export function createFloorTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -11,7 +11,7 @@ export function createFloorTexture(): THREE.CanvasTexture {
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#181820';
+  ctx.fillStyle = '#1b1714';
   ctx.fillRect(0, 0, 512, 512);
 
   const plankH = 64;
@@ -20,36 +20,38 @@ export function createFloorTexture(): THREE.CanvasTexture {
     const offset = (row % 2) * 128;
     for (let col = -1; col < 3; col++) {
       const x = col * 256 + offset;
-      const shade = 22 + ((row * 7 + col * 13 + 20) % 9);
-      ctx.fillStyle = `rgb(${shade}, ${shade}, ${shade + 8})`;
+      const v = (row * 7 + col * 13 + 20) % 10;
+      const r = 34 + v;
+      const g = 27 + Math.round(v * 0.8);
+      const b = 22 + Math.round(v * 0.6);
+      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
       ctx.fillRect(x + 2, y + 2, 252, plankH - 4);
 
-      // Subtle architectural grain lines
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.025)';
+      // Subtle natural wood grain lines
+      ctx.strokeStyle = 'rgba(255, 224, 185, 0.032)';
       ctx.lineWidth = 1;
-      for (let g = 0; g < 6; g++) {
-        const gy = y + 8 + g * 9;
+      for (let gr = 0; gr < 6; gr++) {
+        const gy = y + 8 + gr * 9;
         ctx.beginPath();
         ctx.moveTo(x + 4, gy);
-        ctx.lineTo(x + 250, gy + ((row + g) % 3) - 1);
+        ctx.lineTo(x + 250, gy + ((row + gr) % 3) - 1);
         ctx.stroke();
       }
     }
-    // Seam line
-    ctx.fillStyle = 'rgba(6, 6, 10, 0.72)';
+    ctx.fillStyle = 'rgba(10, 8, 6, 0.78)';
     ctx.fillRect(0, y, 512, 2);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3.2, 2.2);
+  tex.repeat.set(4.4, 3.1);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
 /**
- * Procedural woven charcoal studio rug texture with refined violet perimeter accent
+ * Procedural warm woven charcoal-sand studio rug with refined champagne-gold trim
  */
 export function createRugTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -57,22 +59,21 @@ export function createRugTexture(): THREE.CanvasTexture {
   canvas.height = 320;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#161520';
+  ctx.fillStyle = '#1d1c1a';
   ctx.fillRect(0, 0, 512, 320);
 
-  // Fine textile weave noise
   for (let y = 0; y < 320; y += 4) {
-    ctx.fillStyle = y % 8 === 0 ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.08)';
+    ctx.fillStyle = y % 8 === 0 ? 'rgba(255,244,224,0.032)' : 'rgba(0,0,0,0.08)';
     ctx.fillRect(0, y, 512, 2);
   }
   for (let x = 0; x < 512; x += 6) {
-    ctx.fillStyle = 'rgba(139, 92, 246, 0.022)';
+    ctx.fillStyle = 'rgba(245, 198, 120, 0.025)';
     ctx.fillRect(x, 0, 2, 320);
   }
 
-  // Outer sleek violet woven border
-  ctx.strokeStyle = 'rgba(139, 92, 246, 0.55)';
-  ctx.lineWidth = 5;
+  // Refined warm champagne-amber woven border
+  ctx.strokeStyle = 'rgba(217, 165, 86, 0.48)';
+  ctx.lineWidth = 4;
   ctx.strokeRect(14, 14, 484, 292);
 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
@@ -85,7 +86,7 @@ export function createRugTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Nocturnal city skyline panorama visible outside the left glass window
+ * Nocturnal architectural twilight city skyline outside the panoramic left glass wall
  */
 export function createSkylineTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -93,23 +94,21 @@ export function createSkylineTexture(): THREE.CanvasTexture {
   canvas.height = 384;
   const ctx = canvas.getContext('2d')!;
 
-  // Deep obsidian twilight gradient with soft violet horizon
   const sky = ctx.createLinearGradient(0, 0, 0, 384);
-  sky.addColorStop(0, '#090912');
-  sky.addColorStop(0.55, '#131024');
-  sky.addColorStop(1, '#22163c');
+  sky.addColorStop(0, '#070b14');
+  sky.addColorStop(0.55, '#0f172a');
+  sky.addColorStop(1, '#1e293b');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, 768, 384);
 
-  // Subtle ambient stars
+  // Crisp twilight stars
   for (let i = 0; i < 65; i++) {
     const sx = (i * 119) % 768;
-    const sy = (i * 47) % 190;
-    ctx.fillStyle = `rgba(221, 214, 254, ${0.15 + (i % 5) * 0.1})`;
+    const sy = (i * 47) % 185;
+    ctx.fillStyle = `rgba(226, 232, 240, ${0.15 + (i % 5) * 0.1})`;
     ctx.fillRect(sx, sy, 2, 2);
   }
 
-  // Distant skyscraper silhouettes
   const towers = [
     { x: 18, w: 68, h: 195 },
     { x: 96, w: 52, h: 250 },
@@ -124,23 +123,22 @@ export function createSkylineTexture(): THREE.CanvasTexture {
 
   towers.forEach((b, bi) => {
     const by = 384 - b.h;
-    ctx.fillStyle = '#0c0b16';
+    ctx.fillStyle = '#0a0f1a';
     ctx.fillRect(b.x, by, b.w, b.h);
-    ctx.strokeStyle = 'rgba(139, 92, 246, 0.2)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
     ctx.lineWidth = 1;
     ctx.strokeRect(b.x, by, b.w, b.h);
 
-    // Warm/violet tiny illuminated city office windows
     for (let wy = by + 16; wy < 360; wy += 16) {
       for (let wx = b.x + 10; wx < b.x + b.w - 14; wx += 14) {
         const hash = (bi * 31 + wx * 7 + wy * 13) % 11;
         if (hash < 4) {
           ctx.fillStyle =
             hash === 0
-              ? 'rgba(167, 139, 250, 0.72)'
+              ? 'rgba(253, 224, 150, 0.72)'
               : hash === 1
-              ? 'rgba(103, 232, 249, 0.55)'
-              : 'rgba(254, 243, 199, 0.48)';
+              ? 'rgba(125, 211, 252, 0.55)'
+              : 'rgba(254, 243, 199, 0.45)';
           ctx.fillRect(wx, wy, 7, 4);
         }
       }
@@ -153,7 +151,7 @@ export function createSkylineTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Live Wall Command Display CanvasTexture
+ * Live Wall Command Display CanvasTexture (Warm Obsidian & Gold-Emerald Architectural HUD)
  */
 export function drawWallBoardCanvas(
   canvas: HTMLCanvasElement,
@@ -167,21 +165,21 @@ export function drawWallBoardCanvas(
   const w = canvas.width;
   const h = canvas.height;
 
-  ctx.fillStyle = '#09090e';
+  ctx.fillStyle = '#0b0c10';
   ctx.fillRect(0, 0, w, h);
 
   const grad = ctx.createLinearGradient(0, 0, w, 0);
-  grad.addColorStop(0, 'rgba(139, 92, 246, 0.42)');
-  grad.addColorStop(0.55, 'rgba(124, 58, 237, 0.16)');
-  grad.addColorStop(1, 'rgba(139, 92, 246, 0.05)');
+  grad.addColorStop(0, 'rgba(217, 165, 86, 0.34)');
+  grad.addColorStop(0.55, 'rgba(245, 158, 11, 0.12)');
+  grad.addColorStop(1, 'rgba(52, 211, 153, 0.08)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, 66);
 
-  ctx.strokeStyle = 'rgba(167, 139, 250, 0.55)';
+  ctx.strokeStyle = 'rgba(217, 165, 86, 0.45)';
   ctx.lineWidth = 2.5;
   ctx.strokeRect(4, 4, w - 8, h - 8);
 
-  ctx.fillStyle = '#f5f3ff';
+  ctx.fillStyle = '#fafaf9';
   ctx.font = 'bold 26px "Plus Jakarta Sans", sans-serif';
   ctx.fillText('KRISTO OFFICE · LIVE COMMAND', 28, 43);
 
@@ -192,8 +190,7 @@ export function drawWallBoardCanvas(
   ctx.fillText(`LIVE ${onlineMuse}/2`, w - 28, 43);
   ctx.textAlign = 'left';
 
-  // PR.SOCIAL Balance + mini bar visual
-  ctx.fillStyle = '#a1a1aa';
+  ctx.fillStyle = '#a8a29e';
   ctx.font = '600 16px "JetBrains Mono", monospace';
   ctx.fillText('SALDO PR.SOCIAL', 28, 108);
 
@@ -201,10 +198,9 @@ export function drawWallBoardCanvas(
   ctx.font = 'bold 46px "JetBrains Mono", monospace';
   ctx.fillText(formatCurrency(finance.balance, finance.currency), 28, 162);
 
-  // Subtle violet bar chart on right of header
   const bars = [24, 38, 30, 52, 46, 68, 60, 78];
   bars.forEach((bh, idx) => {
-    ctx.fillStyle = idx >= 6 ? 'rgba(167, 139, 250, 0.85)' : 'rgba(139, 92, 246, 0.38)';
+    ctx.fillStyle = idx >= 6 ? 'rgba(245, 184, 92, 0.88)' : 'rgba(217, 165, 86, 0.35)';
     ctx.fillRect(508 + idx * 29, 170 - bh, 18, bh);
   });
 
@@ -222,13 +218,13 @@ export function drawWallBoardCanvas(
   stats.forEach((s, i) => {
     const bx = 28 + i * 184;
     const by = 198;
-    ctx.fillStyle = 'rgba(255,255,255,0.045)';
+    ctx.fillStyle = 'rgba(255,255,255,0.042)';
     ctx.fillRect(bx, by, 170, 94);
-    ctx.strokeStyle = 'rgba(167,139,250,0.22)';
+    ctx.strokeStyle = 'rgba(217, 165, 86, 0.24)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(bx, by, 170, 94);
 
-    ctx.fillStyle = '#a1a1aa';
+    ctx.fillStyle = '#a8a29e';
     ctx.font = '600 14px "JetBrains Mono", monospace';
     ctx.fillText(s.label, bx + 14, by + 30);
 
@@ -239,7 +235,7 @@ export function drawWallBoardCanvas(
 }
 
 /**
- * Live Desk Monitor & Holographic Glass Display CanvasTexture
+ * Live Desk Monitor & Holographic Display CanvasTexture
  */
 export function drawDeskMonitorCanvas(
   canvas: HTMLCanvasElement,
@@ -252,9 +248,9 @@ export function drawDeskMonitorCanvas(
   const w = canvas.width;
   const h = canvas.height;
   const status = profile?.status || 'offline';
-  const isLive = Boolean(profile?.museConnected || profile?.isConnected || status !== 'offline');
+  const isLive = Boolean(profile?.isConnected);
 
-  ctx.fillStyle = '#07070c';
+  ctx.fillStyle = '#090b0f';
   ctx.fillRect(0, 0, w, h);
 
   if (!isLive || status === 'offline') {
@@ -268,21 +264,21 @@ export function drawDeskMonitorCanvas(
     return;
   }
 
-  ctx.fillStyle = status === 'waiting' ? 'rgba(245, 158, 11, 0.32)' : 'rgba(139, 92, 246, 0.42)';
+  ctx.fillStyle = status === 'waiting' ? 'rgba(245, 158, 11, 0.34)' : 'rgba(16, 185, 129, 0.32)';
   ctx.fillRect(0, 0, w, 34);
-  ctx.fillStyle = '#f4f4f5';
+  ctx.fillStyle = '#f5f5f4';
   ctx.font = 'bold 15px "JetBrains Mono", monospace';
   ctx.fillText(who === 'priz' ? 'PRIZ · COMMAND HUD' : 'ZUTTA · DEV ENGINE', 14, 22);
 
   if (who === 'priz') {
     for (let i = 0; i < 6; i++) {
       const barH = 24 + Math.sin(phase * 1.5 + i * 0.9) * 18 + 26;
-      ctx.fillStyle = i % 2 === 0 ? '#a78bfa' : '#67e8f9';
+      ctx.fillStyle = i % 2 === 0 ? '#fbbf24' : '#67e8f9';
       ctx.fillRect(20 + i * 38, h - 22 - barH, 22, barH);
     }
-    ctx.fillStyle = 'rgba(167,139,250,0.22)';
+    ctx.fillStyle = 'rgba(245, 184, 92, 0.22)';
     ctx.fillRect(258, 52, 110, 24);
-    ctx.fillStyle = '#c4b5fd';
+    ctx.fillStyle = '#fde68a';
     ctx.fillRect(258, 88, 92, 10);
     ctx.fillStyle = '#67e8f9';
     ctx.fillRect(258, 110, 74, 10);
@@ -292,14 +288,14 @@ export function drawDeskMonitorCanvas(
       const y = 50 + i * 18 - (scrollOffset % 18);
       if (y < 40 || y > h - 14) continue;
       const lineW = 86 + ((i * 53) % 210);
-      ctx.fillStyle = i % 3 === 0 ? '#c4b5fd' : i % 3 === 1 ? '#67e8f9' : '#71717a';
+      ctx.fillStyle = i % 3 === 0 ? '#6ee7b7' : i % 3 === 1 ? '#67e8f9' : '#78716c';
       ctx.fillRect(18, y, lineW, 7);
     }
   }
 }
 
 /**
- * Live 65" Lounge Smart TV CanvasTexture (Lo-Fi Synthwave Cinema + Audio Visualizer)
+ * Live 65" Lounge Smart TV CanvasTexture (Warm Cozy Sunset Cinema + Lo-Fi Visualizer)
  */
 export function drawSmartTvCanvas(canvas: HTMLCanvasElement, isActive: boolean, phase: number) {
   const ctx = canvas.getContext('2d');
@@ -308,14 +304,14 @@ export function drawSmartTvCanvas(canvas: HTMLCanvasElement, isActive: boolean, 
   const h = canvas.height;
 
   if (!isActive) {
-    ctx.fillStyle = '#08080e';
+    ctx.fillStyle = '#090a0d';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(139, 92, 246, 0.22)';
+    ctx.strokeStyle = 'rgba(245, 184, 92, 0.28)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(w / 2, h / 2, 34 + Math.sin(phase * 1.4) * 6, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = '#52525b';
+    ctx.fillStyle = '#78716c';
     ctx.font = '600 16px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.fillText('KRISTO LOUNGE TV · STANDBY', w / 2, h / 2 + 6);
@@ -323,59 +319,52 @@ export function drawSmartTvCanvas(canvas: HTMLCanvasElement, isActive: boolean, 
     return;
   }
 
-  // Vivid nocturnal lo-fi sunset gradient
+  // Warm cozy coastal dusk / golden-hour cinema palette
   const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, '#120b29');
-  bg.addColorStop(0.52, '#3b1c6e');
-  bg.addColorStop(0.82, '#7c3aed');
-  bg.addColorStop(1, '#1a102e');
+  bg.addColorStop(0, '#0f172a');
+  bg.addColorStop(0.5, '#1e3a5f');
+  bg.addColorStop(0.78, '#b45309');
+  bg.addColorStop(1, '#1c1917');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  // Glowing synthwave sun
+  // Glowing golden sunset sun
   const sunY = h * 0.56 + Math.sin(phase * 0.7) * 4;
   const sunGrad = ctx.createLinearGradient(0, sunY - 46, 0, sunY + 46);
-  sunGrad.addColorStop(0, '#fde68a');
-  sunGrad.addColorStop(0.55, '#f472b6');
-  sunGrad.addColorStop(1, '#a855f7');
+  sunGrad.addColorStop(0, '#fef08a');
+  sunGrad.addColorStop(0.55, '#fb923c');
+  sunGrad.addColorStop(1, '#ea580c');
   ctx.fillStyle = sunGrad;
   ctx.beginPath();
   ctx.arc(w * 0.5, sunY, 44, 0, Math.PI * 2);
   ctx.fill();
 
-  // Retro scanline slices on lower sun
-  ctx.fillStyle = '#2d1457';
-  for (let sy = sunY + 6; sy < sunY + 44; sy += 9) {
-    ctx.fillRect(w * 0.5 - 48, sy, 96, 3);
-  }
-
-  // Horizon grid
-  ctx.strokeStyle = 'rgba(103, 232, 249, 0.45)';
-  ctx.lineWidth = 1.2;
+  // Subtle shimmering water horizon lines
+  ctx.strokeStyle = 'rgba(254, 243, 199, 0.42)';
+  ctx.lineWidth = 1.4;
   const horizonY = h * 0.72;
   for (let i = 0; i < 6; i++) {
-    const gy = horizonY + ((i * 12 + phase * 18) % (h - horizonY));
+    const gy = horizonY + ((i * 12 + phase * 14) % (h - horizonY));
     ctx.beginPath();
-    ctx.moveTo(0, gy);
-    ctx.lineTo(w, gy);
+    ctx.moveTo(w * 0.2, gy);
+    ctx.lineTo(w * 0.8, gy);
     ctx.stroke();
   }
 
-  // Live Lo-Fi Audio Equalizer Bars at bottom-left
+  // Cozy Lo-Fi Audio Equalizer Bars
   for (let b = 0; b < 12; b++) {
-    const bh = 10 + Math.abs(Math.sin(phase * 3.4 + b * 0.7)) * 28;
-    ctx.fillStyle = b % 3 === 0 ? '#67e8f9' : '#c4b5fd';
+    const bh = 10 + Math.abs(Math.sin(phase * 3.2 + b * 0.7)) * 28;
+    ctx.fillStyle = b % 3 === 0 ? '#67e8f9' : '#fcd34d';
     ctx.fillRect(16 + b * 11, h - 14 - bh, 7, bh);
   }
 
-  // Subtle Top HUD Pill
-  ctx.fillStyle = 'rgba(9, 9, 14, 0.62)';
-  ctx.fillRect(14, 12, 220, 26);
+  ctx.fillStyle = 'rgba(12, 10, 9, 0.65)';
+  ctx.fillRect(14, 12, 232, 26);
   ctx.fillStyle = '#34d399';
   ctx.beginPath();
   ctx.arc(27, 25, 4, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#f4f4f5';
+  ctx.fillStyle = '#fafaf9';
   ctx.font = 'bold 12px "JetBrains Mono", monospace';
-  ctx.fillText('LO-FI STREAM · CHILL MODE', 38, 29);
+  ctx.fillText('LO-FI SUNSET · CHILL TV', 38, 29);
 }

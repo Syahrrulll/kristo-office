@@ -12,7 +12,7 @@ import { Office3DScene, type CameraPreset } from './components/Office3DScene';
 import { ProfileCard } from './components/ProfileCard';
 import { ServerStatusCard } from './components/ServerStatusCard';
 import { TaskModal } from './components/TaskModal';
-import { TopBar, type Studio3DMode } from './components/TopBar';
+import { TopBar, type OfficeTheme, type Studio3DMode } from './components/TopBar';
 import { useOfficeSocket } from './hooks/useOfficeSocket';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { getSavedToken, officeApi, saveToken } from './lib/api';
@@ -32,6 +32,18 @@ import type {
 } from './types';
 
 const STUDIO_MODE_KEY = 'kristo_office_3d_mode';
+const THEME_KEY = 'kristo_office_theme';
+const THEMES: OfficeTheme[] = ['amber', 'emerald', 'sky'];
+
+function loadInitialTheme(): OfficeTheme {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'amber' || saved === 'emerald' || saved === 'sky') return saved;
+  } catch {
+    // ignore
+  }
+  return 'amber';
+}
 
 function loadInitial3DMode(): Studio3DMode {
   try {
@@ -51,8 +63,25 @@ export function App() {
 
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('overview');
   const [studio3DMode, setStudio3DMode] = useState<Studio3DMode>(() => loadInitial3DMode());
+  const [theme, setTheme] = useState<OfficeTheme>(() => loadInitialTheme());
   const [mobileTab, setMobileTab] = useState<MobileTab>('studio');
   const { canNativeInstall, isInstalled, promptInstall } = usePwaInstall();
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  const handleCycleTheme = () => {
+    const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+    setTheme(next);
+    const label = next === 'amber' ? 'Warm Gold' : next === 'emerald' ? 'Emerald' : 'Obsidian Sky';
+    showToast(`Tema warna: ${label}`);
+  };
 
   const [deskUsername, setDeskUsername] = useState<AgentUsername | null>(null);
   const [taskModalMode, setTaskModalMode] = useState<'create' | 'edit' | null>(null);
@@ -294,7 +323,7 @@ export function App() {
 
   return (
     <AvatarProvider avatars={state.avatars}>
-      <div className="office-backdrop flex min-h-screen flex-col gap-2.5 p-2.5 pb-20 sm:p-3.5 sm:pb-20 lg:h-screen lg:overflow-hidden lg:pb-3.5">
+      <div className="office-backdrop flex min-h-screen w-full max-w-[100vw] flex-col gap-2.5 overflow-x-hidden p-2.5 pb-20 sm:p-3.5 sm:pb-20 lg:h-screen lg:overflow-hidden lg:pb-3.5">
         {/* Bar Atas */}
         <div className="shrink-0">
           <TopBar
@@ -304,6 +333,8 @@ export function App() {
             syncTransport={syncTransport}
             tunnel={state.tunnel}
             studio3DMode={studio3DMode}
+            theme={theme}
+            onCycleTheme={handleCycleTheme}
             canInstallApp={canNativeInstall || !isInstalled}
             onInstallApp={handleInstallApp}
             onToggle3DMode={() =>
@@ -407,6 +438,7 @@ export function App() {
                       setDeskUsername(who);
                     }}
                     onChangeActivity={handleChangeActivity}
+                    onPetCat={() => showToast('Mochi mengeong manja di kantor~ 🐾')}
                   />
                 </div>
               )}

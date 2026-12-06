@@ -15,15 +15,19 @@ import {
 } from './office3d/materials';
 import {
   ACTIVITY_OPTIONS,
+  CAT_WAYPOINTS,
   ROAMING_WAYPOINTS,
   buildCoffeeBarZone,
   buildLoungeAndTvZone,
+  buildOfficeCat,
   getActivityBadgeText,
+  isActivelyWorkingTask,
   resolveEffectiveActivity,
+  type OfficeCatRig,
   type ResolvedActivity,
 } from './office3d/zones';
 
-export type CameraPreset = 'overview' | 'priz' | 'zutta' | 'lounge' | 'pantry' | 'server' | 'top';
+export type CameraPreset = 'overview' | 'priz' | 'zutta' | 'lounge' | 'pantry' | 'cat' | 'server' | 'top';
 
 interface Office3DSceneProps {
   profiles: AgentProfile[];
@@ -37,6 +41,7 @@ interface Office3DSceneProps {
   onCollapse?: () => void;
   onSelectAgent: (username: AgentUsername) => void;
   onChangeActivity?: (username: AgentUsername, activity: AgentActivity) => void;
+  onPetCat?: () => void;
 }
 
 interface ScreenAnchor {
@@ -84,13 +89,14 @@ interface CharacterRig {
 }
 
 const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
-  overview: { pos: [0.35, 4.15, 6.45], target: [0.0, 0.85, -0.35] },
-  priz: { pos: [-1.15, 2.2, 2.05], target: [-2.3, 1.15, -0.82] },
-  zutta: { pos: [1.15, 2.2, 2.05], target: [2.15, 1.15, -0.75] },
-  lounge: { pos: [-0.85, 2.15, 4.45], target: [-3.85, 0.72, 1.65] },
-  pantry: { pos: [1.45, 2.25, 3.85], target: [4.45, 0.95, 1.45] },
-  server: { pos: [2.65, 2.45, 0.85], target: [4.55, 1.25, -2.7] },
-  top: { pos: [0.0, 11.2, 2.3], target: [0.0, 0.2, -0.4] },
+  overview: { pos: [0.4, 5.4, 8.9], target: [0.0, 0.85, -0.5] },
+  priz: { pos: [-1.8, 2.3, 1.35], target: [-3.55, 1.15, -1.95] },
+  zutta: { pos: [1.8, 2.3, 1.35], target: [3.45, 1.15, -1.85] },
+  lounge: { pos: [-1.4, 2.45, 5.95], target: [-5.1, 0.75, 2.45] },
+  pantry: { pos: [2.2, 2.55, 5.65], target: [5.75, 0.95, 2.35] },
+  cat: { pos: [0.55, 1.35, 3.25], target: [-1.05, 0.28, 1.45] },
+  server: { pos: [3.9, 2.6, 0.25], target: [6.45, 1.25, -4.35] },
+  top: { pos: [0.0, 14.8, 2.8], target: [0.0, 0.2, -0.5] },
 };
 
 function buildWorkstationAndCharacter(
@@ -118,13 +124,13 @@ function buildWorkstationAndCharacter(
   const pcFans: THREE.Object3D[] = [];
   const steamPuffs: THREE.Mesh[] = [];
 
-  // --- Luminous Floor Aura Ring ---
+  // --- Luminous Floor Aura Ring (subtle warm-emerald architectural accent) ---
   const auraRing = new THREE.Mesh(
-    new THREE.RingGeometry(1.22, 1.33, 56),
+    new THREE.RingGeometry(1.32, 1.41, 56),
     new THREE.MeshBasicMaterial({
-      color: 0x8b5cf6,
+      color: 0x34d399,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.28,
       side: THREE.DoubleSide,
     })
   );
@@ -136,7 +142,7 @@ function buildWorkstationAndCharacter(
   const spawnBeam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.68, 0.86, 2.45, 32, 1, true),
     new THREE.MeshBasicMaterial({
-      color: 0x8b5cf6,
+      color: 0xfbbf24,
       transparent: true,
       opacity: 0.0,
       side: THREE.DoubleSide,
@@ -146,34 +152,34 @@ function buildWorkstationAndCharacter(
   spawnBeam.position.set(0, 1.22, -0.58);
   root.add(spawnBeam);
 
-  // --- Materials (PBR glass, matte walnut-slate, brushed gunmetal, subtle brass) ---
+  // --- Materials (Warm Walnut, Smoked Glass, Brushed Gunmetal & Champagne Brass) ---
   const darkWalnutMat = new THREE.MeshStandardMaterial({
-    color: 0x26212e,
-    roughness: 0.42,
-    metalness: 0.15,
+    color: 0x352921,
+    roughness: 0.44,
+    metalness: 0.1,
   });
   const glassTopMat = new THREE.MeshPhysicalMaterial({
-    color: 0x221f33,
+    color: 0x201d1a,
     roughness: 0.09,
-    metalness: 0.18,
+    metalness: 0.16,
     clearcoat: 1.0,
     clearcoatRoughness: 0.08,
     transparent: true,
     opacity: 0.88,
   });
   const metalMat = new THREE.MeshStandardMaterial({
-    color: 0x454558,
-    roughness: 0.25,
-    metalness: 0.88,
+    color: 0x4b4845,
+    roughness: 0.28,
+    metalness: 0.84,
   });
   const darkHardwareMat = new THREE.MeshStandardMaterial({
-    color: 0x16161f,
+    color: 0x18181b,
     roughness: 0.32,
     metalness: 0.65,
   });
 
   // --- Overhead Suspended Linear Pendant Fixture + Steel Cables ---
-  const cableMat = new THREE.MeshStandardMaterial({ color: 0x525266, metalness: 0.8, roughness: 0.3 });
+  const cableMat = new THREE.MeshStandardMaterial({ color: 0x57534e, metalness: 0.8, roughness: 0.3 });
   for (const cx of [-0.62, 0.62]) {
     const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.82, 8), cableMat);
     cable.position.set(cx, 3.3, -0.05);
@@ -184,12 +190,12 @@ function buildWorkstationAndCharacter(
   root.add(pendantBody);
   const pendantLed = new THREE.Mesh(
     new THREE.BoxGeometry(1.6, 0.018, 0.068),
-    new THREE.MeshBasicMaterial({ color: 0xf3e8ff })
+    new THREE.MeshBasicMaterial({ color: 0xfef3c7 })
   );
   pendantLed.position.set(0, 2.848, -0.05);
   root.add(pendantLed);
 
-  const overheadLight = new THREE.PointLight(0xf3e8ff, 2.1, 5.2);
+  const overheadLight = new THREE.PointLight(0xfffbeb, 2.1, 6.2);
   overheadLight.position.set(0, 2.55, 0.2);
   root.add(overheadLight);
 
@@ -241,10 +247,10 @@ function buildWorkstationAndCharacter(
     root.add(binder2);
   }
 
-  // Glowing purple front edge LED diffuser
+  // Subtle warm-amber front edge LED diffuser
   const deskLed = new THREE.Mesh(
-    new THREE.BoxGeometry(deskW - 0.08, 0.018, 0.022),
-    new THREE.MeshBasicMaterial({ color: 0x9b72ff })
+    new THREE.BoxGeometry(deskW - 0.08, 0.016, 0.022),
+    new THREE.MeshBasicMaterial({ color: 0xd4a359 })
   );
   deskLed.position.set(0, deskH - 0.015, 0.25 + deskD / 2 + 0.006);
   root.add(deskLed);
@@ -281,7 +287,7 @@ function buildWorkstationAndCharacter(
 
   const kbGlow = new THREE.Mesh(
     new THREE.PlaneGeometry(0.49, 0.15),
-    new THREE.MeshBasicMaterial({ color: 0xb794f4, transparent: true, opacity: 0.72 })
+    new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.55 })
   );
   kbGlow.rotation.x = -Math.PI / 2;
   kbGlow.position.set(-0.08, deskH + 0.058, 0.08);
@@ -366,7 +372,7 @@ function buildWorkstationAndCharacter(
     // Thin anodized outer border frame
     const frameEdge = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(mw + 0.03, mh + 0.03, 0.022)),
-      new THREE.LineBasicMaterial({ color: 0xa78bfa, transparent: true, opacity: 0.72 })
+      new THREE.LineBasicMaterial({ color: 0xd4a359, transparent: true, opacity: 0.58 })
     );
     frameEdge.position.y = 0.34;
     monGroup.add(frameEdge);
@@ -461,7 +467,7 @@ function buildWorkstationAndCharacter(
 
       const fanRing = new THREE.Mesh(
         new THREE.TorusGeometry(0.056, 0.008, 8, 20),
-        new THREE.MeshBasicMaterial({ color: 0xa78bfa })
+        new THREE.MeshBasicMaterial({ color: 0x34d399 })
       );
       fanGroup.add(fanRing);
 
@@ -469,7 +475,7 @@ function buildWorkstationAndCharacter(
       for (let b = 0; b < 4; b++) {
         const blade = new THREE.Mesh(
           new THREE.BoxGeometry(0.09, 0.014, 0.006),
-          new THREE.MeshBasicMaterial({ color: 0xc4b5fd })
+          new THREE.MeshBasicMaterial({ color: 0x6ee7b7 })
         );
         blade.rotation.z = (b / 4) * Math.PI;
         bladeGroup.add(blade);
@@ -502,8 +508,8 @@ function buildWorkstationAndCharacter(
     root.add(micLed);
   }
 
-  // Desk ambient violet bounce light
-  const monitorLight = new THREE.PointLight(0x9b72ff, 1.8, 3.8);
+  // Desk ambient bounce light
+  const monitorLight = new THREE.PointLight(0xfde68a, 1.5, 4.2);
   monitorLight.position.set(0, deskH + 0.52, 0.28);
   root.add(monitorLight);
 
@@ -512,11 +518,11 @@ function buildWorkstationAndCharacter(
   chairGroup.position.set(0, 0, -0.58);
   hitGroup.add(chairGroup);
 
-  const chairMat = new THREE.MeshStandardMaterial({ color: 0x22222f, roughness: 0.48, metalness: 0.2 });
+  const chairMat = new THREE.MeshStandardMaterial({ color: 0x262422, roughness: 0.48, metalness: 0.18 });
   const chairAccentMat = new THREE.MeshStandardMaterial({
-    color: 0x8b5cf6,
-    emissive: 0x6d28d9,
-    emissiveIntensity: 0.35,
+    color: 0xd4a359,
+    emissive: 0x92400e,
+    emissiveIntensity: 0.25,
     roughness: 0.35,
   });
 
@@ -576,14 +582,14 @@ function buildWorkstationAndCharacter(
   const hairMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1c1c28, roughness: 0.48, metalness: 0.14 }));
   const outfitMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isPriz ? 0x2f2f40 : 0x3d3260,
+      color: isPriz ? 0x2c303a : 0x2a453e,
       roughness: 0.46,
-      metalness: isPriz ? 0.2 : 0.08,
+      metalness: isPriz ? 0.16 : 0.08,
     })
   );
   const innerOutfitMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isPriz ? 0x5d5482 : 0x9b72ff,
+      color: isPriz ? 0xd4a359 : 0x5eead4,
       roughness: 0.48,
     })
   );
@@ -863,10 +869,14 @@ export function Office3DScene({
   onCollapse,
   onSelectAgent,
   onChangeActivity,
+  onPetCat,
 }: Office3DSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef({ profiles, tasks, finance, serverStatus });
   stateRef.current = { profiles, tasks, finance, serverStatus };
+  const onPetCatRef = useRef(onPetCat);
+  onPetCatRef.current = onPetCat;
+  const idleStartRef = useRef<Record<AgentUsername, number | null>>({ priz: null, zutta: null });
 
   const [autoOrbit, setAutoOrbit] = useState(false);
   const autoOrbitRef = useRef(false);
@@ -948,162 +958,152 @@ export function Office3DScene({
     controls.target.set(...CAMERA_VIEWS.overview.target);
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
-    controls.minDistance = 2.8;
-    controls.maxDistance = 15.5;
+    controls.minDistance = 2.6;
+    controls.maxDistance = 21.0;
     controls.maxPolarAngle = Math.PI / 2 - 0.05;
     controls.minPolarAngle = 0.18;
-    controls.autoRotateSpeed = 0.85;
+    controls.autoRotateSpeed = 0.78;
 
     const stopLerp = () => {
       targetCameraRef.current.lerping = false;
     };
     controls.addEventListener('start', stopLerp);
 
-    // --- Architectural Studio Lighting ---
-    const hemiLight = new THREE.HemisphereLight(0xeee8ff, 0x221d33, 1.15);
+    // --- Warm Luxury Architectural Studio Lighting ---
+    const hemiLight = new THREE.HemisphereLight(0xfff7ed, 0x1c1917, 1.2);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.85);
-    keyLight.position.set(5.2, 10.0, 7.2);
+    const keyLight = new THREE.DirectionalLight(0xfffbf2, 1.85);
+    keyLight.position.set(6.5, 12.5, 8.5);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 28;
-    keyLight.shadow.camera.left = -8.5;
-    keyLight.shadow.camera.right = 8.5;
-    keyLight.shadow.camera.top = 8.5;
-    keyLight.shadow.camera.bottom = -8.5;
+    keyLight.shadow.camera.far = 36;
+    keyLight.shadow.camera.left = -11.5;
+    keyLight.shadow.camera.right = 11.5;
+    keyLight.shadow.camera.top = 11.5;
+    keyLight.shadow.camera.bottom = -11.5;
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const purpleRimLeft = new THREE.PointLight(0x9b72ff, 3.8, 16);
-    purpleRimLeft.position.set(-5.0, 3.3, -1.6);
-    scene.add(purpleRimLeft);
+    const windowRimLeft = new THREE.PointLight(0x93c5fd, 2.2, 18);
+    windowRimLeft.position.set(-7.2, 3.4, -1.2);
+    scene.add(windowRimLeft);
 
-    const purpleRimRight = new THREE.PointLight(0x8b5cf6, 3.4, 16);
-    purpleRimRight.position.set(5.0, 3.3, -1.4);
-    scene.add(purpleRimRight);
+    const warmRimRight = new THREE.PointLight(0xfde68a, 2.8, 18);
+    warmRimRight.position.set(6.2, 3.5, -1.0);
+    scene.add(warmRimRight);
 
-    const frontFill = new THREE.DirectionalLight(0xd8d4ff, 0.72);
-    frontFill.position.set(-3, 4, 8);
+    const frontFill = new THREE.DirectionalLight(0xfef3c7, 0.58);
+    frontFill.position.set(-3, 5, 9);
     scene.add(frontFill);
 
-    // --- Blender Viewport Infinite Reference Grid ---
-    const blenderGrid = new THREE.GridHelper(36, 36, 0x453475, 0x1a1826);
+    const blenderGrid = new THREE.GridHelper(44, 44, 0x3b352f, 0x171513);
     blenderGrid.position.y = -0.25;
     scene.add(blenderGrid);
 
-    // --- Procedural Dark Walnut-Slate Architectural Floor Slab ---
     const floorTex = createFloorTexture();
     const rugTex = createRugTexture();
     const skylineTex = createSkylineTexture();
 
     const floorSlab = new THREE.Mesh(
-      new THREE.BoxGeometry(11.8, 0.24, 7.8),
+      new THREE.BoxGeometry(16.4, 0.24, 11.4),
       new THREE.MeshStandardMaterial({
         map: floorTex,
-        roughness: 0.34,
-        metalness: 0.22,
+        roughness: 0.36,
+        metalness: 0.14,
       })
     );
     floorSlab.position.set(0, -0.12, -0.4);
     floorSlab.receiveShadow = true;
     scene.add(floorSlab);
 
-    // Glowing violet perimeter bevel trim around diorama base
     const slabEdge = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(11.84, 0.25, 7.84)),
-      new THREE.LineBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.65 })
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(16.44, 0.25, 11.44)),
+      new THREE.LineBasicMaterial({ color: 0xd4a359, transparent: true, opacity: 0.42 })
     );
     slabEdge.position.set(0, -0.12, -0.4);
     scene.add(slabEdge);
 
-    // Plush Studio Area Rug beneath Priz & Zutta Workstations
     const rugMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(8.2, 0.02, 4.35),
+      new THREE.BoxGeometry(10.8, 0.02, 5.2),
       new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.92, metalness: 0.02 })
     );
-    rugMesh.position.set(-0.05, 0.01, -0.58);
+    rugMesh.position.set(-0.05, 0.01, -1.75);
     rugMesh.receiveShadow = true;
     scene.add(rugMesh);
 
-    // --- Back Architectural Wall + Acoustic Wood-Charcoal Slats + Violet Cove Uplight ---
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x191924, roughness: 0.58, metalness: 0.16 });
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(11.8, 3.85, 0.16), wallMat);
-    backWall.position.set(0, 1.925, -4.22);
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1b1917, roughness: 0.62, metalness: 0.1 });
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(16.4, 4.1, 0.16), wallMat);
+    backWall.position.set(0, 2.05, -6.02);
     backWall.receiveShadow = true;
     scene.add(backWall);
 
-    // Vertical 3D Acoustic Architectural Slats flanking the center telemetry display
-    const slatMat = new THREE.MeshStandardMaterial({ color: 0x2a2436, roughness: 0.48, metalness: 0.15 });
-    for (let sx = -5.55; sx <= 5.55; sx += 0.22) {
-      if (sx > -2.35 && sx < 2.05) continue; // Center gap for Live Command Wall Screen
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.09, 3.55, 0.08), slatMat);
-      slat.position.set(sx, 1.85, -4.1);
+    const slatMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.52, metalness: 0.08 });
+    for (let sx = -7.85; sx <= 7.85; sx += 0.24) {
+      if (sx > -2.55 && sx < 2.25) continue;
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.8, 0.08), slatMat);
+      slat.position.set(sx, 1.95, -5.9);
       slat.castShadow = true;
       slat.receiveShadow = true;
       scene.add(slat);
     }
 
-    // Subtle glowing violet architectural wall cove bars
     const coveLightTop = new THREE.Mesh(
-      new THREE.BoxGeometry(11.2, 0.042, 0.045),
-      new THREE.MeshBasicMaterial({ color: 0xa78bfa })
+      new THREE.BoxGeometry(15.6, 0.042, 0.045),
+      new THREE.MeshBasicMaterial({ color: 0xfde68a })
     );
-    coveLightTop.position.set(0, 3.72, -4.08);
+    coveLightTop.position.set(0, 3.92, -5.88);
     scene.add(coveLightTop);
 
     const baseboard = new THREE.Mesh(
-      new THREE.BoxGeometry(11.7, 0.09, 0.06),
-      new THREE.MeshStandardMaterial({ color: 0x262634, roughness: 0.4, metalness: 0.6 })
+      new THREE.BoxGeometry(16.3, 0.09, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.4, metalness: 0.5 })
     );
-    baseboard.position.set(0, 0.045, -4.12);
+    baseboard.position.set(0, 0.045, -5.92);
     scene.add(baseboard);
 
-    // Architectural Cutaway Overhead Beam Frame (adds genuine Blender architectural studio depth!)
-    const beamMat = new THREE.MeshStandardMaterial({ color: 0x1e1e2b, roughness: 0.4, metalness: 0.65 });
-    const topBeamBack = new THREE.Mesh(new THREE.BoxGeometry(11.8, 0.16, 0.22), beamMat);
-    topBeamBack.position.set(0, 3.82, -4.15);
+    const beamMat = new THREE.MeshStandardMaterial({ color: 0x221f1d, roughness: 0.4, metalness: 0.6 });
+    const topBeamBack = new THREE.Mesh(new THREE.BoxGeometry(16.4, 0.16, 0.22), beamMat);
+    topBeamBack.position.set(0, 4.02, -5.95);
     scene.add(topBeamBack);
 
-    const topBeamLeft = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 7.8), beamMat);
-    topBeamLeft.position.set(-5.82, 3.82, -0.4);
+    const topBeamLeft = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 11.4), beamMat);
+    topBeamLeft.position.set(-8.12, 4.02, -0.4);
     scene.add(topBeamLeft);
 
-    // --- Panoramic Left Glass Window with Glowing Nocturnal City Skyline Backdrop ---
     const skylinePlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(7.4, 3.55),
+      new THREE.PlaneGeometry(11.0, 3.8),
       new THREE.MeshBasicMaterial({ map: skylineTex })
     );
     skylinePlane.rotation.y = Math.PI / 2;
-    skylinePlane.position.set(-5.96, 1.88, -0.4);
+    skylinePlane.position.set(-8.28, 1.98, -0.4);
     scene.add(skylinePlane);
 
     const windowGlass = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 3.55, 7.5),
+      new THREE.BoxGeometry(0.05, 3.8, 11.1),
       new THREE.MeshPhysicalMaterial({
-        color: 0x241d3a,
+        color: 0x1e293b,
         roughness: 0.08,
-        metalness: 0.15,
+        metalness: 0.12,
         transparent: true,
-        opacity: 0.28,
+        opacity: 0.24,
         clearcoat: 1.0,
       })
     );
-    windowGlass.position.set(-5.82, 1.88, -0.4);
+    windowGlass.position.set(-8.12, 1.98, -0.4);
     scene.add(windowGlass);
 
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x292938, roughness: 0.35, metalness: 0.78 });
-    for (const mz of [-4.12, -2.25, -0.38, 1.48, 3.35]) {
-      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.11, 3.65, 0.08), frameMat);
-      mullion.position.set(-5.82, 1.88, mz);
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.35, metalness: 0.72 });
+    for (const mz of [-5.88, -3.14, -0.4, 2.34, 5.08]) {
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.11, 3.9, 0.08), frameMat);
+      mullion.position.set(-8.12, 1.98, mz);
       scene.add(mullion);
     }
-    const windowSill = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 7.6), frameMat);
-    windowSill.position.set(-5.8, 0.05, -0.4);
+    const windowSill = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 11.2), frameMat);
+    windowSill.position.set(-8.1, 0.05, -0.4);
     scene.add(windowSill);
 
-    // --- Live Back Wall Command Display ---
     const wallCanvas = document.createElement('canvas');
     wallCanvas.width = 768;
     wallCanvas.height = 320;
@@ -1119,14 +1119,14 @@ export function Office3DScene({
     wallTex.needsUpdate = true;
 
     const wallScreenFrame = new THREE.Mesh(
-      new THREE.BoxGeometry(4.22, 1.76, 0.1),
-      new THREE.MeshStandardMaterial({ color: 0x161622, roughness: 0.28, metalness: 0.78 })
+      new THREE.BoxGeometry(4.5, 1.88, 0.1),
+      new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.28, metalness: 0.76 })
     );
-    wallScreenFrame.position.set(-0.15, 2.52, -4.02);
+    wallScreenFrame.position.set(-0.15, 2.58, -5.82);
     scene.add(wallScreenFrame);
 
     const wallScreenFace = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.04, 1.6),
+      new THREE.PlaneGeometry(4.32, 1.72),
       new THREE.MeshStandardMaterial({
         map: wallTex,
         emissive: 0xffffff,
@@ -1135,119 +1135,113 @@ export function Office3DScene({
         roughness: 0.18,
       })
     );
-    wallScreenFace.position.set(-0.15, 2.52, -3.966);
+    wallScreenFace.position.set(-0.15, 2.58, -5.766);
     scene.add(wallScreenFace);
 
-    // --- Executive Bookshelf & Floating Violet Crystal Display (Back-Left behind Priz) ---
     const shelfGroup = new THREE.Group();
-    shelfGroup.position.set(-3.95, 0, -3.72);
+    shelfGroup.position.set(-5.55, 0, -5.42);
     scene.add(shelfGroup);
 
-    const shelfFrameMat = new THREE.MeshStandardMaterial({ color: 0x1d1b28, roughness: 0.4, metalness: 0.45 });
-    const shelfBack = new THREE.Mesh(new THREE.BoxGeometry(1.55, 2.3, 0.06), shelfFrameMat);
-    shelfBack.position.set(0, 1.15, -0.2);
+    const shelfFrameMat = new THREE.MeshStandardMaterial({ color: 0x2c241e, roughness: 0.45, metalness: 0.25 });
+    const shelfBack = new THREE.Mesh(new THREE.BoxGeometry(1.75, 2.4, 0.06), shelfFrameMat);
+    shelfBack.position.set(0, 1.2, -0.2);
     shelfGroup.add(shelfBack);
-    for (const sx of [-0.75, 0.75]) {
-      const side = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.3, 0.44), shelfFrameMat);
-      side.position.set(sx, 1.15, 0);
+    for (const sx of [-0.85, 0.85]) {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.4, 0.44), shelfFrameMat);
+      side.position.set(sx, 1.2, 0);
       shelfGroup.add(side);
     }
-    for (const sy of [0.06, 0.78, 1.5, 2.24]) {
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.05, 0.44), shelfFrameMat);
+    for (const sy of [0.06, 0.8, 1.56, 2.34]) {
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.05, 0.44), shelfFrameMat);
       plank.position.set(0, sy, 0);
       shelfGroup.add(plank);
       if (sy > 0.1 && sy < 2.2) {
         const strip = new THREE.Mesh(
-          new THREE.BoxGeometry(1.42, 0.015, 0.02),
-          new THREE.MeshBasicMaterial({ color: 0x8b5cf6 })
+          new THREE.BoxGeometry(1.6, 0.015, 0.02),
+          new THREE.MeshBasicMaterial({ color: 0xfde68a })
         );
         strip.position.set(0, sy - 0.032, -0.15);
         shelfGroup.add(strip);
       }
     }
-    // Stylized books on middle shelf
-    const bookColors = [0x4c1d95, 0x2e2a45, 0x3b3556, 0x6d28d9, 0x272736, 0x5b21b6];
+    const bookColors = [0x92400e, 0x334155, 0x1e3a5f, 0x065f46, 0x44403c, 0xb45309];
     bookColors.forEach((col, idx) => {
       const bh = 0.24 + (idx % 3) * 0.05;
       const book = new THREE.Mesh(
-        new THREE.BoxGeometry(0.075, bh, 0.24),
+        new THREE.BoxGeometry(0.08, bh, 0.24),
         new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 })
       );
-      book.position.set(-0.52 + idx * 0.095, 0.8 + bh / 2, 0.02);
+      book.position.set(-0.56 + idx * 0.105, 0.82 + bh / 2, 0.02);
       shelfGroup.add(book);
     });
-    // Rotating Violet Studio Crystal Trophy on top shelf!
     const crystalTrophy = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.16, 0),
       new THREE.MeshStandardMaterial({
-        color: 0xc4b5fd,
-        emissive: 0x7c3aed,
-        emissiveIntensity: 0.75,
+        color: 0xfde68a,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.65,
         roughness: 0.12,
         metalness: 0.5,
       })
     );
-    crystalTrophy.position.set(0.15, 1.78, 0.02);
+    crystalTrophy.position.set(0.18, 1.84, 0.02);
     shelfGroup.add(crystalTrophy);
 
-    // --- Fluted Designer Planter + Layered Monstera Plant (Back-Left Corner) ---
     const plantGroup = new THREE.Group();
-    plantGroup.position.set(-5.15, 0, -3.28);
+    plantGroup.position.set(-7.2, 0, -5.0);
     scene.add(plantGroup);
 
     const pot = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.25, 0.5, 20),
-      new THREE.MeshStandardMaterial({ color: 0x2c2a3a, roughness: 0.45, metalness: 0.2 })
+      new THREE.CylinderGeometry(0.36, 0.28, 0.56, 20),
+      new THREE.MeshStandardMaterial({ color: 0x3b3530, roughness: 0.48, metalness: 0.14 })
     );
-    pot.position.y = 0.25;
+    pot.position.y = 0.28;
     pot.castShadow = true;
     plantGroup.add(pot);
 
     const leafMat1 = new THREE.MeshStandardMaterial({ color: 0x1f6e50, roughness: 0.52 });
-    const leafMat2 = new THREE.MeshStandardMaterial({ color: 0x288462, roughness: 0.55 });
-    for (let i = 0; i < 9; i++) {
-      const ang = (i / 9) * Math.PI * 2;
+    const leafMat2 = new THREE.MeshStandardMaterial({ color: 0x2b8a66, roughness: 0.55 });
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2;
       const tier = i % 2;
       const leaf = new THREE.Mesh(
-        new THREE.ConeGeometry(0.15, 0.72 + tier * 0.22, 7),
+        new THREE.ConeGeometry(0.16, 0.82 + tier * 0.24, 7),
         tier === 0 ? leafMat1 : leafMat2
       );
-      leaf.position.set(Math.cos(ang) * (0.14 + tier * 0.08), 0.78 + tier * 0.16, Math.sin(ang) * (0.14 + tier * 0.08));
+      leaf.position.set(Math.cos(ang) * (0.16 + tier * 0.09), 0.86 + tier * 0.18, Math.sin(ang) * (0.16 + tier * 0.09));
       leaf.rotation.z = -Math.cos(ang) * (0.42 + tier * 0.14);
       leaf.rotation.x = Math.sin(ang) * (0.42 + tier * 0.14);
       leaf.castShadow = true;
       plantGroup.add(leaf);
     }
 
-    // --- Upgraded Cozy Lounge Sofa + 65" Smart OLED TV + Coffee Bar / Mini Pantry ---
     const loungeHandles = buildLoungeAndTvZone(scene);
     const coffeeHandles = buildCoffeeBarZone(scene);
+    const catRig: OfficeCatRig = buildOfficeCat(scene);
 
-    // --- Pro 3D Server Downloader Rack (Back-Right Corner on Steel Plinth) ---
     const serverGroup = new THREE.Group();
-    serverGroup.position.set(4.58, 0, -2.85);
-    serverGroup.rotation.y = -0.32;
+    serverGroup.position.set(6.45, 0, -4.35);
+    serverGroup.rotation.y = -0.34;
     scene.add(serverGroup);
 
     const serverPlinth = new THREE.Mesh(
       new THREE.BoxGeometry(1.36, 0.08, 1.24),
-      new THREE.MeshStandardMaterial({ color: 0x222230, roughness: 0.4, metalness: 0.6 })
+      new THREE.MeshStandardMaterial({ color: 0x262422, roughness: 0.4, metalness: 0.6 })
     );
     serverPlinth.position.y = 0.04;
     serverGroup.add(serverPlinth);
 
     const rackCabinet = new THREE.Mesh(
       new THREE.BoxGeometry(1.1, 2.25, 0.96),
-      new THREE.MeshStandardMaterial({ color: 0x161620, roughness: 0.32, metalness: 0.76 })
+      new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.32, metalness: 0.76 })
     );
     rackCabinet.position.y = 1.2;
     rackCabinet.castShadow = true;
     serverGroup.add(rackCabinet);
 
-    // Rack front violet edge frame
     const rackEdge = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(1.12, 2.27, 0.98)),
-      new THREE.LineBasicMaterial({ color: 0x7c3aed, transparent: true, opacity: 0.45 })
+      new THREE.LineBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.35 })
     );
     rackEdge.position.y = 1.2;
     serverGroup.add(rackEdge);
@@ -1256,7 +1250,7 @@ export function Office3DScene({
     for (let i = 0; i < 6; i++) {
       const blade = new THREE.Mesh(
         new THREE.BoxGeometry(0.94, 0.21, 0.045),
-        new THREE.MeshStandardMaterial({ color: 0x222230, roughness: 0.35, metalness: 0.7 })
+        new THREE.MeshStandardMaterial({ color: 0x26262a, roughness: 0.35, metalness: 0.7 })
       );
       blade.position.set(0, 0.46 + i * 0.295, 0.485);
       serverGroup.add(blade);
@@ -1275,48 +1269,45 @@ export function Office3DScene({
       serverGroup.add(ledCyan);
     }
 
-    const serverLight = new THREE.PointLight(0x22c55e, 1.4, 4.2);
-    serverLight.position.set(4.2, 1.3, -2.0);
+    const serverLight = new THREE.PointLight(0x22c55e, 1.4, 4.6);
+    serverLight.position.set(6.0, 1.35, -3.4);
     scene.add(serverLight);
 
-    // --- Atmospheric Floating Studio Light Motes (Subtle Blender Cycles volumetric feel) ---
-    const moteCount = 55;
+    const moteCount = 65;
     const motePos = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i++) {
-      motePos[i * 3] = (Math.random() - 0.5) * 10.5;
-      motePos[i * 3 + 1] = 0.4 + Math.random() * 3.1;
-      motePos[i * 3 + 2] = -3.6 + Math.random() * 6.2;
+      motePos[i * 3] = (Math.random() - 0.5) * 14.8;
+      motePos[i * 3 + 1] = 0.4 + Math.random() * 3.3;
+      motePos[i * 3 + 2] = -5.4 + Math.random() * 9.8;
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
     const motes = new THREE.Points(
       moteGeo,
       new THREE.PointsMaterial({
-        color: 0xc4b5fd,
-        size: 0.045,
+        color: 0xfef3c7,
+        size: 0.042,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.36,
         depthWrite: false,
       })
     );
     scene.add(motes);
 
-    // --- Build Priz (Bos, Left) & Zutta (Karyawan, Right) Workstations & Characters ---
-    const prizRig = buildWorkstationAndCharacter(scene, 'priz', [-2.28, 0, -0.78], 0.24);
-    const zuttaRig = buildWorkstationAndCharacter(scene, 'zutta', [2.14, 0, -0.7], -0.26);
+    const prizRig = buildWorkstationAndCharacter(scene, 'priz', [-3.55, 0, -1.95], 0.2);
+    const zuttaRig = buildWorkstationAndCharacter(scene, 'zutta', [3.45, 0, -1.85], -0.22);
 
-    // --- Raycasting for Hover & Click on 3D Characters ---
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
 
-    const pickAgent = (clientX: number, clientY: number): AgentUsername | null => {
+    const pickTarget = (clientX: number, clientY: number): AgentUsername | 'cat' | null => {
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(
-        [prizRig.hitGroup, zuttaRig.hitGroup, prizRig.actorRoot, zuttaRig.actorRoot],
+        [prizRig.hitGroup, zuttaRig.hitGroup, prizRig.actorRoot, zuttaRig.actorRoot, catRig.hitGroup],
         true
       );
       if (hits.length === 0) return null;
@@ -1325,14 +1316,17 @@ export function Office3DScene({
         if (curr.userData?.agent === 'priz' || curr.userData?.agent === 'zutta') {
           return curr.userData.agent;
         }
+        if (curr.userData?.cat === 'mochi') {
+          return 'cat';
+        }
         curr = curr.parent;
       }
       return null;
     };
 
     const handlePointerMove = (e: PointerEvent) => {
-      const picked = pickAgent(e.clientX, e.clientY);
-      setHoveredAgent(picked);
+      const picked = pickTarget(e.clientX, e.clientY);
+      setHoveredAgent(picked === 'priz' || picked === 'zutta' ? picked : null);
       renderer.domElement.style.cursor = picked ? 'pointer' : 'grab';
     };
 
@@ -1343,8 +1337,9 @@ export function Office3DScene({
     const handlePointerUp = (e: PointerEvent) => {
       const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
       if (dist > 6) return;
-      const picked = pickAgent(e.clientX, e.clientY);
-      if (picked) onSelectAgentRef.current(picked);
+      const picked = pickTarget(e.clientX, e.clientY);
+      if (picked === 'cat') onPetCatRef.current?.();
+      else if (picked) onSelectAgentRef.current(picked);
     };
 
     renderer.domElement.addEventListener('pointermove', handlePointerMove);
@@ -1374,17 +1369,94 @@ export function Office3DScene({
       return a + diff * alpha;
     };
 
+    const animateCat = (cat: OfficeCatRig, t: number, dt: number) => {
+      const blink = (t + 1.1) % 4.6;
+      const eyeScaleY = cat.state === 'nap' ? 0.14 : blink > 4.45 ? 0.12 : 1.0;
+      for (const eye of cat.eyes) eye.scale.y = eyeScaleY;
+
+      cat.tailSegments.forEach((seg, idx) => {
+        const speed = cat.state === 'nap' ? 1.2 : cat.state === 'walk' ? 4.2 : 2.1;
+        const amp = cat.state === 'nap' ? 0.12 : 0.24;
+        seg.rotation.z = Math.sin(t * speed - idx * 0.7) * amp;
+        seg.rotation.x = idx === 0 ? (cat.state === 'nap' ? -1.1 : -0.35) : -0.18;
+      });
+
+      cat.stateTimer += dt;
+
+      if (cat.state === 'walk') {
+        const wp = CAT_WAYPOINTS[cat.waypointIndex % CAT_WAYPOINTS.length];
+        const dx = wp[0] - cat.root.position.x;
+        const dz = wp[1] - cat.root.position.z;
+        const dist = Math.hypot(dx, dz);
+
+        if (dist < 0.14) {
+          cat.state = cat.waypointIndex === 0 ? 'nap' : 'sit';
+          cat.stateTimer = 0;
+        } else {
+          const step = Math.min(dist, 0.72 * dt);
+          cat.root.position.x += (dx / dist) * step;
+          cat.root.position.z += (dz / dist) * step;
+          const heading = Math.atan2(dx, dz);
+          cat.root.rotation.y = lerpAngle(cat.root.rotation.y, heading, Math.min(1, dt * 6));
+          cat.walkPhase += dt * 8.5;
+
+          const s = Math.sin(cat.walkPhase);
+          cat.bodyGroup.position.y += (0.2 + Math.abs(s) * 0.015 - cat.bodyGroup.position.y) * Math.min(1, dt * 10);
+          cat.paws[0].rotation.x = s * 0.55;
+          cat.paws[3].rotation.x = s * 0.55;
+          cat.paws[1].rotation.x = -s * 0.55;
+          cat.paws[2].rotation.x = -s * 0.55;
+          cat.headGroup.rotation.y = Math.sin(t * 1.4) * 0.15;
+          cat.headGroup.rotation.x = 0;
+        }
+      } else if (cat.state === 'nap') {
+        cat.bodyGroup.position.y += (0.11 - cat.bodyGroup.position.y) * Math.min(1, dt * 6);
+        cat.bodyGroup.scale.y = 0.88 + Math.sin(t * 1.6) * 0.04;
+        cat.headGroup.rotation.x = 0.35;
+        cat.headGroup.rotation.y = 0.35;
+        for (const p of cat.paws) p.rotation.x = 0.45;
+        if (cat.stateTimer > 16) {
+          cat.bodyGroup.scale.y = 1;
+          cat.waypointIndex = (cat.waypointIndex + 1) % CAT_WAYPOINTS.length;
+          cat.state = 'walk';
+          cat.stateTimer = 0;
+        }
+      } else {
+        cat.bodyGroup.position.y += (0.18 - cat.bodyGroup.position.y) * Math.min(1, dt * 6);
+        cat.headGroup.rotation.y = Math.sin(t * 0.9) * 0.42;
+        cat.headGroup.rotation.x = -0.14;
+        for (const p of cat.paws) p.rotation.x = 0;
+        if (cat.stateTimer > 7.5) {
+          cat.waypointIndex = (cat.waypointIndex + 1) % CAT_WAYPOINTS.length;
+          cat.state = 'walk';
+          cat.stateTimer = 0;
+        }
+      }
+    };
+
+    const getIdleElapsed = (who: AgentUsername, profile: AgentProfile | undefined, t: number): number => {
+      if (!profile || !profile.isConnected || isActivelyWorkingTask(profile)) {
+        idleStartRef.current[who] = null;
+        return 0;
+      }
+      if (idleStartRef.current[who] === null) {
+        idleStartRef.current[who] = t;
+      }
+      return Math.max(0, t - idleStartRef.current[who]!);
+    };
+
     const animateCharacter = (
       rig: CharacterRig,
       who: AgentUsername,
       profile: AgentProfile | undefined,
       otherActivity: ResolvedActivity,
+      idleElapsedSec: number,
       t: number,
       dt: number
     ): ResolvedActivity => {
       const status = profile?.status || 'offline';
       const isLive = Boolean(profile?.isConnected);
-      const activity = resolveEffectiveActivity(profile, who, t);
+      const activity = resolveEffectiveActivity(profile, who, t, idleElapsedSec);
 
       // Keep characters clearly visible (0.58) when offline/resting, full 1.0 solid when live
       const targetPresence = isLive ? 1 : 0.58;
@@ -1422,63 +1494,57 @@ export function Office3DScene({
           isLive && activity === 'working' ? Math.sin(cycle * Math.PI) * 0.28 : 0.05;
       });
 
-      // Desk lighting reflects live status & whether agent is at desk
       const auraMat = rig.auraRing.material as THREE.MeshBasicMaterial;
       if (isLive && status === 'active') {
-        auraMat.color.setHex(0x8b5cf6);
-        auraMat.opacity = 0.44 + Math.sin(t * 2.6) * 0.14;
-        rig.monitorLight.color.setHex(0x9b72ff);
-        rig.monitorLight.intensity = activity === 'working' ? 1.85 + Math.sin(t * 3.1) * 0.2 : 0.75;
-        rig.deskLampLight.intensity = 1.45;
+        auraMat.color.setHex(0x34d399);
+        auraMat.opacity = 0.28 + Math.sin(t * 2.2) * 0.08;
+        rig.monitorLight.color.setHex(0xfde68a);
+        rig.monitorLight.intensity = activity === 'working' ? 1.55 + Math.sin(t * 2.8) * 0.16 : 0.7;
+        rig.deskLampLight.intensity = 1.5;
       } else if (isLive && status === 'waiting') {
         auraMat.color.setHex(0xf59e0b);
-        auraMat.opacity = 0.34 + Math.sin(t * 1.6) * 0.1;
+        auraMat.opacity = 0.26 + Math.sin(t * 1.6) * 0.08;
         rig.monitorLight.color.setHex(0xf59e0b);
         rig.monitorLight.intensity = 0.85;
-        rig.deskLampLight.intensity = 0.9;
+        rig.deskLampLight.intensity = 1.0;
       } else {
         auraMat.color.setHex(0x3f3f46);
-        auraMat.opacity = 0.16;
-        rig.monitorLight.intensity = 0.25;
+        auraMat.opacity = 0.12;
+        rig.monitorLight.intensity = 0.22;
         rig.deskLampLight.intensity = 0.45;
       }
 
-      // --- Resolve Target World Spot & Rotation for Current Activity ---
       let targetX = rig.deskSeatPos.x;
       let targetZ = rig.deskSeatPos.z;
       let targetRotY = rig.deskSeatRotY;
 
-      if (activity === 'working') {
+      if (activity === 'working' || activity === 'chair_rest') {
         targetX = rig.deskSeatPos.x;
         targetZ = rig.deskSeatPos.z;
         targetRotY = rig.deskSeatRotY;
       } else if (activity === 'sofa_tv') {
-        // If the other agent is lying across the sofa, sit comfortably on the lounge ottoman facing TV!
         if (otherActivity === 'lying') {
-          targetX = -3.35;
-          targetZ = 2.75;
-          targetRotY = 2.35; // facing Smart TV at (-2.05, 1.85)
+          targetX = -4.65;
+          targetZ = 3.85;
+          targetRotY = 2.3;
         } else {
-          // Sit side-by-side on left/right cushions of the sofa facing Smart TV (+X)
-          targetX = -4.64;
-          targetZ = who === 'priz' ? 1.08 : 2.02;
+          targetX = -6.22;
+          targetZ = who === 'priz' ? 1.75 : 2.95;
           targetRotY = Math.PI / 2 - 0.12;
         }
       } else if (activity === 'lying') {
-        // Lie comfortably across the wide sofa cushions (if other agent also chose lying, second rests on ottoman/sofa edge)
         if (who === 'zutta' && otherActivity === 'lying') {
-          targetX = -3.35;
-          targetZ = 2.75;
-          targetRotY = 2.35;
+          targetX = -4.65;
+          targetZ = 3.85;
+          targetRotY = 2.3;
         } else {
-          targetX = -4.64;
-          targetZ = 1.55;
+          targetX = -6.22;
+          targetZ = 2.35;
           targetRotY = Math.PI / 2;
         }
       } else if (activity === 'coffee') {
-        // Stand at the new Coffee Bar counter facing +X (toward espresso machine)
-        targetX = 3.78;
-        targetZ = who === 'priz' ? 1.18 : 1.78;
+        targetX = 5.42;
+        targetZ = who === 'priz' ? 1.85 : 2.65;
         targetRotY = Math.PI / 2;
       } else if (activity === 'roaming') {
         const pts = ROAMING_WAYPOINTS[who];
@@ -1581,6 +1647,20 @@ export function Office3DScene({
           lForeX = Math.sin(t * 11.0) * 0.15;
           rForeX = Math.cos(t * 11.0) * 0.15;
         }
+      } else if (activity === 'chair_rest') {
+        hipsY = 0.52;
+        rig.chairGroup.rotation.y = Math.sin(t * 0.45 + (who === 'priz' ? 0 : 1.2)) * 0.18;
+        bodyRotX = -0.18 + Math.sin(t * 0.85) * 0.02;
+        lHipX = -Math.PI / 2 + 0.16;
+        rHipX = -Math.PI / 2 + 0.12;
+        lKneeX = Math.PI / 2 - 0.18;
+        rKneeX = Math.PI / 2 - 0.14;
+        lShX = 0.12;
+        rShX = 0.12;
+        lForeX = 0.08;
+        rForeX = 0.08;
+        headRotY = Math.sin(t * 0.55) * 0.28;
+        headRotX = -0.08;
       } else if (activity === 'sofa_tv') {
         // Chilling back on the sofa watching the animated Smart TV!
         hipsY = otherActivity === 'lying' ? 0.44 : 0.49;
@@ -1688,11 +1768,15 @@ export function Office3DScene({
       const prizProf = curProfiles.find((p) => p.username === 'priz');
       const zuttaProf = curProfiles.find((p) => p.username === 'zutta');
 
-      const prizExpected = resolveEffectiveActivity(prizProf, 'priz', t);
-      const zuttaExpected = resolveEffectiveActivity(zuttaProf, 'zutta', t);
+      const prizIdleSec = getIdleElapsed('priz', prizProf, t);
+      const zuttaIdleSec = getIdleElapsed('zutta', zuttaProf, t);
 
-      const prizAct = animateCharacter(prizRig, 'priz', prizProf, zuttaExpected, t, dt);
-      const zuttaAct = animateCharacter(zuttaRig, 'zutta', zuttaProf, prizExpected, t, dt);
+      const prizExpected = resolveEffectiveActivity(prizProf, 'priz', t, prizIdleSec);
+      const zuttaExpected = resolveEffectiveActivity(zuttaProf, 'zutta', t, zuttaIdleSec);
+
+      const prizAct = animateCharacter(prizRig, 'priz', prizProf, zuttaExpected, prizIdleSec, t, dt);
+      const zuttaAct = animateCharacter(zuttaRig, 'zutta', zuttaProf, prizExpected, zuttaIdleSec, t, dt);
+      animateCat(catRig, t, dt);
 
       if (liveActivitiesRef.current.priz !== prizAct || liveActivitiesRef.current.zutta !== zuttaAct) {
         liveActivitiesRef.current = { priz: prizAct, zutta: zuttaAct };
@@ -1746,8 +1830,8 @@ export function Office3DScene({
         zuttaRig.anchorWorldPos.copy(zuttaRig.actorRoot.position);
         zuttaRig.anchorWorldPos.y += zuttaAct === 'lying' ? 1.15 : 1.78;
 
-        // Place Server Downloader badge cleanly above the rack so it never overlaps Zutta
-        const serverWorldPos = new THREE.Vector3(4.65, 2.48, -2.85);
+        // Place Server Downloader badge cleanly above the expanded back-right rack
+        const serverWorldPos = new THREE.Vector3(6.45, 2.5, -4.35);
 
         setAnchors({
           priz: projectToScreen(prizRig.anchorWorldPos),
@@ -1855,8 +1939,8 @@ export function Office3DScene({
       className="glass-card relative flex min-h-[190px] flex-1 flex-col overflow-hidden"
       aria-label="Ruang Kantor 3D Interaktif"
     >
-      {/* 3D WebGL Canvas Mount */}
-      <div ref={mountRef} className="relative h-full w-full flex-1 select-none" />
+      {/* 3D WebGL Canvas Mount (touch-none so phone touch-orbit never conflicts with page scroll) */}
+      <div ref={mountRef} className="relative h-full w-full flex-1 select-none touch-none" />
 
       {/* 3D Projected Floating Character Speech Bubbles */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -1894,7 +1978,7 @@ export function Office3DScene({
           </span>
         </div>
 
-        <div className="flex min-w-0 items-center overflow-x-auto rounded-[12px] border border-white/10 bg-[#0c0c10]/82 p-0.5 font-mono text-[10px] backdrop-blur-xl">
+        <div className="no-scrollbar flex min-w-0 items-center overflow-x-auto rounded-[12px] border border-white/10 bg-[#0c0c10]/82 p-0.5 font-mono text-[10px] backdrop-blur-xl">
           {(
             [
               { id: 'overview', label: 'Overview' },
@@ -1902,6 +1986,7 @@ export function Office3DScene({
               { id: 'zutta', label: 'Zutta' },
               { id: 'lounge', label: 'Lounge' },
               { id: 'pantry', label: 'Pantry' },
+              { id: 'cat', label: 'Mochi' },
               { id: 'server', label: 'Server' },
               { id: 'top', label: 'Top' },
             ] as const
@@ -1912,7 +1997,7 @@ export function Office3DScene({
               onClick={() => onCameraPresetChange(cam.id)}
               className={`shrink-0 rounded-[9px] px-2 py-1 transition ${
                 cameraPreset === cam.id
-                  ? 'bg-violet-600 text-white shadow'
+                  ? 'accent-pill text-white shadow'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -1994,10 +2079,10 @@ export function Office3DScene({
         <span>Klik Karakter: Buka Meja</span>
       </div>
 
-      {/* Bottom-Right Living Activity Quick Switcher (Let Kristo make Priz/Zutta chill, watch TV, lie down, grab coffee, or roam!) */}
+      {/* Bottom-Right Living Activity Quick Switcher (Single-row scrollable on phones, clean on desktop) */}
       {onChangeActivity && (
-        <div className="pointer-events-auto absolute bottom-2.5 right-2.5 left-2.5 z-30 flex flex-wrap items-center justify-between gap-1.5 rounded-[12px] border border-white/10 bg-[#0c0c10]/86 px-2 py-1.5 backdrop-blur-xl sm:left-auto sm:justify-end">
-          <div className="flex items-center rounded-[8px] border border-white/10 bg-black/50 p-0.5 font-mono text-[10px]">
+        <div className="pointer-events-auto absolute bottom-2 right-2 left-2 z-30 flex items-center gap-1.5 rounded-[12px] border border-white/10 bg-[#0c0c10]/88 px-2 py-1.5 backdrop-blur-xl sm:bottom-2.5 sm:right-2.5 sm:left-auto">
+          <div className="flex shrink-0 items-center rounded-[8px] border border-white/10 bg-black/50 p-0.5 font-mono text-[10px]">
             {(['priz', 'zutta'] as const).map((u) => (
               <button
                 key={u}
@@ -2005,7 +2090,7 @@ export function Office3DScene({
                 onClick={() => setActivityAgent(u)}
                 className={`rounded-[6px] px-2 py-0.5 font-semibold uppercase transition ${
                   activityAgent === u
-                    ? 'bg-violet-600 text-white'
+                    ? 'accent-pill text-white'
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
@@ -2014,7 +2099,7 @@ export function Office3DScene({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 font-mono text-[10px]">
+          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto font-mono text-[10px]">
             {ACTIVITY_OPTIONS.map((opt) => {
               const targetProf = activityAgent === 'priz' ? prizProfile : zuttaProfile;
               const active = (targetProf?.activity || 'auto') === opt.id;
@@ -2030,14 +2115,14 @@ export function Office3DScene({
                     else if (opt.id === 'working') onCameraPresetChange(activityAgent);
                     else if (opt.id === 'roaming') onCameraPresetChange('overview');
                   }}
-                  className={`flex items-center gap-1 rounded-[8px] border px-2 py-0.5 transition ${
+                  className={`flex shrink-0 items-center gap-1 rounded-[8px] border px-2 py-0.5 transition ${
                     active
-                      ? 'border-violet-400/70 bg-violet-600/35 text-violet-100'
-                      : 'border-white/10 bg-white/[0.04] text-zinc-400 hover:border-violet-400/35 hover:text-white'
+                      ? 'accent-pill-soft text-white'
+                      : 'border-white/10 bg-white/[0.04] text-zinc-400 hover:border-white/25 hover:text-white'
                   }`}
                 >
-                  {opt.id === 'sofa_tv' && <Tv className="h-2.5 w-2.5 text-violet-300" />}
-                  {opt.id === 'lying' && <Sofa className="h-2.5 w-2.5 text-violet-300" />}
+                  {opt.id === 'sofa_tv' && <Tv className="h-2.5 w-2.5 text-amber-300" />}
+                  {opt.id === 'lying' && <Sofa className="h-2.5 w-2.5 text-amber-300" />}
                   {opt.id === 'coffee' && <Coffee className="h-2.5 w-2.5 text-amber-300" />}
                   <span>{opt.shortLabel}</span>
                 </button>

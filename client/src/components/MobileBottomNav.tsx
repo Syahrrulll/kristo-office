@@ -38,7 +38,7 @@ export function MobileBottomNav({
               onClick={() => onChange(item.id)}
               className={`relative flex flex-col items-center justify-center gap-0.5 rounded-[12px] py-1.5 transition ${
                 active
-                  ? 'bg-violet-600/25 text-violet-200 shadow-[inset_0_0_0_1px_rgba(167,139,250,0.4)]'
+                  ? 'accent-pill-soft border text-white'
                   : 'text-zinc-500 hover:text-zinc-300'
               }`}
             >

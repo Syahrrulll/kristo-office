@@ -75,8 +75,8 @@ export function IncomePanel({ finance, onUpdate }: IncomePanelProps) {
       >
         <defs>
           <linearGradient id="incomeGlow" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0" />
+            <stop offset="0%" stopColor="#d99b44" stopOpacity="0.4" />
+            <stop offset="100%" stopColor="#d99b44" stopOpacity="0" />
           </linearGradient>
         </defs>
         <path
@@ -86,7 +86,7 @@ export function IncomePanel({ finance, onUpdate }: IncomePanelProps) {
         <path
           d="M0 48 L35 42 L72 45 L110 30 L148 34 L192 18 L230 22 L260 10"
           fill="none"
-          stroke="#a78bfa"
+          stroke="#f5c372"
           strokeWidth="1.5"
         />
       </svg>
@@ -116,8 +116,8 @@ export function IncomePanel({ finance, onUpdate }: IncomePanelProps) {
             </div>
           </div>
 
-          {/* 3 Compact Metrics (always formatted in the exact same currency!) */}
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+          {/* 3 Compact Metrics (clean 2+1 on tiny phones, 3-col on sm+) */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
             <div className="glass-well rounded-[13px] px-3 py-1.5">
               <div className="font-mono text-[9.5px] uppercase tracking-wider text-zinc-500">
                 Selesai Hari Ini
@@ -136,7 +136,7 @@ export function IncomePanel({ finance, onUpdate }: IncomePanelProps) {
               </div>
             </div>
 
-            <div className="glass-well rounded-[13px] px-3 py-1.5">
+            <div className="glass-well col-span-2 rounded-[13px] px-3 py-1.5 sm:col-span-1">
               <div className="font-mono text-[9.5px] uppercase tracking-wider text-zinc-500">
                 Total Dibayar ({finance.currency})
               </div>

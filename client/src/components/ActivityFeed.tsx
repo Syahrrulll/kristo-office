@@ -168,7 +168,7 @@ export function ActivityFeed({ activities, currentUser, onPostActivity }: Activi
             onClick={() => setFilter(tab.id)}
             className={`flex-1 rounded-[8px] py-1 transition ${
               filter === tab.id
-                ? 'bg-violet-600/90 text-white shadow'
+                ? 'accent-pill text-white shadow'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >

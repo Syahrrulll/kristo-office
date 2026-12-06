@@ -59,6 +59,7 @@ export function KanbanBoard({
   onMoveTask,
 }: KanbanBoardProps) {
   const [ownerFilter, setOwnerFilter] = useState<'all' | AgentUsername>('all');
+  const [mobileColumn, setMobileColumn] = useState<TaskColumn>('dikerjakan');
   const [hoveredId, setHoveredId] = useState<number | null>(null);
 
   const filtered = ownerFilter === 'all' ? tasks : tasks.filter((t) => t.owner === ownerFilter);
@@ -89,7 +90,7 @@ export function KanbanBoard({
                 onClick={() => setOwnerFilter(opt.id)}
                 className={`rounded-[8px] px-2.5 py-1 transition ${
                   ownerFilter === opt.id
-                    ? 'bg-violet-600/90 text-white'
+                    ? 'accent-pill text-white'
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
@@ -109,7 +110,28 @@ export function KanbanBoard({
         </div>
       </div>
 
-      {/* 3 Columns Grid */}
+      {/* Mobile Column Switcher (< md) so phones never stack 3 tall columns */}
+      <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-[12px] border border-white/[0.08] bg-black/45 p-1 font-mono text-[10.5px] md:hidden">
+        {COLUMNS.map((col) => {
+          const count = filtered.filter((t) => t.columnStatus === col.id).length;
+          const active = mobileColumn === col.id;
+          return (
+            <button
+              key={col.id}
+              type="button"
+              onClick={() => setMobileColumn(col.id)}
+              className={`flex items-center justify-center gap-1 rounded-[9px] py-1.5 transition ${
+                active ? 'accent-pill text-white shadow' : 'text-zinc-400'
+              }`}
+            >
+              <span>{col.label}</span>
+              <span className={active ? 'text-white/90' : 'data-cyan'}>{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 3 Columns Grid (1 active column on mobile, 3 side-by-side on md+) */}
       <div className="mt-2.5 grid min-h-0 flex-1 grid-cols-1 gap-2.5 md:grid-cols-3">
         {COLUMNS.map((col, colIdx) => {
           const colTasks = filtered.filter((t) => t.columnStatus === col.id);
@@ -119,7 +141,9 @@ export function KanbanBoard({
           return (
             <div
               key={col.id}
-              className="glass-well relative flex min-h-[180px] flex-col overflow-hidden rounded-[15px] p-2 lg:min-h-0"
+              className={`${
+                mobileColumn === col.id ? 'flex' : 'hidden md:flex'
+              } glass-well relative min-h-[220px] flex-col overflow-hidden rounded-[15px] p-2 lg:min-h-0`}
             >
               {/* Subtle top column hairline accent */}
               <div
@@ -234,9 +258,9 @@ export function KanbanBoard({
                                 type="button"
                                 onClick={() => onMoveTask(task, prevCol)}
                                 title={`Pindah ke ${COLUMNS[colIdx - 1].label}`}
-                                className="flex h-5 w-5 items-center justify-center rounded-[7px] border border-white/10 bg-black/45 text-zinc-400 hover:border-violet-400/50 hover:text-white"
+                                className="flex h-7 w-7 items-center justify-center rounded-[8px] border border-white/10 bg-black/45 text-zinc-300 hover:border-white/30 hover:text-white sm:h-5 sm:w-5 sm:rounded-[7px]"
                               >
-                                <ArrowLeft className="h-3 w-3" />
+                                <ArrowLeft className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                               </button>
                             )}
                             {nextCol && (
@@ -244,9 +268,9 @@ export function KanbanBoard({
                                 type="button"
                                 onClick={() => onMoveTask(task, nextCol)}
                                 title={`Pindah ke ${COLUMNS[colIdx + 1].label}`}
-                                className="flex h-5 w-5 items-center justify-center rounded-[7px] border border-white/10 bg-black/45 text-zinc-400 hover:border-violet-400/50 hover:text-white"
+                                className="flex h-7 w-7 items-center justify-center rounded-[8px] border border-white/10 bg-black/45 text-zinc-300 hover:border-white/30 hover:text-white sm:h-5 sm:w-5 sm:rounded-[7px]"
                               >
-                                <ArrowRight className="h-3 w-3" />
+                                <ArrowRight className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                               </button>
                             )}
                           </div>

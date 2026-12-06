@@ -173,7 +173,7 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
 
   return (
     <AvatarProvider avatars={mergedAvatars}>
-      <div className="office-backdrop flex min-h-screen w-full flex-col justify-between p-4 sm:p-8">
+      <div className="office-backdrop flex min-h-screen w-full max-w-[100vw] flex-col justify-between overflow-x-hidden p-3.5 sm:p-8">
         <header className="mx-auto flex w-full max-w-5xl items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-[12px] border border-violet-400/35 bg-violet-500/15 shadow-[0_0_24px_rgba(139,92,246,0.28)]">
@@ -291,21 +291,21 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                 <h2 className="mt-1 text-xl font-semibold text-white">Pilih Cara Masuk</h2>
               </div>
 
-              <div className="flex flex-wrap rounded-[12px] border border-white/[0.08] bg-black/45 p-1">
+              <div className="grid w-full grid-cols-3 gap-1 rounded-[12px] border border-white/[0.08] bg-black/45 p-1 sm:flex sm:w-auto">
                 <button
                   type="button"
                   onClick={() => {
                     setMode('muse-code');
                     setError(null);
                   }}
-                  className={`flex items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-xs font-medium transition ${
+                  className={`flex items-center justify-center gap-1 rounded-[9px] px-2 py-1.5 text-[11px] font-medium transition sm:gap-1.5 sm:px-2.5 sm:text-xs ${
                     mode === 'muse-code'
-                      ? 'bg-violet-600 text-white shadow'
+                      ? 'accent-pill text-white shadow'
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Kode Muse (Tanpa Password)
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">Kode Muse</span>
                 </button>
                 <button
                   type="button"
@@ -313,14 +313,14 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                     setMode('account');
                     setError(null);
                   }}
-                  className={`flex items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-xs font-medium transition ${
+                  className={`flex items-center justify-center gap-1 rounded-[9px] px-2 py-1.5 text-[11px] font-medium transition sm:gap-1.5 sm:px-2.5 sm:text-xs ${
                     mode === 'account'
-                      ? 'bg-violet-600 text-white shadow'
+                      ? 'accent-pill text-white shadow'
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  <UserCheck className="h-3.5 w-3.5" />
-                  Akun Web
+                  <UserCheck className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">Akun Web</span>
                 </button>
                 <button
                   type="button"
@@ -328,14 +328,14 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
                     setMode('muse-token');
                     setError(null);
                   }}
-                  className={`flex items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-xs font-medium transition ${
+                  className={`flex items-center justify-center gap-1 rounded-[9px] px-2 py-1.5 text-[11px] font-medium transition sm:gap-1.5 sm:px-2.5 sm:text-xs ${
                     mode === 'muse-token'
-                      ? 'bg-violet-600 text-white shadow'
+                      ? 'accent-pill text-white shadow'
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  <KeyRound className="h-3.5 w-3.5" />
-                  Token
+                  <KeyRound className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">Token</span>
                 </button>
               </div>
             </div>
