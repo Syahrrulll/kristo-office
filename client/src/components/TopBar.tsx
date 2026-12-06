@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Box, Globe, ImagePlus, LogOut, PlugZap, Sparkles, Wifi, WifiOff } from 'lucide-react';
-import type { SocketStatus } from '../hooks/useOfficeSocket';
+import type { SocketStatus, SyncTransport } from '../hooks/useOfficeSocket';
 import { formatWitaClock } from '../lib/time';
 import type { AgentProfile, AuthUser, TunnelStatus } from '../types';
 import { AvatarBadge } from './AvatarBadge';
@@ -11,6 +11,7 @@ interface TopBarProps {
   user: AuthUser;
   profiles: AgentProfile[];
   socketStatus: SocketStatus;
+  syncTransport?: SyncTransport;
   tunnel?: TunnelStatus | null;
   studio3DMode: Studio3DMode;
   onToggle3DMode: () => void;
@@ -23,6 +24,7 @@ export function TopBar({
   user,
   profiles,
   socketStatus,
+  syncTransport = 'ws',
   tunnel,
   studio3DMode,
   onToggle3DMode,
@@ -39,6 +41,7 @@ export function TopBar({
 
   const isConnected = socketStatus === 'connected';
   const liveConnectedCount = profiles.filter((p) => p.isConnected).length;
+  const isCloudHosted = !['localhost', '127.0.0.1'].includes(window.location.hostname);
 
   return (
     <header className="glass-card flex flex-wrap items-center justify-between gap-2.5 px-4 py-2">
@@ -126,14 +129,18 @@ export function TopBar({
           </span>
         </div>
 
-        {/* Dashboard Socket Status */}
+        {/* Dashboard Sync Status */}
         <div
           className={`flex items-center gap-1.5 rounded-[12px] border px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-wider ${
             isConnected
               ? 'border-emerald-500/25 bg-emerald-500/[0.08] text-emerald-300'
               : 'border-amber-500/25 bg-amber-500/[0.08] text-amber-300'
           }`}
-          title={`WebSocket layar ini: ${socketStatus}`}
+          title={
+            syncTransport === 'poll'
+              ? `Sinkronisasi Cloud real-time: ${socketStatus}`
+              : `WebSocket layar ini: ${socketStatus}`
+          }
         >
           {isConnected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
           <span className="hidden sm:inline">{isConnected ? 'Terhubung' : 'Menyambung'}</span>
@@ -156,12 +163,18 @@ export function TopBar({
           onClick={onOpenMuseConnect}
           className="btn-purple flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-xs font-medium"
         >
-          {tunnel?.status === 'running' ? (
-            <Globe className="h-3.5 w-3.5 shrink-0 animate-pulse" />
+          {tunnel?.status === 'running' || isCloudHosted ? (
+            <Globe className="h-3.5 w-3.5 shrink-0" />
           ) : (
             <PlugZap className="h-3.5 w-3.5 shrink-0" />
           )}
-          <span>{tunnel?.status === 'running' ? 'Muse · Publik' : 'Muse Connect'}</span>
+          <span>
+            {isCloudHosted
+              ? 'Muse · Cloud'
+              : tunnel?.status === 'running'
+              ? 'Muse · Publik'
+              : 'Muse Connect'}
+          </span>
         </button>
 
         {/* Active User & Logout */}

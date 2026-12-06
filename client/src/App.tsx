@@ -129,8 +129,9 @@ export function App() {
     setState(null);
   }, []);
 
-  const socketStatus = useOfficeSocket(
+  const { status: socketStatus, transport: syncTransport } = useOfficeSocket(
     user ? sessionToken : null,
+    user ? user.username : null,
     handleStateSync,
     handleSessionInvalid
   );
@@ -271,6 +272,7 @@ export function App() {
             user={user}
             profiles={state.profiles}
             socketStatus={socketStatus}
+            syncTransport={syncTransport}
             tunnel={state.tunnel}
             studio3DMode={studio3DMode}
             onToggle3DMode={() =>
@@ -434,6 +436,7 @@ export function App() {
           profiles={state.profiles}
           tunnel={state.tunnel}
           discord={state.discord}
+          supportsWs={syncTransport === 'ws'}
           onClose={() => setMuseModalOpen(false)}
           onStateChange={(next) => setState(next)}
         />

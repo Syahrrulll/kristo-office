@@ -522,16 +522,16 @@ export function getFreshHttpSessionsForUser(username) {
 export function addActivity(actor, actorRole, message, eventType = 'work') {
   const createdAt = nowIso();
 
-  // Deduplicate repetitive connection/system noise within 5 minutes
+  // Deduplicate repetitive connection/system noise within 30 minutes
   if (eventType === 'connection' || eventType === 'system' || eventType === 'muse') {
-    const fiveMinAgo = new Date(Date.now() - 5 * 60_000).toISOString();
+    const windowCutoff = new Date(Date.now() - 30 * 60_000).toISOString();
     const dup = db
       .prepare(`
         SELECT id FROM activity_feed
         WHERE actor = ? AND message = ? AND created_at >= ?
         ORDER BY id DESC LIMIT 1
       `)
-      .get(actor, message, fiveMinAgo);
+      .get(actor, message, windowCutoff);
 
     if (dup) {
       db.prepare('UPDATE activity_feed SET created_at = ?, event_type = ? WHERE id = ?').run(

@@ -124,7 +124,14 @@ export function createApiRouter(realtime, { tunnel, discord } = {}) {
 
   // Health & public preview for Login screen
   router.get('/health', (_req, res) => {
-    res.json({ ok: true, service: 'kristo-office', serverTime: nowIso() });
+    res.json({
+      ok: true,
+      service: 'kristo-office',
+      mode: 'local',
+      supportsWs: true,
+      heartbeatTtlSec: 65,
+      serverTime: nowIso(),
+    });
   });
 
   router.get('/public/preview', (_req, res) => {

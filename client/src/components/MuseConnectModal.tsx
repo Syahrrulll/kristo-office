@@ -38,6 +38,7 @@ interface MuseConnectModalProps {
   profiles: AgentProfile[];
   tunnel?: TunnelStatus | null;
   discord?: DiscordBridgeStatus | null;
+  supportsWs?: boolean;
   onClose: () => void;
   onStateChange: (state: OfficeState) => void;
 }
@@ -48,6 +49,7 @@ export function MuseConnectModal({
   profiles,
   tunnel,
   discord,
+  supportsWs = true,
   onClose,
   onStateChange,
 }: MuseConnectModalProps) {
@@ -315,6 +317,45 @@ export function MuseConnectModal({
     const pairInfo = activeCodes[t.username];
     const magicLink = pairInfo ? `${activeBaseHttp}/?pair=${pairInfo.code}` : '';
 
+    if (!supportsWs) {
+      return [
+        `=== KRISTO OFFICE (CLOUD) — KONEKSI MUSE (${t.name.toUpperCase()}) ===`,
+        `URL Kantor  : ${activeBaseHttp}`,
+        `MCP Server  : ${activeBaseHttp}/mcp (Streamable HTTP · Poppy: ${activeBaseHttp}/.well-known/poppy.json)`,
+        `Heartbeat   : ${activeBaseHttp}/api/muse/heartbeat (TTL 65 detik · kirim tiap 30 detik)`,
+        ...(pairInfo
+          ? [
+              ``,
+              `0) CARA TERCEPAT DI BROWSER (1-Klik Magic Link / Kode 6-Digit Tanpa Password, 15m):`,
+              `   Magic Link : ${magicLink}`,
+              `   Kode 6-Dig : ${pairInfo.code}`,
+              `   Atau tukar via API: curl -X POST ${activeBaseHttp}/api/muse/pair/redeem -H "Content-Type: application/json" -d '{"code":"${pairInfo.code}","clientLabel":"${label}"}'`,
+            ]
+          : []),
+        ``,
+        `Muse Token Permanen : ${t.museToken}`,
+        ``,
+        `1) Native Meta Muse Remote MCP Server (Rekomendasi Utama):`,
+        `   URL    : ${activeBaseHttp}/mcp`,
+        `   Header : Authorization: Bearer ${t.museToken}`,
+        `   Tools  : office_checkin, office_update_status, office_log_activity, office_list_tasks, office_create_task, office_update_task, office_get_state, office_checkout`,
+        ``,
+        `2) Heartbeat Live Permanen dari VM (status otomatis LIVE saat hidup & OFFLINE 65s setelah berhenti):`,
+        `   while true; do`,
+        `     curl -s -X POST ${activeBaseHttp}/api/muse/heartbeat \\`,
+        `       -H "Content-Type: application/json" \\`,
+        `       -H "X-Muse-Token: ${t.museToken}" \\`,
+        `       -d '{"status":"active","currentTask":"${sampleTask}","clientLabel":"${label}"}' > /dev/null`,
+        `     sleep 30`,
+        `   done`,
+        ``,
+        `3) Kirim Log Kerja ke Feed & Check-out saat selesai:`,
+        `   Log     : curl -X POST ${activeBaseHttp}/api/muse/activity -H "Content-Type: application/json" -H "X-Muse-Token: ${t.museToken}" -d '{"message":"Menyelesaikan tugas X"}'`,
+        `   Offline : curl -X POST ${activeBaseHttp}/api/muse/logout -H "Content-Type: application/json" -H "X-Muse-Token: ${t.museToken}" -d '{"username":"${t.username}"}'`,
+        `====================================================================`,
+      ].join('\n');
+    }
+
     return [
       `=== KRISTO OFFICE — KONEKSI MUSE TANPA PASSWORD (${t.name.toUpperCase()}) ===`,
       `Public URL  : ${activeBaseHttp}`,
@@ -472,8 +513,10 @@ export function MuseConnectModal({
                       {isCloudHosted ? (
                         <>
                           Kristo Office berjalan di server cloud permanen dengan{' '}
-                          <span className="font-mono text-violet-300">HTTPS &amp; WSS</span> aktif
-                          otomatis — langsung siap dipakai Priz &amp; Zutta tanpa tunnel lokal.
+                          <span className="font-mono text-violet-300">
+                            {supportsWs ? 'HTTPS & WSS' : 'HTTPS · Remote MCP · Heartbeat'}
+                          </span>{' '}
+                          aktif otomatis — langsung siap dipakai Priz &amp; Zutta tanpa tunnel lokal.
                         </>
                       ) : (
                         <>
@@ -533,12 +576,18 @@ export function MuseConnectModal({
 
                     <div className="glass-well flex items-center justify-between gap-2 rounded-[12px] px-3 py-2">
                       <div className="min-w-0">
-                        <div className="font-mono text-[9.5px] uppercase text-zinc-500">WebSocket (WSS)</div>
-                        <div className="truncate font-mono text-xs text-violet-200">{activeBaseWs}</div>
+                        <div className="font-mono text-[9.5px] uppercase text-zinc-500">
+                          {supportsWs ? 'WebSocket (WSS)' : 'Meta Muse MCP Endpoint'}
+                        </div>
+                        <div className="truncate font-mono text-xs text-violet-200">
+                          {supportsWs ? activeBaseWs : `${activeBaseHttp}/mcp`}
+                        </div>
                       </div>
                       <button
                         type="button"
-                        onClick={() => copyText('pub-ws', activeBaseWs)}
+                        onClick={() =>
+                          copyText('pub-ws', supportsWs ? activeBaseWs : `${activeBaseHttp}/mcp`)
+                        }
                         className="btn-glass flex h-7 shrink-0 items-center gap-1 px-2 font-mono text-[10px]"
                       >
                         {copiedKey === 'pub-ws' ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
@@ -905,6 +954,16 @@ export function MuseConnectModal({
           {/* TAB 4: OPTIONAL DISCORD ACTIVITY BRIDGE */}
           {tab === 'discord' && (
             <div className="space-y-4">
+              {!supportsWs ? (
+                <div className="rounded-[14px] border border-amber-400/30 bg-amber-500/[0.08] p-4 text-xs leading-relaxed text-amber-100">
+                  <strong>Mode Vercel Cloud Serverless:</strong> Discord Gateway WebSocket daemon hanya
+                  berjalan pada server lokal / VPS persistent. Pada deployment Vercel ini, gunakan tab{' '}
+                  <span className="font-mono text-violet-200">Tunnel &amp; Kirim ke Muse</span> (Kode
+                  6-Digit / Magic Link, <strong>Remote MCP /mcp</strong>, atau{' '}
+                  <strong>HTTP Heartbeat</strong>) agar Priz &amp; Zutta langsung terhubung 24/7.
+                </div>
+              ) : (
+                <>
               <div className="rounded-[14px] border border-violet-400/20 bg-violet-500/[0.06] p-3.5 text-xs leading-relaxed text-zinc-300">
                 <strong>Alternatif / Pelengkap tanpa Tunnel:</strong> hubungkan Bot Discord yang ada di
                 channel <span className="font-mono text-violet-300">#diskusi</span>. Setiap pesan atau
@@ -1010,6 +1069,8 @@ export function MuseConnectModal({
                   </div>
                 )}
               </div>
+                </>
+              )}
             </div>
           )}
         </div>

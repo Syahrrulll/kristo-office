@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Activity, Send, Server } from 'lucide-react';
+import { Activity, Eye, EyeOff, Send, Server } from 'lucide-react';
 import { formatWitaShort } from '../lib/time';
 import type { ActivityEntry, AuthUser } from '../types';
 import { AvatarBadge, getCharacterImage } from './AvatarBadge';
@@ -12,58 +12,119 @@ interface ActivityFeedProps {
 
 type FeedFilter = 'work' | 'connection' | 'all';
 
-const NOISE_PATTERNS = [
+const CONNECTION_PATTERNS = [
   /login muse terhubung/i,
   /sesi muse habis waktu/i,
   /muse terputus/i,
+  /muse keluar dari kantor/i,
+  /muse logout/i,
   /terputus dari kantor/i,
   /terhubung (ke kantor|via websocket|via muse|via heartbeat)/i,
   /keluar dari kantor/i,
   /masuk tanpa password/i,
-  /tunnel publik/i,
-  /membuka layar pemantauan/i,
-  /kode masuk tanpa password/i,
   /check-(in|out) (ke|dari) kantor/i,
 ];
 
+const SYSTEM_CHURN_PATTERNS = [
+  /tunnel publik/i,
+  /membuka layar pemantauan/i,
+  /kode masuk tanpa password/i,
+  /mengacak ulang semua muse api token/i,
+  /memperbarui muse api token/i,
+];
+
 function classifyEntry(item: ActivityEntry): 'work' | 'connection' | 'system' {
+  if (SYSTEM_CHURN_PATTERNS.some((re) => re.test(item.message))) return 'system';
+  if (CONNECTION_PATTERNS.some((re) => re.test(item.message))) return 'connection';
   if (item.eventType === 'connection') return 'connection';
   if (item.eventType === 'system') return 'system';
   if (item.eventType === 'task' || item.eventType === 'work' || item.eventType === 'note' || item.eventType === 'finance') {
     return 'work';
   }
-  // Classify legacy 'muse' or 'general' rows cleanly so historical noise is also filtered out of Kerja tab!
-  if (NOISE_PATTERNS.some((re) => re.test(item.message))) {
-    return /tunnel|layar pemantauan|kode masuk/i.test(item.message) ? 'system' : 'connection';
-  }
   return 'work';
+}
+
+/**
+ * Canonicalize repetitive connection/system messages so alternating entries
+ * (e.g. Priz & Zutta repeated login / timeout / tunnel toggles) collapse cleanly.
+ */
+function canonicalGroupKey(item: ActivityEntry, kind: 'work' | 'connection' | 'system'): string {
+  const actor = item.actor.toLowerCase();
+  const msg = item.message.trim().toLowerCase();
+  if (kind === 'work') {
+    return `work:${actor}:${msg}`;
+  }
+  if (/login muse terhubung|terhubung (ke kantor|via websocket|via muse|via heartbeat)|masuk tanpa password|check-in/i.test(msg)) {
+    return `conn:${actor}:connected`;
+  }
+  if (/sesi muse habis waktu|muse terputus|terputus dari kantor|muse keluar|muse logout|keluar dari kantor|check-out/i.test(msg)) {
+    return `conn:${actor}:disconnected`;
+  }
+  if (/tunnel publik/i.test(msg)) {
+    return `sys:tunnel`;
+  }
+  if (/membuka layar pemantauan/i.test(msg)) {
+    return `sys:${actor}:monitor`;
+  }
+  if (/kode masuk tanpa password/i.test(msg)) {
+    return `sys:${actor}:paircode`;
+  }
+  return `${kind}:${actor}:${msg}`;
 }
 
 export function ActivityFeed({ activities, currentUser, onPostActivity }: ActivityFeedProps) {
   const [filter, setFilter] = useState<FeedFilter>('work');
+  const [showSystemLogs, setShowSystemLogs] = useState(false);
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
 
-  const visibleEntries = useMemo(() => {
+  const { visibleEntries, hiddenSystemCount } = useMemo(() => {
+    let sysCount = 0;
+
+    // 1. Filter by active tab (and tuck away noisy internal system churn unless toggled)
     const filtered = activities.filter((item) => {
-      if (filter === 'all') return true;
       const kind = classifyEntry(item);
       if (filter === 'work') return kind === 'work';
-      return kind === 'connection';
+      if (filter === 'connection') return kind === 'connection';
+      // filter === 'all'
+      if (kind === 'system' && SYSTEM_CHURN_PATTERNS.some((re) => re.test(item.message))) {
+        sysCount += 1;
+        return showSystemLogs;
+      }
+      return true;
     });
 
-    // Visually collapse consecutive duplicate entries (actor + message)
-    const collapsed: (ActivityEntry & { repeatCount: number })[] = [];
+    // 2. Deduplicate aggressively:
+    //    - For work entries: collapse consecutive identical entries so separate updates stay chronological.
+    //    - For connection & system entries (across BOTH Koneksi and Semua tabs):
+    //      globally collapse ALL repeated occurrences per (actor, canonicalGroupKey) keeping the newest timestamp + ×N badge!
+    const result: (ActivityEntry & { repeatCount: number })[] = [];
+    const nonWorkIndexByKey = new Map<string, number>();
+
     for (const item of filtered) {
-      const prev = collapsed[collapsed.length - 1];
-      if (prev && prev.actor === item.actor && prev.message === item.message) {
-        prev.repeatCount += 1;
+      const kind = classifyEntry(item);
+      const key = canonicalGroupKey(item, kind);
+
+      if (kind !== 'work') {
+        const existingIdx = nonWorkIndexByKey.get(key);
+        if (existingIdx !== undefined) {
+          result[existingIdx].repeatCount += 1;
+          continue;
+        }
+        nonWorkIndexByKey.set(key, result.length);
+        result.push({ ...item, repeatCount: 1 });
       } else {
-        collapsed.push({ ...item, repeatCount: 1 });
+        const prev = result[result.length - 1];
+        if (prev && prev.actor === item.actor && prev.message === item.message) {
+          prev.repeatCount += 1;
+        } else {
+          result.push({ ...item, repeatCount: 1 });
+        }
       }
     }
-    return collapsed;
-  }, [activities, filter]);
+
+    return { visibleEntries: result, hiddenSystemCount: sysCount };
+  }, [activities, filter, showSystemLogs]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,7 +152,7 @@ export function ActivityFeed({ activities, currentUser, onPostActivity }: Activi
         </span>
       </div>
 
-      {/* Filter Bar (Finding #4: Default to Kerja so work updates are never buried by login/tunnel spam!) */}
+      {/* Filter Bar */}
       <div className="mt-2.5 flex rounded-[11px] border border-white/[0.07] bg-black/45 p-0.5 font-mono text-[10px]">
         {(
           [
@@ -115,12 +176,31 @@ export function ActivityFeed({ activities, currentUser, onPostActivity }: Activi
         ))}
       </div>
 
+      {/* Optional subtle toggle for tucked-away noisy system logs when viewing 'Semua' */}
+      {filter === 'all' && hiddenSystemCount > 0 && (
+        <button
+          type="button"
+          onClick={() => setShowSystemLogs((v) => !v)}
+          className="mt-2 flex items-center justify-between rounded-[9px] border border-white/[0.07] bg-white/[0.02] px-2.5 py-1 font-mono text-[10px] text-zinc-400 transition hover:border-violet-400/30 hover:text-zinc-200"
+        >
+          <span className="flex items-center gap-1.5">
+            {showSystemLogs ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+            {showSystemLogs
+              ? 'Sembunyikan log sistem (tunnel/sesi)'
+              : `${hiddenSystemCount} log sistem disembunyikan`}
+          </span>
+          <span className="text-violet-300">{showSystemLogs ? 'Tutup' : 'Lihat'}</span>
+        </button>
+      )}
+
       {/* Real-Time Vertical Timeline Stream */}
       <div className="glass-scroll relative mt-2.5 flex-1 space-y-2 overflow-y-auto pr-1">
         {visibleEntries.length === 0 ? (
           <p className="py-6 text-center font-mono text-xs text-zinc-500">
             {filter === 'work'
               ? 'Belum ada aktivitas kerja terbaru.'
+              : filter === 'connection'
+              ? 'Belum ada riwayat koneksi terbaru.'
               : 'Belum ada entri pada kategori ini.'}
           </p>
         ) : (
@@ -151,7 +231,10 @@ export function ActivityFeed({ activities, currentUser, onPostActivity }: Activi
                     <div className="flex items-center gap-1.5">
                       <span className="font-semibold text-white">{item.actor}</span>
                       {item.repeatCount > 1 && (
-                        <span className="rounded bg-white/10 px-1 py-0.2 font-mono text-[9px] text-zinc-400">
+                        <span
+                          className="rounded bg-white/10 px-1 py-0.2 font-mono text-[9px] text-zinc-300"
+                          title={`Dirangkum dari ${item.repeatCount} entri serupa`}
+                        >
                           ×{item.repeatCount}
                         </span>
                       )}

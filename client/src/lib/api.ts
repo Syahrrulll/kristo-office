@@ -51,7 +51,20 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
+export interface HealthInfo {
+  ok: boolean;
+  service: string;
+  mode?: 'local' | 'vercel';
+  supportsWs?: boolean;
+  heartbeatTtlSec?: number;
+  serverTime: string;
+}
+
 export const officeApi = {
+  getHealth(): Promise<HealthInfo> {
+    return apiFetch('/api/health');
+  },
+
   getPreview(): Promise<{ profiles: PreviewProfile[]; avatars?: Record<string, string>; serverTime: string }> {
     return apiFetch('/api/public/preview');
   },
