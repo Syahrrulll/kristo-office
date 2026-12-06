@@ -27,12 +27,24 @@ export const ACTIVITY_OPTIONS: {
 ];
 
 const IDLE_TASK_REGEX =
-  /^\s*$|menunggu|standby|idle|kosong|belum ada|santai|istirahat|rehat|tidak ada tugas|waiting|menjalankan tugas harian\s*&\s*laporan berkala|memantau prioritas\s*&\s*arah tim/i;
+  /^\s*$|menunggu|standby|idle|kosong|belum ada|santai|istirahat|rehat|rest\s*phase|tidak ada tugas|waiting/i;
 
 const CHILL_CYCLES: Record<AgentUsername, Exclude<AgentActivity, 'auto'>[]> = {
   priz: ['sofa_tv', 'balcony', 'coffee', 'lying', 'gaming', 'meeting', 'roaming'],
   zutta: ['gaming', 'coffee', 'sofa_tv', 'roaming', 'balcony', 'lying', 'meeting'],
 };
+
+/**
+ * Natural short micro-breaks while actively working (~45s every ~4.5m):
+ * check strategy whiteboard for references, grab espresso, lean back thinking, or get fresh air,
+ * then head straight back to the desk!
+ */
+const WORK_MICRO_BREAKS: Record<AgentUsername, ResolvedActivity[]> = {
+  priz: ['meeting', 'coffee', 'balcony', 'chair_rest'],
+  zutta: ['coffee', 'meeting', 'chair_rest', 'balcony'],
+};
+const WORK_CYCLE_SEC = 270;
+const WORK_FOCUS_SEC = 225;
 
 export function isActivelyWorkingTask(profile: AgentProfile | undefined): boolean {
   if (!profile || !profile.isConnected) return false;
@@ -49,11 +61,21 @@ export function resolveEffectiveActivity(
   const explicit = profile?.activity;
   if (explicit && explicit !== 'auto') return explicit;
 
-  // Actively working on a real task -> sit upright and type at desk
-  if (isActivelyWorkingTask(profile)) return 'working';
+  // Actively working on a real task: focus at desk (~83% of cycle),
+  // with occasional natural 45s micro-breaks (grab coffee / check War Room references / breather)
+  if (isActivelyWorkingTask(profile)) {
+    const offset = who === 'priz' ? 120 : 35;
+    const elapsed = Math.max(0, timeSec) + offset;
+    const phase = elapsed % WORK_CYCLE_SEC;
+    if (phase < WORK_FOCUS_SEC) {
+      return 'working';
+    }
+    const breakIdx = Math.floor(elapsed / WORK_CYCLE_SEC) % WORK_MICRO_BREAKS[who].length;
+    return WORK_MICRO_BREAKS[who][breakIdx];
+  }
 
-  // Connected but waiting/idle: rest comfortably in chair for the first 3 minutes (no stand/sit yo-yo!),
-  // then autonomously stroll to sofa TV, coffee bar, lying down, or roaming!
+  // Connected but genuinely idle/waiting: if just finished real work, rest briefly in chair first,
+  // otherwise freely roam & chill across all 7 rooms!
   if (profile?.isConnected) {
     if (idleElapsedSec < CHAIR_REST_GRACE_SEC) {
       return 'chair_rest';
@@ -67,7 +89,21 @@ export function resolveEffectiveActivity(
   return who === 'priz' ? 'lying' : 'sofa_tv';
 }
 
-export function getActivityBadgeText(activity: ResolvedActivity): string {
+export function getActivityBadgeText(activity: ResolvedActivity, isWorkingBreak = false): string {
+  if (isWorkingBreak) {
+    switch (activity) {
+      case 'meeting':
+        return 'Cari referensi di War Room';
+      case 'coffee':
+        return 'Rehat ngopi sebentar';
+      case 'balcony':
+        return 'Cari inspirasi di Balkon';
+      case 'chair_rest':
+        return 'Rehat mikir di kursi';
+      default:
+        break;
+    }
+  }
   switch (activity) {
     case 'working':
       return 'Kerja di meja';

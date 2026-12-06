@@ -2077,7 +2077,8 @@ export function Office3DScene({
     const isHovered = hoveredAgent === who;
 
     const effectiveAct = liveActivities[who] || resolveEffectiveActivity(profile, who);
-    const actText = getActivityBadgeText(effectiveAct);
+    const isWorkingBreak = isActivelyWorkingTask(profile) && effectiveAct !== 'working';
+    const actText = getActivityBadgeText(effectiveAct, isWorkingBreak);
     const actionText =
       effectiveAct === 'working' && isLive
         ? profile.currentTask || (who === 'priz' ? 'Memantau tim' : 'Aktif bekerja')
@@ -2106,9 +2107,9 @@ export function Office3DScene({
         className={`pointer-events-auto absolute z-20 max-w-[180px] rounded-[13px] border px-2 py-1.5 text-left backdrop-blur-xl transition-all duration-150 sm:max-w-[238px] sm:px-2.5 ${
           isLive
             ? isHovered
-              ? 'border-violet-300/85 bg-[#151122]/92 shadow-[0_10px_28px_rgba(139,92,246,0.52)] scale-[1.03]'
-              : 'border-violet-400/55 bg-[#120f1c]/86 shadow-[0_8px_24px_rgba(124,58,237,0.34)]'
-            : 'border-white/15 bg-[#0c0c10]/80 hover:border-violet-400/40'
+              ? 'border-violet-300/85 bg-[#12101a]/95 shadow-[0_10px_28px_rgba(139,92,246,0.52)] scale-[1.03]'
+              : 'border-violet-400/55 bg-[#0f0d15]/92 shadow-[0_8px_24px_rgba(124,58,237,0.34)]'
+            : 'border-white/15 bg-[#0c0c10]/88 hover:border-violet-400/40'
         }`}
       >
         <div className="flex items-center justify-between gap-2">

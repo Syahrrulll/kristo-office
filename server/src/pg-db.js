@@ -502,7 +502,7 @@ export async function addActivity(actor, actorRole, message, eventType = 'work')
 }
 
 export const IDLE_TASK_REGEX =
-  /^\s*$|menunggu|standby|idle|kosong|belum ada|santai|istirahat|rehat|tidak ada tugas|waiting|menjalankan tugas harian\s*&\s*laporan berkala|memantau prioritas\s*&\s*arah tim/i;
+  /^\s*$|menunggu|standby|idle|kosong|belum ada|santai|istirahat|rehat|rest\s*phase|tidak ada tugas|waiting/i;
 
 export async function updateAgentProfile(username, patch = {}, { fromHeartbeat = false } = {}) {
   const sql = getSql();

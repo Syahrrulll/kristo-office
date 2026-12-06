@@ -721,7 +721,7 @@ export function getFullState(liveSocketCounts = {}) {
 }
 
 export const IDLE_TASK_REGEX =
-  /^\s*$|menunggu|standby|idle|kosong|belum ada|santai|istirahat|rehat|tidak ada tugas|waiting|menjalankan tugas harian\s*&\s*laporan berkala|memantau prioritas\s*&\s*arah tim/i;
+  /^\s*$|menunggu|standby|idle|kosong|belum ada|santai|istirahat|rehat|rest\s*phase|tidak ada tugas|waiting/i;
 
 export function updateAgentProfile(username, patch = {}, { fromHeartbeat = false } = {}) {
   const existing = db.prepare('SELECT * FROM agent_profiles WHERE username = ?').get(username);
