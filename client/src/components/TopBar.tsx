@@ -67,8 +67,8 @@ export function TopBar({
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <h1 className="truncate text-[13.5px] font-semibold tracking-tight text-white sm:text-[15px]">
-              Kristo Office
+            <h1 className="shrink-0 text-[13.5px] font-semibold tracking-tight text-white sm:text-[15px]">
+              Kristo<span className="hidden sm:inline"> Office</span>
             </h1>
             <span
               className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9.5px] sm:gap-1.5 sm:px-2.5 sm:text-[10px] ${
@@ -190,11 +190,11 @@ export function TopBar({
           <span className="hidden lg:inline">{isConnected ? 'Terhubung' : 'Menyambung'}</span>
         </div>
 
-        {/* Custom Character Photos Button */}
+        {/* Custom Character Photos Button (hidden on < sm since accessible in Tim -> Meja -> Ganti Foto) */}
         <button
           type="button"
           onClick={onOpenCustomAvatars}
-          className="btn-glass flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] sm:w-auto sm:gap-1.5 sm:px-2.5"
+          className="btn-glass hidden h-8 w-8 shrink-0 items-center justify-center rounded-[10px] sm:flex sm:w-auto sm:gap-1.5 sm:px-2.5"
           title="Upload / Custom Gambar Karakter"
           aria-label="Foto Karakter"
         >

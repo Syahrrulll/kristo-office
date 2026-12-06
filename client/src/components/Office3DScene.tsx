@@ -1970,7 +1970,7 @@ export function Office3DScene({
       </div>
 
       {/* Top-Left Blender Viewport Camera Preset Toolbar */}
-      <div className="pointer-events-auto absolute left-2.5 top-2.5 z-30 flex max-w-[calc(100%-118px)] items-center gap-1.5 sm:left-3 sm:top-3 sm:max-w-[calc(100%-260px)]">
+      <div className="pointer-events-auto absolute left-2.5 top-2.5 z-30 flex max-w-[calc(100%-86px)] items-center gap-1.5 sm:left-3 sm:top-3 sm:max-w-[calc(100%-265px)]">
         <div className="hidden shrink-0 items-center gap-1.5 rounded-[12px] border border-white/10 bg-[#0c0c10]/82 px-2.5 py-1.5 backdrop-blur-xl sm:flex">
           <Box className="h-3.5 w-3.5 text-violet-400" />
           <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-200">
@@ -2007,8 +2007,8 @@ export function Office3DScene({
         </div>
       </div>
 
-      {/* Top-Right Blender Axis Badge + Auto-Orbit Tour + Reset + Expand 3D */}
-      <div className="pointer-events-auto absolute right-3 top-3 z-30 flex items-center gap-1.5">
+      {/* Top-Right Blender Axis Badge + Auto-Orbit Tour + Reset + Desktop Collapse/Expand */}
+      <div className="pointer-events-auto absolute right-2.5 top-2.5 z-30 flex items-center gap-1 sm:right-3 sm:top-3 sm:gap-1.5">
         <div className="hidden items-center gap-1.5 rounded-[12px] border border-white/10 bg-[#0c0c10]/82 px-2.5 py-1.5 font-mono text-[10px] backdrop-blur-xl sm:flex">
           <Camera className="h-3 w-3 text-violet-400" />
           <span className="text-red-400">X</span>
@@ -2052,7 +2052,7 @@ export function Office3DScene({
             type="button"
             onClick={onCollapse}
             title="Ciutkan 3D Studio agar Papan Tugas lebih luas"
-            className="btn-glass flex h-7 items-center gap-1 rounded-[10px] bg-[#0c0c10]/82 px-2 text-[10.5px] font-medium backdrop-blur-xl"
+            className="btn-glass hidden h-7 items-center gap-1 rounded-[10px] bg-[#0c0c10]/82 px-2 text-[10.5px] font-medium backdrop-blur-xl lg:flex"
           >
             <ChevronUp className="h-3.5 w-3.5" />
             <span className="hidden md:inline">Ciutkan</span>
@@ -2063,7 +2063,7 @@ export function Office3DScene({
           type="button"
           onClick={onToggleExpand}
           title={expanded ? 'Kembali ke tampilan split' : 'Perbesar 3D Kantor'}
-          className="btn-purple flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium"
+          className="btn-purple hidden items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium lg:flex"
         >
           {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           <span className="hidden sm:inline">{expanded ? 'Split View' : 'Fokus 3D'}</span>
