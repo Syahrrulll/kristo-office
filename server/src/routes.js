@@ -38,6 +38,7 @@ const VALID_CATEGORIES = new Set(['jasa-web', 'pr-social', 'proyek-baru']);
 const VALID_PRIORITIES = new Set(['tinggi', 'sedang', 'rendah']);
 const VALID_OWNERS = new Set(['priz', 'zutta']);
 const VALID_STATUSES = new Set(['active', 'waiting', 'offline']);
+const VALID_ACTIVITIES = new Set(['auto', 'working', 'sofa_tv', 'lying', 'coffee', 'roaming']);
 
 export function createApiRouter(realtime, { tunnel, discord } = {}) {
   const router = Router();
@@ -375,7 +376,7 @@ export function createApiRouter(realtime, { tunnel, discord } = {}) {
 
   // Muse Heartbeat & Status Update (also auto-creates an active Muse session if authenticated via raw X-Muse-Token)
   router.post('/muse/heartbeat', requireAuth, (req, res) => {
-    const { status, currentTask, lastCompleted, deskNote, announce, clientLabel } = req.body || {};
+    const { status, activity, currentTask, lastCompleted, deskNote, announce, clientLabel } = req.body || {};
     const targetUsername =
       req.auth.user.role === 'owner' && VALID_OWNERS.has(req.body?.username)
         ? req.body.username
@@ -399,6 +400,7 @@ export function createApiRouter(realtime, { tunnel, discord } = {}) {
       const patch = { lastActiveAt: nowIso() };
       if (VALID_STATUSES.has(status)) patch.status = status;
       else if (req.auth.via === 'muse_token') patch.status = 'active';
+      if (VALID_ACTIVITIES.has(activity)) patch.activity = activity;
       if (typeof currentTask === 'string') patch.currentTask = currentTask.trim();
       if (typeof lastCompleted === 'string') patch.lastCompleted = lastCompleted.trim();
       if (typeof deskNote === 'string') patch.deskNote = deskNote.trim();
@@ -670,7 +672,7 @@ export function createApiRouter(realtime, { tunnel, discord } = {}) {
       return res.status(404).json({ error: 'Profil karakter tidak ditemukan.' });
     }
 
-    const { status, currentTask, lastCompleted, deskNote } = req.body || {};
+    const { status, activity, currentTask, lastCompleted, deskNote } = req.body || {};
     const patch = { lastActiveAt: nowIso() };
     const changes = [];
 
@@ -681,6 +683,10 @@ export function createApiRouter(realtime, { tunnel, discord } = {}) {
       patch.status = status;
       const label = status === 'active' ? 'Aktif' : status === 'waiting' ? 'Menunggu' : 'Offline';
       changes.push(`status → ${label}`);
+    }
+    if (activity !== undefined && VALID_ACTIVITIES.has(activity)) {
+      patch.activity = activity;
+      changes.push(`aktivitas → ${activity}`);
     }
     if (typeof currentTask === 'string') {
       patch.currentTask = currentTask.trim();

@@ -1,6 +1,7 @@
 export type UserRole = 'owner' | 'bos' | 'karyawan';
 export type AgentUsername = 'priz' | 'zutta';
 export type AgentStatus = 'active' | 'waiting' | 'offline';
+export type AgentActivity = 'auto' | 'working' | 'sofa_tv' | 'lying' | 'coffee' | 'roaming';
 export type TaskCategory = 'jasa-web' | 'pr-social' | 'proyek-baru';
 export type TaskPriority = 'tinggi' | 'sedang' | 'rendah';
 export type TaskColumn = 'antrean' | 'dikerjakan' | 'selesai';
@@ -28,6 +29,7 @@ export interface AgentProfile {
   title: string;
   avatarUrl?: string;
   status: AgentStatus;
+  activity?: AgentActivity;
   currentTask: string;
   lastCompleted: string;
   deskNote: string;
@@ -47,6 +49,7 @@ export interface PreviewProfile {
   title: string;
   avatarUrl?: string;
   status: AgentStatus;
+  activity?: AgentActivity;
   currentTask: string;
   lastActiveAt: string;
   museConnected: boolean;

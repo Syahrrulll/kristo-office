@@ -1,5 +1,6 @@
 import type {
   AccountSecurityInfo,
+  AgentActivity,
   AgentStatus,
   AgentUsername,
   AuthUser,
@@ -96,6 +97,7 @@ export const officeApi = {
     username: AgentUsername,
     patch: {
       status?: AgentStatus;
+      activity?: AgentActivity;
       currentTask?: string;
       lastCompleted?: string;
       deskNote?: string;

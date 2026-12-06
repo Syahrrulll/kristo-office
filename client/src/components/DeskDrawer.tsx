@@ -3,7 +3,8 @@ import { Camera, Check, Laptop, Radio, Save, X } from 'lucide-react';
 import { officeApi } from '../lib/api';
 import { readImageFileAsDataUrl, useCharacterImage } from '../lib/avatars';
 import { formatWitaShort } from '../lib/time';
-import type { ActivityEntry, AgentProfile, AgentStatus, AuthUser, OfficeState } from '../types';
+import type { ActivityEntry, AgentActivity, AgentProfile, AgentStatus, AuthUser, OfficeState } from '../types';
+import { ACTIVITY_OPTIONS } from './office3d/zones';
 
 interface DeskDrawerProps {
   profile: AgentProfile | null;
@@ -13,7 +14,7 @@ interface DeskDrawerProps {
   onStateChange: (state: OfficeState) => void;
   onSave: (
     username: AgentProfile['username'],
-    patch: { status: AgentStatus; currentTask: string; lastCompleted: string; deskNote: string }
+    patch: { status: AgentStatus; activity: AgentActivity; currentTask: string; lastCompleted: string; deskNote: string }
   ) => Promise<void>;
 }
 
@@ -26,6 +27,7 @@ export function DeskDrawer({
   onSave,
 }: DeskDrawerProps) {
   const [status, setStatus] = useState<AgentStatus>('active');
+  const [activity, setActivity] = useState<AgentActivity>('auto');
   const [currentTask, setCurrentTask] = useState('');
   const [lastCompleted, setLastCompleted] = useState('');
   const [deskNote, setDeskNote] = useState('');
@@ -38,6 +40,7 @@ export function DeskDrawer({
   useEffect(() => {
     if (!profile) return;
     setStatus(profile.status);
+    setActivity(profile.activity || 'auto');
     setCurrentTask(profile.currentTask);
     setLastCompleted(profile.lastCompleted);
     setDeskNote(profile.deskNote);
@@ -70,7 +73,7 @@ export function DeskDrawer({
     if (!canEdit) return;
     setSaving(true);
     try {
-      await onSave(profile.username, { status, currentTask, lastCompleted, deskNote });
+      await onSave(profile.username, { status, activity, currentTask, lastCompleted, deskNote });
       setSaved(true);
       window.setTimeout(() => setSaved(false), 1800);
     } finally {
@@ -219,6 +222,30 @@ export function DeskDrawer({
                   {item.label}
                 </button>
               ))}
+            </div>
+
+            <div>
+              <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                Aktivitas Karakter 3D
+              </label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {ACTIVITY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => setActivity(opt.id)}
+                    className={`rounded-[10px] border px-2 py-1.5 font-mono text-[10.5px] transition ${
+                      activity === opt.id
+                        ? 'border-violet-400/65 bg-violet-500/20 text-violet-100'
+                        : 'border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/20'
+                    } disabled:opacity-50`}
+                    title={opt.desc}
+                  >
+                    {opt.shortLabel}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div>

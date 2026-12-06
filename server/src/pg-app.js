@@ -48,6 +48,16 @@ const VALID_CATEGORIES = new Set(['jasa-web', 'pr-social', 'proyek-baru']);
 const VALID_PRIORITIES = new Set(['tinggi', 'sedang', 'rendah']);
 const VALID_OWNERS = new Set(['priz', 'zutta']);
 const VALID_STATUSES = new Set(['active', 'waiting', 'offline']);
+const VALID_ACTIVITIES = new Set(['auto', 'working', 'sofa_tv', 'lying', 'coffee', 'roaming']);
+
+const ACTIVITY_LABELS = {
+  auto: 'Otomatis',
+  working: 'Kerja di Meja',
+  sofa_tv: 'Nonton TV di Sofa',
+  lying: 'Baring / Rebahan',
+  coffee: 'Ngopi di Pantry',
+  roaming: 'Keliling Kantor',
+};
 
 const MCP_TOOLS = [
   {
@@ -64,11 +74,12 @@ const MCP_TOOLS = [
   },
   {
     name: 'office_update_status',
-    description: 'Update your live status, current task, last completed task, or desk note in Kristo Office 3D.',
+    description: 'Update your live status, 3D room activity (working/sofa_tv/lying/coffee/roaming/auto), current task, last completed task, or desk note in Kristo Office 3D.',
     inputSchema: {
       type: 'object',
       properties: {
         status: { type: 'string', enum: ['active', 'waiting', 'offline'] },
+        activity: { type: 'string', enum: ['auto', 'working', 'sofa_tv', 'lying', 'coffee', 'roaming'] },
         currentTask: { type: 'string' },
         lastCompleted: { type: 'string' },
         deskNote: { type: 'string' },
@@ -563,7 +574,7 @@ export function createVercelApp() {
     '/api/muse/heartbeat',
     requireAuth,
     asyncHandler(async (req, res) => {
-      const { status, currentTask, lastCompleted, deskNote, announce, clientLabel } = req.body || {};
+      const { status, activity, currentTask, lastCompleted, deskNote, announce, clientLabel } = req.body || {};
       const targetUsername =
         req.auth.user.role === 'owner' && VALID_OWNERS.has(req.body?.username)
           ? req.body.username
@@ -586,6 +597,7 @@ export function createVercelApp() {
         const patch = { lastActiveAt: nowIso() };
         if (VALID_STATUSES.has(status)) patch.status = status;
         else if (req.auth.via === 'muse_token') patch.status = 'active';
+        if (VALID_ACTIVITIES.has(activity)) patch.activity = activity;
         if (typeof currentTask === 'string') patch.currentTask = currentTask.trim();
         if (typeof lastCompleted === 'string') patch.lastCompleted = lastCompleted.trim();
         if (typeof deskNote === 'string') patch.deskNote = deskNote.trim();
@@ -815,7 +827,7 @@ export function createVercelApp() {
         return res.status(404).json({ error: 'Profil karakter tidak ditemukan.' });
       }
 
-      const { status, currentTask, lastCompleted, deskNote } = req.body || {};
+      const { status, activity, currentTask, lastCompleted, deskNote } = req.body || {};
       const patch = { lastActiveAt: nowIso() };
       const changes = [];
 
@@ -826,6 +838,13 @@ export function createVercelApp() {
         patch.status = status;
         const label = status === 'active' ? 'Aktif' : status === 'waiting' ? 'Menunggu' : 'Offline';
         changes.push(`status → ${label}`);
+      }
+      if (activity !== undefined) {
+        if (!VALID_ACTIVITIES.has(activity)) {
+          return res.status(400).json({ error: 'Aktivitas karakter tidak valid.' });
+        }
+        patch.activity = activity;
+        changes.push(`aktivitas → ${ACTIVITY_LABELS[activity] || activity}`);
       }
       if (typeof currentTask === 'string') {
         patch.currentTask = currentTask.trim();
@@ -1178,6 +1197,7 @@ export function createVercelApp() {
             await ensureActiveMuseSessionPg(user.username, user.name);
             const patch = { lastActiveAt: nowIso() };
             if (VALID_STATUSES.has(args.status)) patch.status = args.status;
+            if (VALID_ACTIVITIES.has(args.activity)) patch.activity = args.activity;
             if (typeof args.currentTask === 'string') patch.currentTask = args.currentTask.trim();
             if (typeof args.lastCompleted === 'string') patch.lastCompleted = args.lastCompleted.trim();
             if (typeof args.deskNote === 'string') patch.deskNote = args.deskNote.trim();

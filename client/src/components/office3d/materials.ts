@@ -297,3 +297,85 @@ export function drawDeskMonitorCanvas(
     }
   }
 }
+
+/**
+ * Live 65" Lounge Smart TV CanvasTexture (Lo-Fi Synthwave Cinema + Audio Visualizer)
+ */
+export function drawSmartTvCanvas(canvas: HTMLCanvasElement, isActive: boolean, phase: number) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const w = canvas.width;
+  const h = canvas.height;
+
+  if (!isActive) {
+    ctx.fillStyle = '#08080e';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(139, 92, 246, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, 34 + Math.sin(phase * 1.4) * 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#52525b';
+    ctx.font = '600 16px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('KRISTO LOUNGE TV · STANDBY', w / 2, h / 2 + 6);
+    ctx.textAlign = 'left';
+    return;
+  }
+
+  // Vivid nocturnal lo-fi sunset gradient
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#120b29');
+  bg.addColorStop(0.52, '#3b1c6e');
+  bg.addColorStop(0.82, '#7c3aed');
+  bg.addColorStop(1, '#1a102e');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Glowing synthwave sun
+  const sunY = h * 0.56 + Math.sin(phase * 0.7) * 4;
+  const sunGrad = ctx.createLinearGradient(0, sunY - 46, 0, sunY + 46);
+  sunGrad.addColorStop(0, '#fde68a');
+  sunGrad.addColorStop(0.55, '#f472b6');
+  sunGrad.addColorStop(1, '#a855f7');
+  ctx.fillStyle = sunGrad;
+  ctx.beginPath();
+  ctx.arc(w * 0.5, sunY, 44, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Retro scanline slices on lower sun
+  ctx.fillStyle = '#2d1457';
+  for (let sy = sunY + 6; sy < sunY + 44; sy += 9) {
+    ctx.fillRect(w * 0.5 - 48, sy, 96, 3);
+  }
+
+  // Horizon grid
+  ctx.strokeStyle = 'rgba(103, 232, 249, 0.45)';
+  ctx.lineWidth = 1.2;
+  const horizonY = h * 0.72;
+  for (let i = 0; i < 6; i++) {
+    const gy = horizonY + ((i * 12 + phase * 18) % (h - horizonY));
+    ctx.beginPath();
+    ctx.moveTo(0, gy);
+    ctx.lineTo(w, gy);
+    ctx.stroke();
+  }
+
+  // Live Lo-Fi Audio Equalizer Bars at bottom-left
+  for (let b = 0; b < 12; b++) {
+    const bh = 10 + Math.abs(Math.sin(phase * 3.4 + b * 0.7)) * 28;
+    ctx.fillStyle = b % 3 === 0 ? '#67e8f9' : '#c4b5fd';
+    ctx.fillRect(16 + b * 11, h - 14 - bh, 7, bh);
+  }
+
+  // Subtle Top HUD Pill
+  ctx.fillStyle = 'rgba(9, 9, 14, 0.62)';
+  ctx.fillRect(14, 12, 220, 26);
+  ctx.fillStyle = '#34d399';
+  ctx.beginPath();
+  ctx.arc(27, 25, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f4f4f5';
+  ctx.font = 'bold 12px "JetBrains Mono", monospace';
+  ctx.fillText('LO-FI STREAM · CHILL MODE', 38, 29);
+}

@@ -161,6 +161,11 @@ export function initSchema() {
     db.exec(`ALTER TABLE users ADD COLUMN password_changed INTEGER NOT NULL DEFAULT 0;`);
   }
 
+  const profileCols = db.prepare(`PRAGMA table_info(agent_profiles)`).all();
+  if (!profileCols.some((c) => c.name === 'activity')) {
+    db.exec(`ALTER TABLE agent_profiles ADD COLUMN activity TEXT NOT NULL DEFAULT 'auto';`);
+  }
+
   const taskCols = db.prepare(`PRAGMA table_info(tasks)`).all();
   if (!taskCols.some((c) => c.name === 'priority')) {
     db.exec(`ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'sedang';`);
@@ -560,7 +565,7 @@ export function addActivity(actor, actorRole, message, eventType = 'work') {
 export function getProfilesSnapshot(liveWsByUser = {}) {
   const rows = db.prepare(`
     SELECT u.username, u.name, u.role, u.title, u.avatar_url,
-           p.status, p.current_task, p.last_completed, p.desk_note, p.last_active_at
+           p.status, p.activity, p.current_task, p.last_completed, p.desk_note, p.last_active_at
     FROM agent_profiles p
     JOIN users u ON u.username = p.username
     ORDER BY CASE u.username WHEN 'priz' THEN 1 WHEN 'zutta' THEN 2 ELSE 3 END
@@ -609,6 +614,7 @@ export function getProfilesSnapshot(liveWsByUser = {}) {
       title: r.title,
       avatarUrl: r.avatar_url || '',
       status: effectiveStatus,
+      activity: r.activity || 'auto',
       currentTask: r.current_task,
       lastCompleted: r.last_completed,
       deskNote: r.desk_note,
@@ -719,6 +725,7 @@ export function updateAgentProfile(username, patch = {}) {
   if (!existing) return null;
 
   const status = patch.status ?? existing.status;
+  const activity = patch.activity ?? existing.activity ?? 'auto';
   const currentTask = patch.currentTask ?? existing.current_task;
   const lastCompleted = patch.lastCompleted ?? existing.last_completed;
   const deskNote = patch.deskNote ?? existing.desk_note;
@@ -726,9 +733,9 @@ export function updateAgentProfile(username, patch = {}) {
 
   db.prepare(`
     UPDATE agent_profiles
-    SET status = ?, current_task = ?, last_completed = ?, desk_note = ?, last_active_at = ?
+    SET status = ?, activity = ?, current_task = ?, last_completed = ?, desk_note = ?, last_active_at = ?
     WHERE username = ?
-  `).run(status, currentTask, lastCompleted, deskNote, lastActiveAt, username);
+  `).run(status, activity, currentTask, lastCompleted, deskNote, lastActiveAt, username);
 
   return true;
 }

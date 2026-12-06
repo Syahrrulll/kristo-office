@@ -6,6 +6,7 @@ import { DeskDrawer } from './components/DeskDrawer';
 import { IncomePanel } from './components/IncomePanel';
 import { KanbanBoard } from './components/KanbanBoard';
 import { LoginScreen } from './components/LoginScreen';
+import { MobileBottomNav, type MobileTab } from './components/MobileBottomNav';
 import { MuseConnectModal } from './components/MuseConnectModal';
 import { Office3DScene, type CameraPreset } from './components/Office3DScene';
 import { ProfileCard } from './components/ProfileCard';
@@ -13,9 +14,11 @@ import { ServerStatusCard } from './components/ServerStatusCard';
 import { TaskModal } from './components/TaskModal';
 import { TopBar, type Studio3DMode } from './components/TopBar';
 import { useOfficeSocket } from './hooks/useOfficeSocket';
+import { usePwaInstall } from './hooks/usePwaInstall';
 import { getSavedToken, officeApi, saveToken } from './lib/api';
 import { AvatarProvider } from './lib/avatars';
 import type {
+  AgentActivity,
   AgentProfile,
   AgentStatus,
   AgentUsername,
@@ -48,6 +51,8 @@ export function App() {
 
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('overview');
   const [studio3DMode, setStudio3DMode] = useState<Studio3DMode>(() => loadInitial3DMode());
+  const [mobileTab, setMobileTab] = useState<MobileTab>('studio');
+  const { canNativeInstall, isInstalled, promptInstall } = usePwaInstall();
 
   const [deskUsername, setDeskUsername] = useState<AgentUsername | null>(null);
   const [taskModalMode, setTaskModalMode] = useState<'create' | 'edit' | null>(null);
@@ -164,12 +169,35 @@ export function App() {
     setState(res.state);
   };
 
+  const handleChangeActivity = async (username: AgentUsername, activity: AgentActivity) => {
+    const res = await officeApi.updateProfile(username, { activity });
+    setState(res.state);
+    const labelMap: Record<AgentActivity, string> = {
+      auto: 'Otomatis',
+      working: 'Kerja di meja',
+      sofa_tv: 'Nonton TV di sofa',
+      lying: 'Baring santai',
+      coffee: 'Ngopi di pantry',
+      roaming: 'Keliling kantor',
+    };
+    showToast(`${username === 'priz' ? 'Priz' : 'Zutta'} → ${labelMap[activity]}`);
+  };
+
   const handleSaveDesk = async (
     username: AgentUsername,
-    patch: { status: AgentStatus; currentTask: string; lastCompleted: string; deskNote: string }
+    patch: { status: AgentStatus; activity: AgentActivity; currentTask: string; lastCompleted: string; deskNote: string }
   ) => {
     const res = await officeApi.updateProfile(username, patch);
     setState(res.state);
+  };
+
+  const handleInstallApp = async () => {
+    const outcome = await promptInstall();
+    if (outcome === 'accepted') {
+      showToast('Kristo Office terpasang sebagai aplikasi!');
+    } else if (outcome === 'manual') {
+      showToast('Di HP: buka menu Browser → "Tambahkan ke Layar Utama" / "Install App"');
+    }
   };
 
   const handleCreateTask = async (payload: {
@@ -237,6 +265,7 @@ export function App() {
     if (studio3DMode === 'collapsed') {
       update3DMode('compact');
     }
+    setMobileTab('studio');
     setCameraPreset(preset);
   };
 
@@ -265,7 +294,7 @@ export function App() {
 
   return (
     <AvatarProvider avatars={state.avatars}>
-      <div className="office-backdrop flex min-h-screen flex-col gap-2.5 p-3 sm:p-3.5 lg:h-screen lg:overflow-hidden">
+      <div className="office-backdrop flex min-h-screen flex-col gap-2.5 p-2.5 pb-20 sm:p-3.5 sm:pb-20 lg:h-screen lg:overflow-hidden lg:pb-3.5">
         {/* Bar Atas */}
         <div className="shrink-0">
           <TopBar
@@ -275,6 +304,8 @@ export function App() {
             syncTransport={syncTransport}
             tunnel={state.tunnel}
             studio3DMode={studio3DMode}
+            canInstallApp={canNativeInstall || !isInstalled}
+            onInstallApp={handleInstallApp}
             onToggle3DMode={() =>
               update3DMode(studio3DMode === 'collapsed' ? 'compact' : 'collapsed')
             }
@@ -284,9 +315,11 @@ export function App() {
           />
         </div>
 
-        {/* Baris 1: DUA KARTU PROFIL BERDAMPINGAN — Priz (Bos) kiri, Zutta (Karyawan) kanan */}
+        {/* Baris 1: DUA KARTU PROFIL BERDAMPINGAN — Desktop selalu tampil, Mobile tampil pada tab Tim */}
         <section
-          className="grid shrink-0 grid-cols-1 gap-2.5 md:grid-cols-2"
+          className={`${
+            mobileTab === 'team' ? 'grid' : 'hidden lg:grid'
+          } shrink-0 grid-cols-1 gap-2.5 md:grid-cols-2`}
           aria-label="Profil Tim"
         >
           {state.profiles.map((profile) => (
@@ -302,69 +335,90 @@ export function App() {
           ))}
         </section>
 
-        {/* Baris 2 (Tengah, Area Terbesar): Collapsible 3D Studio + Papan Tugas 3 Kolom (Kiri) + Feed Aktivitas (Kanan) */}
+        {/* Baris 2 (Tengah, Area Terbesar): Collapsible 3D Studio + Papan Tugas 3 Kolom + Feed Aktivitas */}
         <main className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 lg:grid-cols-12">
-          <div className="flex min-h-0 flex-col gap-2.5 lg:col-span-8 xl:col-span-9">
-            {/* Collapsible 3D Studio Panel */}
-            {studio3DMode === 'collapsed' ? (
-              <div className="glass-card flex shrink-0 items-center justify-between gap-2 px-3.5 py-2">
-                <div className="flex items-center gap-2.5">
-                  <Box className="h-3.5 w-3.5 text-violet-400" />
-                  <span className="label-caps">3D Studio Kantor</span>
-                  <span className="hidden font-mono text-[10px] text-zinc-500 sm:inline">
-                    · Diciutkan ({liveOnlineCount}/2 karakter terhubung)
-                  </span>
+          <div
+            className={`${
+              mobileTab === 'studio' || mobileTab === 'tasks' ? 'flex' : 'hidden lg:flex'
+            } min-h-0 flex-col gap-2.5 lg:col-span-8 xl:col-span-9`}
+          >
+            {/* Collapsible 3D Studio Panel (Mobile: full immersive height on Studio tab!) */}
+            <div
+              className={`${
+                mobileTab === 'studio' ? 'flex' : 'hidden lg:flex'
+              } min-h-0 flex-col ${
+                studio3DMode === 'collapsed'
+                  ? 'lg:shrink-0'
+                  : studio3DMode === 'expanded'
+                  ? 'h-[66dvh] min-h-[400px] lg:h-auto lg:flex-1'
+                  : 'h-[66dvh] min-h-[400px] lg:h-[225px] lg:min-h-0 lg:shrink-0'
+              }`}
+            >
+              {studio3DMode === 'collapsed' && (
+                <div className="glass-card hidden shrink-0 items-center justify-between gap-2 px-3.5 py-2 lg:flex">
+                  <div className="flex items-center gap-2.5">
+                    <Box className="h-3.5 w-3.5 text-violet-400" />
+                    <span className="label-caps">3D Studio Kantor</span>
+                    <span className="hidden font-mono text-[10px] text-zinc-500 sm:inline">
+                      · Diciutkan ({liveOnlineCount}/2 karakter terhubung)
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => update3DMode('compact')}
+                      className="btn-glass flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium"
+                    >
+                      <ChevronDown className="h-3.5 w-3.5 text-violet-300" />
+                      Buka 3D
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => update3DMode('expanded')}
+                      className="btn-purple flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium"
+                    >
+                      <Maximize2 className="h-3 w-3" />
+                      Fokus 3D
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => update3DMode('compact')}
-                    className="btn-glass flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium"
-                  >
-                    <ChevronDown className="h-3.5 w-3.5 text-violet-300" />
-                    Buka 3D
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => update3DMode('expanded')}
-                    className="btn-purple flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium"
-                  >
-                    <Maximize2 className="h-3 w-3" />
-                    Fokus 3D
-                  </button>
+              )}
+
+              {(studio3DMode !== 'collapsed' || mobileTab === 'studio') && (
+                <div
+                  className={`${
+                    studio3DMode === 'collapsed' ? 'flex lg:hidden' : 'flex'
+                  } h-full min-h-[380px] flex-1 flex-col lg:min-h-0`}
+                >
+                  <Office3DScene
+                    profiles={state.profiles}
+                    tasks={state.tasks}
+                    finance={state.finance}
+                    serverStatus={state.serverStatus}
+                    cameraPreset={cameraPreset}
+                    onCameraPresetChange={setCameraPreset}
+                    expanded={studio3DMode === 'expanded'}
+                    onToggleExpand={() =>
+                      update3DMode(studio3DMode === 'expanded' ? 'compact' : 'expanded')
+                    }
+                    onCollapse={() => update3DMode('collapsed')}
+                    onSelectAgent={(who) => {
+                      setCameraPreset(who);
+                      setDeskUsername(who);
+                    }}
+                    onChangeActivity={handleChangeActivity}
+                  />
                 </div>
-              </div>
-            ) : (
-              <div
-                className={`flex min-h-0 flex-col ${
-                  studio3DMode === 'expanded'
-                    ? 'h-[420px] lg:h-auto lg:flex-1'
-                    : 'h-[235px] lg:h-[225px] shrink-0'
-                }`}
-              >
-                <Office3DScene
-                  profiles={state.profiles}
-                  tasks={state.tasks}
-                  finance={state.finance}
-                  serverStatus={state.serverStatus}
-                  cameraPreset={cameraPreset}
-                  onCameraPresetChange={setCameraPreset}
-                  expanded={studio3DMode === 'expanded'}
-                  onToggleExpand={() =>
-                    update3DMode(studio3DMode === 'expanded' ? 'compact' : 'expanded')
-                  }
-                  onCollapse={() => update3DMode('collapsed')}
-                  onSelectAgent={(who) => {
-                    setCameraPreset(who);
-                    setDeskUsername(who);
-                  }}
-                />
-              </div>
-            )}
+              )}
+            </div>
 
             {/* Papan Tugas 3 Kolom */}
             {studio3DMode !== 'expanded' && (
-              <div className="flex min-h-0 flex-1 flex-col">
+              <div
+                className={`${
+                  mobileTab === 'tasks' ? 'flex' : 'hidden lg:flex'
+                } min-h-0 flex-1 flex-col`}
+              >
                 <KanbanBoard
                   tasks={state.tasks}
                   onCreateClick={() => {
@@ -382,7 +436,11 @@ export function App() {
           </div>
 
           {/* Right Column: Full-height Real-Time Activity Feed */}
-          <div className="flex min-h-0 flex-col lg:col-span-4 xl:col-span-3">
+          <div
+            className={`${
+              mobileTab === 'feed' ? 'flex' : 'hidden lg:flex'
+            } min-h-0 flex-col lg:col-span-4 xl:col-span-3`}
+          >
             <ActivityFeed
               activities={state.activities}
               currentUser={user}
@@ -392,7 +450,11 @@ export function App() {
         </main>
 
         {/* Baris 3 (Bawah): Panel Pemasukan PR.SOCIAL + Status Server Downloader */}
-        <footer className="grid shrink-0 grid-cols-1 gap-2.5 lg:grid-cols-12">
+        <footer
+          className={`${
+            mobileTab === 'feed' ? 'grid' : 'hidden lg:grid'
+          } shrink-0 grid-cols-1 gap-2.5 lg:grid-cols-12`}
+        >
           <div className="lg:col-span-8 xl:col-span-9">
             <IncomePanel finance={state.finance} onUpdate={handleUpdateFinance} />
           </div>
@@ -404,6 +466,14 @@ export function App() {
             />
           </div>
         </footer>
+
+        {/* Mobile Native Bottom Tab Navigation (< 1024px) */}
+        <MobileBottomNav
+          activeTab={mobileTab}
+          onChange={setMobileTab}
+          liveCount={liveOnlineCount}
+          taskCount={state.tasks.length}
+        />
 
         {/* Desk & Activity Log Drawer */}
         <DeskDrawer
@@ -454,7 +524,7 @@ export function App() {
 
         {/* Live Toast */}
         {toast && (
-          <div className="pointer-events-none fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-[14px] border border-violet-400/45 bg-[#14111d]/95 px-4 py-2.5 text-xs font-medium text-violet-100 shadow-[0_12px_36px_rgba(124,58,237,0.4)] backdrop-blur-xl">
+          <div className="pointer-events-none fixed bottom-20 right-4 z-50 flex items-center gap-2 rounded-[14px] border border-violet-400/45 bg-[#14111d]/95 px-4 py-2.5 text-xs font-medium text-violet-100 shadow-[0_12px_36px_rgba(124,58,237,0.4)] backdrop-blur-xl lg:bottom-5 lg:right-5">
             <Radio className="h-3.5 w-3.5 text-violet-400" />
             <span>{toast}</span>
           </div>

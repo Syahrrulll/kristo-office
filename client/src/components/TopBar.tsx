@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Box, Globe, ImagePlus, LogOut, PlugZap, Sparkles, Wifi, WifiOff } from 'lucide-react';
+import { Box, Download, Globe, ImagePlus, LogOut, PlugZap, Sparkles, Wifi, WifiOff } from 'lucide-react';
 import type { SocketStatus, SyncTransport } from '../hooks/useOfficeSocket';
 import { formatWitaClock } from '../lib/time';
 import type { AgentProfile, AuthUser, TunnelStatus } from '../types';
@@ -14,6 +14,8 @@ interface TopBarProps {
   syncTransport?: SyncTransport;
   tunnel?: TunnelStatus | null;
   studio3DMode: Studio3DMode;
+  canInstallApp?: boolean;
+  onInstallApp?: () => void;
   onToggle3DMode: () => void;
   onOpenMuseConnect: () => void;
   onOpenCustomAvatars: () => void;
@@ -27,6 +29,8 @@ export function TopBar({
   syncTransport = 'ws',
   tunnel,
   studio3DMode,
+  canInstallApp = false,
+  onInstallApp,
   onToggle3DMode,
   onOpenMuseConnect,
   onOpenCustomAvatars,
@@ -103,11 +107,11 @@ export function TopBar({
 
       {/* Right: 3D Studio Toggle + WITA Clock + WS Status + Foto + Muse Connect + User */}
       <div className="flex items-center gap-2">
-        {/* Quick 3D Studio Collapse / Expand Toggle */}
+        {/* Quick 3D Studio Collapse / Expand Toggle (Desktop) */}
         <button
           type="button"
           onClick={onToggle3DMode}
-          className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[12px] border px-2.5 py-1.5 text-xs font-medium transition ${
+          className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[12px] border px-2.5 py-1.5 text-xs font-medium transition lg:flex ${
             studio3DMode !== 'collapsed'
               ? 'border-violet-400/40 bg-violet-500/15 text-violet-100'
               : 'border-white/[0.09] bg-white/[0.04] text-zinc-400 hover:border-violet-400/35 hover:text-white'
@@ -119,6 +123,19 @@ export function TopBar({
             {studio3DMode === 'collapsed' ? 'Buka 3D' : '3D Studio'}
           </span>
         </button>
+
+        {/* Install Mobile/Desktop PWA App Button */}
+        {canInstallApp && onInstallApp && (
+          <button
+            type="button"
+            onClick={onInstallApp}
+            className="btn-glass flex shrink-0 items-center gap-1.5 whitespace-nowrap border-violet-400/40 bg-violet-500/15 px-2.5 py-1.5 text-xs font-medium text-violet-100 hover:bg-violet-500/25"
+            title="Install Kristo Office ke layar utama HP / PC"
+          >
+            <Download className="h-3.5 w-3.5 shrink-0 text-violet-300" />
+            <span className="hidden sm:inline">Install App</span>
+          </button>
+        )}
 
         {/* WITA Clock */}
         <div className="glass-well flex items-center gap-2 rounded-[12px] px-3 py-1.5">

@@ -93,11 +93,17 @@ async function initAndSeed() {
     CREATE TABLE IF NOT EXISTS agent_profiles (
       username TEXT PRIMARY KEY REFERENCES users(username) ON DELETE CASCADE,
       status TEXT NOT NULL DEFAULT 'offline',
+      activity TEXT NOT NULL DEFAULT 'auto',
       current_task TEXT NOT NULL DEFAULT '',
       last_completed TEXT NOT NULL DEFAULT '',
       desk_note TEXT NOT NULL DEFAULT '',
       last_active_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `;
+
+  await sql`
+    ALTER TABLE agent_profiles
+    ADD COLUMN IF NOT EXISTS activity TEXT NOT NULL DEFAULT 'auto'
   `;
 
   await sql`
@@ -501,6 +507,7 @@ export async function updateAgentProfile(username, patch = {}) {
   if (!existing) return null;
 
   const status = patch.status ?? existing.status;
+  const activity = patch.activity ?? existing.activity ?? 'auto';
   const currentTask = patch.currentTask ?? existing.current_task;
   const lastCompleted = patch.lastCompleted ?? existing.last_completed;
   const deskNote = patch.deskNote ?? existing.desk_note;
@@ -509,6 +516,7 @@ export async function updateAgentProfile(username, patch = {}) {
   await sql`
     UPDATE agent_profiles
     SET status = ${status},
+        activity = ${activity},
         current_task = ${currentTask},
         last_completed = ${lastCompleted},
         desk_note = ${deskNote},
@@ -525,7 +533,7 @@ export async function getProfilesSnapshot() {
   const [rows, freshSessions] = await Promise.all([
     sql`
       SELECT u.username, u.name, u.role, u.title, u.avatar_url,
-             p.status, p.current_task, p.last_completed, p.desk_note, p.last_active_at
+             p.status, p.activity, p.current_task, p.last_completed, p.desk_note, p.last_active_at
       FROM agent_profiles p
       JOIN users u ON u.username = p.username
       ORDER BY CASE u.username WHEN 'priz' THEN 1 WHEN 'zutta' THEN 2 ELSE 3 END
@@ -564,6 +572,7 @@ export async function getProfilesSnapshot() {
       title: r.title,
       avatarUrl: r.avatar_url || '',
       status: effectiveStatus,
+      activity: r.activity || 'auto',
       currentTask: r.current_task,
       lastCompleted: r.last_completed,
       deskNote: r.desk_note,
@@ -601,6 +610,7 @@ export async function getPreviewSnapshot() {
       title: p.title,
       avatarUrl: p.avatarUrl,
       status: p.status,
+      activity: p.activity || 'auto',
       currentTask: p.isConnected ? p.currentTask : 'Belum terhubung',
       lastActiveAt: p.lastActiveAt,
       museConnected: p.museConnected,
