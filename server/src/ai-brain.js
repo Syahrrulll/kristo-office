@@ -51,12 +51,19 @@ Interaksi sosial:
   },
 };
 
+const UPSTREAM_ERROR_TEXT_RE =
+  /no longer available|please switch to|deprecated|rate limit|quota exceeded|model not found|unauthorized|invalid api key|upstream request failed|service unavailable|bad gateway|internal server error|access denied|too many requests/i;
+
 function extractJsonObject(rawText) {
   const cleaned = String(rawText || '')
     .replace(/<think[^>]*>[\s\S]*?<\/think[^>]*>/gi, '')
     .replace(/```json\s*/gi, '')
     .replace(/```\s*/g, '')
     .trim();
+
+  if (!cleaned || UPSTREAM_ERROR_TEXT_RE.test(cleaned)) {
+    return null;
+  }
 
   const start = cleaned.indexOf('{');
   const end = cleaned.lastIndexOf('}');
