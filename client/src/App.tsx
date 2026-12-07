@@ -214,7 +214,7 @@ export function App() {
       cat: 'Main sama Mochi',
       roaming: 'Keliling kantor',
     };
-    const agentLabel = username === 'priz' ? 'Priz' : username === 'zutta' ? 'Zutta' : 'Bot RPG';
+    const agentLabel = username === 'priz' ? 'Priz' : username === 'zutta' ? 'Zutta' : 'XIlotlle';
     showToast(`${agentLabel} → ${labelMap[activity]}`);
   };
 

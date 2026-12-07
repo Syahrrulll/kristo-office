@@ -199,19 +199,21 @@ export function initSchema() {
     `).run(nowIso());
   }
 
-  // Ensure 3rd character (Bot RPG · 9Router) exists on both fresh and existing SQLite DBs
-  const hasRpg = db.prepare(`SELECT 1 FROM users WHERE username = 'rpgbot'`).get();
+  // Ensure 3rd character (XIlotlle · 9Router) exists on both fresh and existing SQLite DBs
+  const hasRpg = db.prepare(`SELECT name FROM users WHERE username = 'rpgbot'`).get();
   if (!hasRpg) {
     db.prepare(`
       INSERT INTO users (username, name, role, title, password_hash, muse_token, password_changed, created_at)
-      VALUES ('rpgbot', 'Bot RPG', 'rpg', 'AI Guild · 9Router', ?, ?, 0, ?)
+      VALUES ('rpgbot', 'XIlotlle', 'rpg', 'AI · 9Router', ?, ?, 0, ?)
     `).run(hashPassword(process.env.RPGBOT_PASSWORD || 'rpgbot123'), generateMuseSecret('rpgbot'), nowIso());
+  } else if (hasRpg.name === 'Bot RPG') {
+    db.prepare(`UPDATE users SET name = 'XIlotlle', title = 'AI · 9Router' WHERE username = 'rpgbot'`).run();
   }
   const hasRpgProf = db.prepare(`SELECT 1 FROM agent_profiles WHERE username = 'rpgbot'`).get();
   if (!hasRpgProf) {
     db.prepare(`
       INSERT INTO agent_profiles (username, status, activity, thought, action_source, current_task, last_completed, desk_note, last_active_at)
-      VALUES ('rpgbot', 'offline', 'gaming', '', 'auto', 'Nongkrong di Gaming Pod & jagain guild RPG', 'Setup koneksi 9Router (BOT_WA_Kristo)', 'Bot RPG dari proyek Bot_WA (9Router Tailscale 100.110.54.0:20128).', ?)
+      VALUES ('rpgbot', 'offline', 'gaming', '', 'auto', 'Nongkrong di Gaming Pod & keliling kantor', 'Setup koneksi 9Router (BOT_WA_Kristo)', 'XIlotlle (9Router Tailscale 100.110.54.0:20128).', ?)
     `).run(nowIso());
   }
 

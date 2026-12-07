@@ -215,12 +215,14 @@ async function initAndSeed() {
     ON CONFLICT (id) DO NOTHING
   `;
 
-  // Ensure 3rd character (Bot RPG · 9Router) always exists on both fresh and existing DBs
+  // Ensure 3rd character (XIlotlle · 9Router) always exists on both fresh and existing DBs
   const rpgPass = process.env.RPGBOT_PASSWORD || 'rpgbot123';
   await sql`
     INSERT INTO users (username, name, role, title, password_hash, muse_token, password_changed, created_at)
-    VALUES ('rpgbot', 'Bot RPG', 'rpg', 'AI Guild · 9Router', ${hashPassword(rpgPass)}, ${generateMuseSecret('rpgbot')}, FALSE, NOW())
-    ON CONFLICT (username) DO NOTHING
+    VALUES ('rpgbot', 'XIlotlle', 'rpg', 'AI · 9Router', ${hashPassword(rpgPass)}, ${generateMuseSecret('rpgbot')}, FALSE, NOW())
+    ON CONFLICT (username) DO UPDATE
+      SET name = CASE WHEN users.name = 'Bot RPG' THEN 'XIlotlle' ELSE users.name END,
+          title = CASE WHEN users.title = 'AI Guild · 9Router' THEN 'AI · 9Router' ELSE users.title END
   `;
 
   await sql`
@@ -231,9 +233,9 @@ async function initAndSeed() {
       'gaming',
       '',
       'auto',
-      'Nongkrong di Gaming Pod & jagain guild RPG',
+      'Nongkrong di Gaming Pod & keliling kantor',
       'Setup koneksi 9Router (BOT_WA_Kristo)',
-      'Bot RPG dari proyek Bot_WA (9Router Tailscale 100.110.54.0:20128). Jalankan npm run ai:brain di laptop/viperwin agar hidup 24/7!',
+      'XIlotlle (9Router Tailscale 100.110.54.0:20128). Jalankan npm run ai:brain di laptop/viperwin agar hidup 24/7!',
       NOW()
     )
     ON CONFLICT (username) DO NOTHING

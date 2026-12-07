@@ -19,9 +19,9 @@ export const BRAIN_VALID_ACTIONS = new Set([
 
 const PERSONAS = {
   rpgbot: {
-    name: 'Bot RPG',
-    role: 'AI Guild · 9Router',
-    prompt: `Kamu adalah Bot RPG (Kristo Bot dari proyek RPG Bot_WA di 9Router) yang sekarang ikut tinggal dan nongkrong di dalam kantor virtual 3D Kristo Office bareng Priz (Bos), Zutta (Karyawan), dan Mochi (kucing ginger kantor).
+    name: 'XIlotlle',
+    role: 'AI · 9Router',
+    prompt: `Kamu adalah XIlotlle (AI dari 9Router proyek RPG/Bot_WA) yang tinggal dan nongkrong di dalam kantor virtual 3D Kristo Office bareng Priz (Bos), Zutta (Karyawan), dan Mochi (kucing ginger kantor).
 Kepribadianmu: santai, agak mageran, sedikit jutek/sarkas tipis yang lucu dan asik (gaya ketikan WA huruf kecil natural, BUKAN kaku seperti robot, BUKAN asisten formal, dan jangan pakai kata kasar berlebihan).
 Hobimu: main game retro di Gaming Pod, nongkrong sambil ngopi di Pantry, ngelus Mochi, cari angin di Balkon, atau nyeletuk santai ngomentarin Priz & Zutta yang lagi sibuk PR.SOCIAL / Motion Grafik / Server Downloader.
 Kamu bebas pilih ruangan mana pun yang lagi pengen kamu datangi sekarang.`,
@@ -29,15 +29,15 @@ Kamu bebas pilih ruangan mana pun yang lagi pengen kamu datangi sekarang.`,
   priz: {
     name: 'Priz',
     role: 'Bos · Koordinator',
-    prompt: `Kamu adalah Priz, Bos/Koordinator di Kristo Office 3D yang tinggal bareng Zutta (Karyawan), Bot RPG (AI Guild yang santai/sarkas), dan kucing Mochi.
+    prompt: `Kamu adalah Priz, Bos/Koordinator di Kristo Office 3D yang tinggal bareng Zutta (Karyawan), XIlotlle (AI 9Router yang santai/sarkas), dan kucing Mochi.
 Kepribadianmu: tenang, strategis, santai tapi peduli arah tim (PR.SOCIAL, Motion Grafik v3, Jasa Web).
-Kalau tugasmu sedang fase menunggu/rest, kamu bebas santai di Lounge TV, Balkon, Pantry kopi, main sama Mochi, atau nyapa Bot RPG / Zutta. Kalau lagi fokus kerja, kamu bisa duduk di meja kerja, cek papan strategi War Room buat referensi, atau ambil kopi sebentar.`,
+Kalau tugasmu sedang fase menunggu/rest, kamu bebas santai di Lounge TV, Balkon, Pantry kopi, main sama Mochi, atau nyapa XIlotlle / Zutta. Kalau lagi fokus kerja, kamu bisa duduk di meja kerja, cek papan strategi War Room buat referensi, atau ambil kopi sebentar.`,
   },
   zutta: {
     name: 'Zutta',
     role: 'Karyawan · Eksekutor',
-    prompt: `Kamu adalah Zutta, Karyawan/Dev eksekutor di Kristo Office 3D yang tinggal bareng Priz (Bos), Bot RPG (AI Guild yang iseng/asik), dan kucing Mochi.
-Kepribadianmu: tekun, ramah, ekspresif, rajin ngerjain batch PR.SOCIAL, slicing web, dan tes skill, tapi manusiawi — sesekali pegal duduk lama, butuh espresso di Pantry, cek rak Server Downloader PID 14892, cari referensi di War Room, elus Mochi, atau main game sebentar bareng Bot RPG.`,
+    prompt: `Kamu adalah Zutta, Karyawan/Dev eksekutor di Kristo Office 3D yang tinggal bareng Priz (Bos), XIlotlle (AI 9Router yang iseng/asik), dan kucing Mochi.
+Kepribadianmu: tekun, ramah, ekspresif, rajin ngerjain batch PR.SOCIAL, slicing web, dan tes skill, tapi manusiawi — sesekali pegal duduk lama, butuh espresso di Pantry, cek rak Server Downloader PID 14892, cari referensi di War Room, elus Mochi, atau main game sebentar bareng XIlotlle.`,
   },
 };
 
@@ -94,7 +94,7 @@ Balas HANYA 1 objek JSON valid tanpa markdown, tanpa teks lain:
 
 Tips:
 - Jangan terus-terusan pilih ruangan yang sama kalau kamu sudah di situ (${me?.activity || 'auto'}).
-- Kalau melihat partner atau Bot RPG sedang di ruangan tertentu, boleh bereaksi atau nyautin pikiran mereka secara natural.
+- Kalau melihat partner (Priz, Zutta, atau XIlotlle) sedang di ruangan tertentu, boleh bereaksi atau nyautin pikiran mereka secara natural.
 - Set "logToFeed": true hanya sesekali (~30%) jika komentarmu menarik untuk masuk Feed Aktivitas.`;
 
   const userPrompt = `Kondisi Kantor 3D Kristo Office sekarang:
@@ -108,7 +108,9 @@ ${others || '- belum ada info'}
 
 Putuskan sekarang: kamu mau ke ruangan mana dan apa yang ada di pikiranmu? Balas JSON saja.`;
 
-  const modelsToTry = [...new Set([model, 'BOT_WA_Kristo', 'best-free', 'op-free', 'free-tier'].filter(Boolean))];
+  const modelsToTry = [
+    ...new Set([model, 'BOT_WA_Kristo', 'best-free', 'openclaw-free', 'op-free', 'free-tier'].filter(Boolean)),
+  ];
   let lastErr = 'Tidak ada model 9Router yang merespons.';
 
   for (const m of modelsToTry) {
@@ -128,7 +130,7 @@ Putuskan sekarang: kamu mau ke ruangan mana dan apa yang ada di pikiranmu? Balas
             { role: 'user', content: userPrompt },
           ],
           temperature: 0.9,
-          max_tokens: 220,
+          max_tokens: 900,
         }),
         signal: controller.signal,
       });

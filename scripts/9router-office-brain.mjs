@@ -10,11 +10,10 @@
  *   npm run ai:brain -- --token <MUSE_TOKEN_KRISTO_ATAU_RPGBOT> --key <9ROUTER_API_KEY>
  *
  * Cara jalan 24/7 di server viperwin (PM2, 0ms latency):
- *   node scripts/9router-office-brain.mjs \
+ *   ROUTER9_API_KEY="<API_KEY_9ROUTER>" node scripts/9router-office-brain.mjs \
  *     --office https://kristo-office.vercel.app \
  *     --token <MUSE_TOKEN_KRISTO_ATAU_RPGBOT> \
  *     --router http://127.0.0.1:20128/v1 \
- *     --key sk-774e3907ff5c75e9-z9o4ly-f7fc22da \
  *     --model BOT_WA_Kristo
  *
  * Env alternatif:
@@ -33,10 +32,7 @@ function getArg(flag, fallback = '') {
 const officeUrl = getArg('--office', process.env.KRISTO_OFFICE_URL || 'https://kristo-office.vercel.app').replace(/\/+$/, '');
 const officeToken = getArg('--token', process.env.KRISTO_OFFICE_TOKEN || '').trim();
 const router9Url = getArg('--router', process.env.ROUTER9_URL || 'http://100.110.54.0:20128/v1').replace(/\/+$/, '');
-const router9Key = getArg(
-  '--key',
-  process.env.ROUTER9_API_KEY || 'sk-774e3907ff5c75e9-z9o4ly-f7fc22da'
-).trim();
+const router9Key = getArg('--key', process.env.ROUTER9_API_KEY || process.env.OPENAI_API_KEY || '').trim();
 const router9Model = getArg('--model', process.env.ROUTER9_MODEL || 'BOT_WA_Kristo').trim();
 const intervalSec = Math.max(25, Math.min(300, Number(getArg('--interval', process.env.AI_INTERVAL_SEC || '55')) || 55));
 const agents = getArg('--agents', process.env.AI_AGENTS || 'rpgbot,priz,zutta')

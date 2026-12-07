@@ -14,7 +14,7 @@ interface CustomAvatarModalProps {
 const CHARACTERS = [
   { username: 'priz', name: 'Priz', role: 'Bos' },
   { username: 'zutta', name: 'Zutta', role: 'Karyawan' },
-  { username: 'rpgbot', name: 'Bot RPG', role: 'AI Guild · 9Router' },
+  { username: 'rpgbot', name: 'XIlotlle', role: 'AI · 9Router' },
   { username: 'kristo', name: 'Kristo', role: 'Pemilik · Monitor' },
 ] as const;
 

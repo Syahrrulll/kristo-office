@@ -323,7 +323,7 @@ export function MuseConnectModal({
       if (res.state) onStateChange(res.state);
       if (res.decision) {
         showTempNotice(
-          `${who === 'rpgbot' ? 'Bot RPG' : who.toUpperCase()} (${res.decision.usedModel}) → "${res.decision.thought}"`
+          `${who === 'rpgbot' ? 'XIlotlle' : who.toUpperCase()} (${res.decision.usedModel}) → "${res.decision.thought}"`
         );
       }
     } catch (err) {
@@ -517,7 +517,7 @@ export function MuseConnectModal({
           {(
             [
               { id: 'tunnel', label: 'Tunnel & Kirim ke Muse', icon: Globe },
-              { id: 'ai9router', label: '9Router AI · Bot RPG', icon: Sparkles },
+              { id: 'ai9router', label: '9Router AI · XIlotlle', icon: Sparkles },
               { id: 'live', label: 'Kontrol Live', icon: Plug },
               { id: 'security', label: `Keamanan${unchangedPasswordCount > 0 ? ` (${unchangedPasswordCount})` : ''}`, icon: ShieldCheck },
               { id: 'discord', label: 'Discord Bridge', icon: MessageSquare },
@@ -869,16 +869,16 @@ export function MuseConnectModal({
             </div>
           )}
 
-          {/* TAB 1B: 9ROUTER AI BRAIN & BOT RPG (TAILSCALE 100.110.54.0:20128) */}
+          {/* TAB 1B: 9ROUTER AI BRAIN & XILOTLLE (TAILSCALE 100.110.54.0:20128) */}
           {tab === 'ai9router' && (() => {
             const ownerTok = tokens.find((t) => t.username === 'kristo')?.museToken || '<TOKEN_KRISTO>';
-            const laptopCmd = `npm run ai:brain -- --office ${activeBaseHttp} --token ${ownerTok} --router ${aiUrl || 'http://100.110.54.0:20128/v1'} --model ${aiModel || 'BOT_WA_Kristo'}`;
-            const viperwinCmd = `node scripts/9router-office-brain.mjs --office ${activeBaseHttp} --token ${ownerTok} --router http://127.0.0.1:20128/v1 --model ${aiModel || 'BOT_WA_Kristo'}`;
+            const laptopCmd = `npm run ai:brain -- --office ${activeBaseHttp} --token ${ownerTok} --router ${aiUrl || 'http://100.110.54.0:20128/v1'} --key <API_KEY_9ROUTER> --model ${aiModel || 'BOT_WA_Kristo'}`;
+            const viperwinCmd = `node scripts/9router-office-brain.mjs --office ${activeBaseHttp} --token ${ownerTok} --router http://127.0.0.1:20128/v1 --key <API_KEY_9ROUTER> --model ${aiModel || 'BOT_WA_Kristo'}`;
             return (
               <div className="space-y-4">
                 <div className="rounded-[14px] border border-amber-400/30 bg-amber-500/[0.08] p-3.5 text-xs leading-relaxed text-amber-100">
-                  <strong>9Router AI Brain (Tailscale viperwin &amp; Bot RPG):</strong> Menggerakkan karakter ke-3{' '}
-                  <strong>Bot RPG</strong> (gaya santai/sarkas khas <span className="font-mono">Bot_WA</span>) dan
+                  <strong>9Router AI Brain (Tailscale viperwin &amp; XIlotlle):</strong> Menggerakkan karakter ke-3{' '}
+                  <strong>XIlotlle</strong> (AI otonom bertenaga 9Router) dan
                   otak mandiri Priz/Zutta memakai combo <span className="font-mono text-amber-200">BOT_WA_Kristo</span>{' '}
                   di <span className="font-mono">100.110.54.0:20128/v1</span>. API key tidak pernah dikirim ke browser.
                 </div>
@@ -919,7 +919,7 @@ export function MuseConnectModal({
                       className="input-glass w-full px-3 py-2 font-mono text-xs"
                     />
                     <div className="mt-1.5 flex flex-wrap gap-1">
-                      {['BOT_WA_Kristo', 'best-free', 'op-free', 'free-tier'].map((m) => (
+                      {['BOT_WA_Kristo', 'best-free', 'op-free', 'free-tier', 'openclaw-free', 'thinking'].map((m) => (
                         <button
                           key={m}
                           type="button"
@@ -975,7 +975,7 @@ export function MuseConnectModal({
                         <Sparkles className={`h-3.5 w-3.5 ${busyKey === `ai-tick-${who}` ? 'animate-spin' : ''}`} />
                         {busyKey === `ai-tick-${who}`
                           ? 'Sedang mikir...'
-                          : `Ajak ${who === 'rpgbot' ? 'Bot RPG' : who === 'priz' ? 'Priz' : 'Zutta'} Mikir`}
+                          : `Ajak ${who === 'rpgbot' ? 'XIlotlle' : who === 'priz' ? 'Priz' : 'Zutta'} Mikir`}
                       </button>
                     ))}
                   </div>

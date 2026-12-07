@@ -2487,7 +2487,7 @@ export function Office3DScene({
               { id: 'overview', label: 'Overview' },
               { id: 'priz', label: 'Priz' },
               { id: 'zutta', label: 'Zutta' },
-              { id: 'rpgbot', label: 'Bot RPG' },
+              { id: 'rpgbot', label: 'XIlotlle' },
               { id: 'meeting', label: 'Meeting' },
               { id: 'lounge', label: 'Lounge' },
               { id: 'rest', label: 'Rest/Game' },
@@ -2619,7 +2619,7 @@ export function Office3DScene({
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                {u === 'rpgbot' ? 'RPG' : u}
+                {u === 'rpgbot' ? 'XIlotlle' : u}
               </button>
             ))}
           </div>
