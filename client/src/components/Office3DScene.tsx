@@ -1682,6 +1682,19 @@ export function Office3DScene({
         targetX = who === 'priz' ? -9.05 : -7.75;
         targetZ = who === 'priz' ? -3.25 : -5.35;
         targetRotY = who === 'priz' ? Math.PI : 0;
+      } else if (activity === 'server') {
+        targetX = who === 'priz' ? 7.95 : 9.15;
+        targetZ = -4.65;
+        targetRotY = Math.PI;
+      } else if (activity === 'cat') {
+        // Walk right beside Mochi the Cat's live position in the office!
+        const offsetX = who === 'priz' ? -0.58 : 0.58;
+        targetX = catRig.root.position.x + offsetX;
+        targetZ = catRig.root.position.z + 0.35;
+        targetRotY = Math.atan2(
+          catRig.root.position.x - rig.actorRoot.position.x,
+          catRig.root.position.z - rig.actorRoot.position.z
+        );
       } else if (activity === 'roaming') {
         const pts = ROAMING_WAYPOINTS[who];
         const wp = pts[rig.roamIndex % pts.length];
@@ -1870,6 +1883,30 @@ export function Office3DScene({
         rForeX = -0.22;
         headRotY = Math.sin(t * 0.9) * 0.25;
         headRotX = 0.04;
+      } else if (activity === 'server') {
+        // Inspecting Glass Server Lab racks & diagnostic monitor!
+        hipsY = 0.74;
+        bodyRotX = 0.05;
+        rShX = -0.52 + Math.sin(t * 1.5) * 0.08;
+        rForeX = -0.35;
+        lShX = 0.08;
+        headRotY = Math.sin(t * 0.8) * 0.32;
+        headRotX = -0.14;
+      } else if (activity === 'cat') {
+        // Crouching / leaning down gently petting Mochi the Cat!
+        hipsY = 0.54;
+        bodyRotX = 0.42;
+        lHipX = -0.65;
+        rHipX = -0.65;
+        lKneeX = 0.88;
+        rKneeX = 0.88;
+        const petWave = Math.sin(t * 4.5) * 0.16;
+        rShX = -0.78 + petWave;
+        rForeX = -0.35 - petWave * 0.5;
+        lShX = -0.3;
+        lForeX = -0.2;
+        headRotX = 0.24;
+        headRotY = Math.sin(t * 1.2) * 0.1;
       } else if (activity === 'coffee') {
         // Standing relaxed at the Coffee Bar sipping warm espresso!
         hipsY = 0.74;
@@ -2122,13 +2159,23 @@ export function Office3DScene({
           {isLive ? (
             <span className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[8px] font-semibold text-emerald-200">
               <Radio className="h-2.5 w-2.5 animate-pulse" />
-              {profile.connectionMode === 'ws' ? 'LIVE WS' : 'LIVE HB'}
+              {profile.actionSource === 'ai'
+                ? 'AI LIVE'
+                : profile.connectionMode === 'ws'
+                ? 'LIVE WS'
+                : 'LIVE HB'}
             </span>
           ) : (
             <span className="font-mono text-[8px] uppercase text-zinc-500">OFFLINE</span>
           )}
         </div>
-        <p className="mt-0.5 truncate text-[10.5px] leading-tight text-zinc-300">{actionText}</p>
+        {isLive && profile.thought ? (
+          <p className="mt-0.5 line-clamp-2 text-[10.5px] leading-snug text-amber-200">
+            &ldquo;{profile.thought}&rdquo;
+          </p>
+        ) : (
+          <p className="mt-0.5 truncate text-[10.5px] leading-tight text-zinc-300">{actionText}</p>
+        )}
       </button>
     );
   };
@@ -2340,6 +2387,8 @@ export function Office3DScene({
                     else if (opt.id === 'coffee') onCameraPresetChange('pantry');
                     else if (opt.id === 'balcony') onCameraPresetChange('balcony');
                     else if (opt.id === 'meeting') onCameraPresetChange('meeting');
+                    else if (opt.id === 'server') onCameraPresetChange('server');
+                    else if (opt.id === 'cat') onCameraPresetChange('cat');
                     else if (opt.id === 'working') onCameraPresetChange(activityAgent);
                     else if (opt.id === 'roaming' || opt.id === 'auto') onCameraPresetChange('overview');
                   }}

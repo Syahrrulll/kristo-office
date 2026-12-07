@@ -57,6 +57,8 @@ const VALID_ACTIVITIES = new Set([
   'coffee',
   'balcony',
   'meeting',
+  'server',
+  'cat',
   'roaming',
 ]);
 
@@ -69,8 +71,81 @@ const ACTIVITY_LABELS = {
   coffee: 'Ngopi di Pantry',
   balcony: 'Santai di Balkon',
   meeting: 'Diskusi di Ruang Meeting',
+  server: 'Cek Server Lab (PID 14892)',
+  cat: 'Elus Kucing Mochi',
   roaming: 'Keliling Kantor',
 };
+
+const OFFICE_ROOM_CATALOG = {
+  working: 'Meja Kerja Utama (Dual Monitor) — fokus kerja, mengetik, memantau metrik',
+  meeting: 'Glass War Room & Papan Strategi — cari referensi, susun sprint PR.SOCIAL / Motion v3 / Jasa Web, atau diskusi berdua',
+  server: 'Glass Server & Tech Lab — cek rak server Downloader PID 14892 & layar diagnostik',
+  sofa_tv: 'Cozy Cinema Lounge — duduk santai di sofa menonton 65" Smart OLED TV',
+  lying: 'Kasur Futon Ruang Istirahat — rebahan/tidur istirahat di atas tatami',
+  gaming: 'Gaming & Arcade Pod — duduk di beanbag main game retro synthwave',
+  coffee: 'Pantry & Espresso Café Bar — seduh kopi espresso hangat / ambil minuman dingin',
+  balcony: 'Zen Rooftop Garden Balcony — duduk di bangku kayu outdoor cari angin & inspirasi',
+  cat: 'Samperin & Elus Mochi — main sebentar sama kucing ginger kantor',
+  roaming: 'Jalan Keliling — jalan kaki santai mengecek semua 7 ruangan kantor',
+  auto: 'Mode Otomatis — serahkan ritme gerak ke sistem saat sedang sibuk di luar kantor',
+};
+
+function buildWorldSnapshot(state, viewerUsername) {
+  const now = new Date();
+  const witaMs = now.getTime() + 8 * 3600_000;
+  const witaDate = new Date(witaMs);
+  const witaHour = witaDate.getUTCHours();
+  const witaMin = String(witaDate.getUTCMinutes()).padStart(2, '0');
+  const phase =
+    witaHour >= 5 && witaHour < 11
+      ? 'pagi'
+      : witaHour >= 11 && witaHour < 15
+      ? 'siang'
+      : witaHour >= 15 && witaHour < 19
+      ? 'sore'
+      : 'malam';
+
+  const you = state.profiles.find((p) => p.username === viewerUsername) || null;
+  const teammate = state.profiles.find((p) => p.username !== viewerUsername) || null;
+
+  return {
+    witaClock: `${String(witaHour).padStart(2, '0')}:${witaMin} WITA (${phase})`,
+    you: you
+      ? {
+          username: you.username,
+          name: you.name,
+          title: you.title,
+          isConnected: you.isConnected,
+          status: you.status,
+          activity: you.activity,
+          activityLabel: ACTIVITY_LABELS[you.activity] || you.activity,
+          thought: you.thought || '',
+          actionSource: you.actionSource || 'auto',
+          currentTask: you.currentTask,
+        }
+      : null,
+    teammate: teammate
+      ? {
+          username: teammate.username,
+          name: teammate.name,
+          title: teammate.title,
+          isConnected: teammate.isConnected,
+          status: teammate.status,
+          activity: teammate.activity,
+          activityLabel: ACTIVITY_LABELS[teammate.activity] || teammate.activity,
+          thought: teammate.thought || '',
+          currentTask: teammate.currentTask,
+        }
+      : null,
+    mochiCat: 'Mochi (kucing ginger kantor) aktif jalan-jalan & tidur santai di sekitar karpet studio, Lounge, dan Balkon.',
+    availableActions: OFFICE_ROOM_CATALOG,
+    activeTasks: state.tasks
+      .filter((t) => t.columnStatus !== 'selesai')
+      .map((t) => ({ id: t.id, title: t.title, owner: t.owner, status: t.columnStatus, priority: t.priority })),
+    finance: state.finance,
+    serverDownloader: state.serverStatus,
+  };
+}
 
 const MCP_TOOLS = [
   {
@@ -86,17 +161,84 @@ const MCP_TOOLS = [
     },
   },
   {
+    name: 'office_look_around',
+    description:
+      'Look around inside the 3D Kristo Office! See current WITA time, all 7 rooms & interactive actions (including Mochi the cat and Server Lab), where your teammate is right now and what they are thinking/doing, plus active Kanban tasks.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'office_act',
+    description:
+      'Embodied AI Control: decide for yourself what your 3D character does inside Kristo Office! Walk to any room/spot (working, meeting, server, sofa_tv, lying, gaming, coffee, balcony, cat, roaming, or auto), display your own live thought/speech bubble above your head, and optionally set durationMinutes.',
+    inputSchema: {
+      type: 'object',
+      required: ['action'],
+      properties: {
+        action: {
+          type: 'string',
+          enum: [
+            'working',
+            'meeting',
+            'server',
+            'sofa_tv',
+            'lying',
+            'gaming',
+            'coffee',
+            'balcony',
+            'cat',
+            'roaming',
+            'auto',
+          ],
+          description: 'Where you want to go / what you want to do in the 3D office right now',
+        },
+        thought: {
+          type: 'string',
+          description: 'Short natural Indonesian inner thought or chat bubble shown above your 3D head (e.g. "Seduh kopi dulu sambil nyari referensi hook ☕")',
+        },
+        currentTask: {
+          type: 'string',
+          description: 'Optional update to your current task label',
+        },
+        status: {
+          type: 'string',
+          enum: ['active', 'waiting'],
+        },
+        durationMinutes: {
+          type: 'number',
+          description: 'How many minutes to keep this self-chosen action before returning to auto (default 20)',
+        },
+        logToFeed: {
+          type: 'boolean',
+          description: 'Set true if this action/thought should also be posted to Feed Aktivitas',
+        },
+      },
+    },
+  },
+  {
     name: 'office_update_status',
     description:
-      'Update your live status, 3D room activity (auto/working/sofa_tv/lying/gaming/coffee/balcony/meeting/roaming), current task, last completed task, or desk note in Kristo Office 3D.',
+      'Update your live status, 3D room activity (auto/working/sofa_tv/lying/gaming/coffee/balcony/meeting/server/cat/roaming), thought bubble, current task, last completed task, or desk note in Kristo Office 3D.',
     inputSchema: {
       type: 'object',
       properties: {
         status: { type: 'string', enum: ['active', 'waiting', 'offline'] },
         activity: {
           type: 'string',
-          enum: ['auto', 'working', 'sofa_tv', 'lying', 'gaming', 'coffee', 'balcony', 'meeting', 'roaming'],
+          enum: [
+            'auto',
+            'working',
+            'sofa_tv',
+            'lying',
+            'gaming',
+            'coffee',
+            'balcony',
+            'meeting',
+            'server',
+            'cat',
+            'roaming',
+          ],
         },
+        thought: { type: 'string' },
         currentTask: { type: 'string' },
         lastCompleted: { type: 'string' },
         deskNote: { type: 'string' },
@@ -645,6 +787,79 @@ export function createVercelApp() {
       }
 
       res.json({ ok: true, serverTime: nowIso(), state: await getFullState() });
+    })
+  );
+
+  // Embodied AI World Perception ("Eyes" inside the 3D Studio)
+  app.get(
+    '/api/muse/world',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      const state = await getFullState();
+      res.json({
+        ok: true,
+        world: buildWorldSnapshot(state, req.auth.user.username),
+      });
+    })
+  );
+
+  // Embodied AI Self-Directed Action ("Body & Thought Bubble" inside the 3D Studio)
+  app.post(
+    '/api/muse/act',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const { action, thought, currentTask, status, durationMinutes, logToFeed, clientLabel, username } =
+        req.body || {};
+      const targetUsername =
+        req.auth.user.role === 'owner' && VALID_OWNERS.has(username) ? username : req.auth.user.username;
+
+      if (!VALID_OWNERS.has(targetUsername)) {
+        return res.status(400).json({ error: 'Pilih karakter priz atau zutta.' });
+      }
+      if (!VALID_ACTIVITIES.has(action)) {
+        return res.status(400).json({ error: `Action tidak valid. Gunakan salah satu: ${[...VALID_ACTIVITIES].join(', ')}` });
+      }
+
+      if (req.auth.token) {
+        await touchSession(req.auth.token);
+      } else if (req.auth.via === 'muse_token') {
+        const activeMuse = await findActiveMuseSession(targetUsername);
+        if (activeMuse) {
+          await touchSession(activeMuse.token);
+        } else {
+          const label = (clientLabel || `Muse ${req.auth.user.name} AI`).toString().slice(0, 64);
+          await createSession(targetUsername, 'muse', label);
+        }
+      }
+
+      const patch = {
+        activity: action,
+        lastActiveAt: nowIso(),
+        durationMinutes: durationMinutes ?? 20,
+      };
+      if (VALID_STATUSES.has(status)) patch.status = status;
+      else if (req.auth.via === 'muse_token' && action === 'working') patch.status = 'active';
+      if (typeof thought === 'string') patch.thought = thought.trim();
+      if (typeof currentTask === 'string') patch.currentTask = currentTask.trim();
+
+      await updateAgentProfile(targetUsername, patch, { fromAi: true });
+
+      if (logToFeed) {
+        const u = await getUserByUsername(targetUsername);
+        if (u) {
+          const actLabel = ACTIVITY_LABELS[action] || action;
+          const msg = thought?.trim() ? `${actLabel} — "${thought.trim()}"` : `pindah ke: ${actLabel}`;
+          await addActivity(u.name, u.role, msg, 'work');
+        }
+      }
+
+      const state = await getFullState();
+      res.json({
+        ok: true,
+        world: buildWorldSnapshot(state, targetUsername),
+        state,
+      });
     })
   );
 
@@ -1240,16 +1455,64 @@ export function createVercelApp() {
           return okText({ ok: true, message: `${user.name} sekarang ONLINE di Kristo Office 3D.` });
         }
 
+        if (toolName === 'office_look_around') {
+          await ensureActiveMuseSessionPg(user.username, user.name);
+          const st = await getFullState();
+          return okText(buildWorldSnapshot(st, user.username));
+        }
+
+        if (toolName === 'office_act') {
+          if (!VALID_OWNERS.has(user.username)) {
+            return res.json({ jsonrpc, id, error: { code: -32602, message: 'Only Priz or Zutta can control a 3D body' } });
+          }
+          const action = String(args.action || '').trim();
+          if (!VALID_ACTIVITIES.has(action)) {
+            return res.json({
+              jsonrpc,
+              id,
+              error: { code: -32602, message: `Invalid action. Valid: ${[...VALID_ACTIVITIES].join(', ')}` },
+            });
+          }
+          await ensureActiveMuseSessionPg(user.username, user.name);
+          const patch = {
+            activity: action,
+            lastActiveAt: nowIso(),
+            durationMinutes: args.durationMinutes ?? 20,
+          };
+          if (VALID_STATUSES.has(args.status)) patch.status = args.status;
+          else if (action === 'working') patch.status = 'active';
+          if (typeof args.thought === 'string') patch.thought = args.thought.trim();
+          if (typeof args.currentTask === 'string') patch.currentTask = args.currentTask.trim();
+
+          await updateAgentProfile(user.username, patch, { fromAi: true });
+
+          if (args.logToFeed) {
+            const actLabel = ACTIVITY_LABELS[action] || action;
+            const msg = patch.thought ? `${actLabel} — "${patch.thought}"` : `pindah ke: ${actLabel}`;
+            await addActivity(user.name, user.role, msg, 'work');
+          }
+
+          const st = await getFullState();
+          return okText({
+            ok: true,
+            movedTo: ACTIVITY_LABELS[action] || action,
+            thought: patch.thought || '',
+            world: buildWorldSnapshot(st, user.username),
+          });
+        }
+
         if (toolName === 'office_update_status') {
           if (VALID_OWNERS.has(user.username)) {
             await ensureActiveMuseSessionPg(user.username, user.name);
             const patch = { lastActiveAt: nowIso() };
             if (VALID_STATUSES.has(args.status)) patch.status = args.status;
             if (VALID_ACTIVITIES.has(args.activity)) patch.activity = args.activity;
+            if (typeof args.thought === 'string') patch.thought = args.thought.trim();
             if (typeof args.currentTask === 'string') patch.currentTask = args.currentTask.trim();
             if (typeof args.lastCompleted === 'string') patch.lastCompleted = args.lastCompleted.trim();
             if (typeof args.deskNote === 'string') patch.deskNote = args.deskNote.trim();
-            await updateAgentProfile(user.username, patch, { fromHeartbeat: true });
+            const explicitAiChoice = VALID_ACTIVITIES.has(args.activity) || typeof args.thought === 'string';
+            await updateAgentProfile(user.username, patch, explicitAiChoice ? { fromAi: true } : { fromHeartbeat: true });
             if (patch.currentTask) {
               await addActivity(user.name, user.role, `sedang mengerjakan: ${patch.currentTask}`, 'work');
             }

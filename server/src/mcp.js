@@ -27,17 +27,68 @@ const MCP_TOOLS = [
     },
   },
   {
+    name: 'office_look_around',
+    description:
+      'Look around inside the 3D Kristo Office! See all 7 rooms & interactive spots, where your teammate is right now, and active tasks.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'office_act',
+    description:
+      'Embodied AI Control: decide for yourself what your 3D character does inside Kristo Office! Walk to any room/spot (working, meeting, server, sofa_tv, lying, gaming, coffee, balcony, cat, roaming, or auto) and show a live thought bubble.',
+    inputSchema: {
+      type: 'object',
+      required: ['action'],
+      properties: {
+        action: {
+          type: 'string',
+          enum: [
+            'working',
+            'meeting',
+            'server',
+            'sofa_tv',
+            'lying',
+            'gaming',
+            'coffee',
+            'balcony',
+            'cat',
+            'roaming',
+            'auto',
+          ],
+        },
+        thought: { type: 'string' },
+        currentTask: { type: 'string' },
+        status: { type: 'string', enum: ['active', 'waiting'] },
+        durationMinutes: { type: 'number' },
+        logToFeed: { type: 'boolean' },
+      },
+    },
+  },
+  {
     name: 'office_update_status',
     description:
-      'Update your live status, 3D room activity (auto/working/sofa_tv/lying/gaming/coffee/balcony/meeting/roaming), current task, last completed task, or desk note in Kristo Office 3D.',
+      'Update your live status, 3D room activity (auto/working/sofa_tv/lying/gaming/coffee/balcony/meeting/server/cat/roaming), thought bubble, current task, last completed task, or desk note in Kristo Office 3D.',
     inputSchema: {
       type: 'object',
       properties: {
         status: { type: 'string', enum: ['active', 'waiting', 'offline'] },
         activity: {
           type: 'string',
-          enum: ['auto', 'working', 'sofa_tv', 'lying', 'gaming', 'coffee', 'balcony', 'meeting', 'roaming'],
+          enum: [
+            'auto',
+            'working',
+            'sofa_tv',
+            'lying',
+            'gaming',
+            'coffee',
+            'balcony',
+            'meeting',
+            'server',
+            'cat',
+            'roaming',
+          ],
         },
+        thought: { type: 'string' },
         currentTask: { type: 'string' },
         lastCompleted: { type: 'string' },
         deskNote: { type: 'string' },
@@ -232,22 +283,53 @@ export function attachMuseMcpAndPoppy(app, realtime) {
         return okText({ ok: true, message: `${user.name} sekarang ONLINE di Kristo Office 3D.` });
       }
 
+      if (toolName === 'office_look_around') {
+        ensureActiveMuseSession(user.username, user.name);
+        return okText(realtime.getState());
+      }
+
+      if (toolName === 'office_act') {
+        if (['priz', 'zutta'].includes(user.username)) {
+          ensureActiveMuseSession(user.username, user.name);
+          const action = String(args.action || 'auto');
+          const patch = { activity: action, lastActiveAt: nowIso(), durationMinutes: args.durationMinutes ?? 20 };
+          if (['active', 'waiting'].includes(args.status)) patch.status = args.status;
+          if (typeof args.thought === 'string') patch.thought = args.thought.trim();
+          if (typeof args.currentTask === 'string') patch.currentTask = args.currentTask.trim();
+          updateAgentProfile(user.username, patch, { fromAi: true });
+          realtime.broadcastState({ kind: 'muse:act', username: user.username });
+          return okText({ ok: true, movedTo: action, thought: patch.thought || '' });
+        }
+      }
+
       if (toolName === 'office_update_status') {
         if (['priz', 'zutta'].includes(user.username)) {
           ensureActiveMuseSession(user.username, user.name);
           const patch = { lastActiveAt: nowIso() };
           if (['active', 'waiting', 'offline'].includes(args.status)) patch.status = args.status;
           if (
-            ['auto', 'working', 'sofa_tv', 'lying', 'gaming', 'coffee', 'balcony', 'meeting', 'roaming'].includes(
-              args.activity
-            )
+            [
+              'auto',
+              'working',
+              'sofa_tv',
+              'lying',
+              'gaming',
+              'coffee',
+              'balcony',
+              'meeting',
+              'server',
+              'cat',
+              'roaming',
+            ].includes(args.activity)
           ) {
             patch.activity = args.activity;
           }
+          if (typeof args.thought === 'string') patch.thought = args.thought.trim();
           if (typeof args.currentTask === 'string') patch.currentTask = args.currentTask.trim();
           if (typeof args.lastCompleted === 'string') patch.lastCompleted = args.lastCompleted.trim();
           if (typeof args.deskNote === 'string') patch.deskNote = args.deskNote.trim();
-          updateAgentProfile(user.username, patch, { fromHeartbeat: true });
+          const explicitAi = Boolean(patch.activity || typeof args.thought === 'string');
+          updateAgentProfile(user.username, patch, explicitAi ? { fromAi: true } : { fromHeartbeat: true });
           if (patch.currentTask) {
             addActivity(user.name, user.role, `sedang mengerjakan: ${patch.currentTask}`, 'work');
           }

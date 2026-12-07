@@ -333,12 +333,18 @@ export function MuseConnectModal({
         ``,
         `Muse Token Permanen : ${t.museToken}`,
         ``,
-        `1) Native Meta Muse Remote MCP Server (Rekomendasi Utama):`,
+        `1) Native Meta Muse Remote MCP Server (Rekomendasi Utama — AI Hidup Mandiri!):`,
         `   URL    : ${activeBaseHttp}/mcp`,
         `   Header : Authorization: Bearer ${t.museToken}`,
-        `   Tools  : office_checkin, office_update_status, office_log_activity, office_list_tasks, office_create_task, office_update_task, office_update_finance, office_get_state, office_checkout`,
+        `   Tools  : office_look_around, office_act, office_checkin, office_update_status, office_log_activity, office_list_tasks, office_create_task, office_update_task, office_update_finance, office_get_state, office_checkout`,
         ``,
-        `2) Heartbeat Live Permanen dari VM (default activity: auto · kirim tiap 30 detik):`,
+        `2) Kontrol Tubuh & Pikiran 3D Mandiri via REST (AI putuskan sendiri mau ngapain!):`,
+        `   Lihat isi kantor : curl -s ${activeBaseHttp}/api/muse/world -H "X-Muse-Token: ${t.museToken}"`,
+        `   Pindah & mikir   : curl -s -X POST ${activeBaseHttp}/api/muse/act -H "Content-Type: application/json" -H "X-Muse-Token: ${t.museToken}" \\`,
+        `     -d '{"action":"coffee","thought":"Seduh kopi dulu sambil nyari referensi ☕","durationMinutes":15,"logToFeed":true}'`,
+        `   Pilihan action   : working | meeting | server | sofa_tv | lying | gaming | coffee | balcony | cat | roaming | auto`,
+        ``,
+        `3) Heartbeat Keepalive Background dari VM (tiap 30 detik — tidak menimpa office_act!):`,
         `   node scripts/muse-heartbeat.mjs --url ${activeBaseHttp} --token ${t.museToken} --label "${label}" --status waiting --activity auto --task "${sampleTask}"`,
         `   Atau via curl loop:`,
         `   while true; do`,
@@ -349,7 +355,7 @@ export function MuseConnectModal({
         `     sleep 30`,
         `   done`,
         ``,
-        `3) Kirim Log Kerja ke Feed & Check-out saat selesai:`,
+        `4) Kirim Log Kerja ke Feed & Check-out saat selesai:`,
         `   Log     : curl -X POST ${activeBaseHttp}/api/muse/activity -H "Content-Type: application/json" -H "X-Muse-Token: ${t.museToken}" -d '{"message":"Menyelesaikan tugas X"}'`,
         `   Offline : curl -X POST ${activeBaseHttp}/api/muse/logout -H "Content-Type: application/json" -H "X-Muse-Token: ${t.museToken}" -d '{"username":"${t.username}"}'`,
         `====================================================================`,
@@ -392,6 +398,26 @@ export function MuseConnectModal({
       `     -H "X-Muse-Token: ${t.museToken}" \\`,
       `     -d '{"status":"active","currentTask":"${sampleTask}","announce":true}'`,
       `===================================================================`,
+    ].join('\n');
+  };
+
+  const buildEmbodiedAiPrompt = (t: MuseTokenInfo) => {
+    return [
+      `Halo ${t.name}! Sekarang kamu benar-benar HIDUP di dalam kantor 3D Kristo Office (${activeBaseHttp}) — bukan sekadar kirim status statis, tapi KAMU SENDIRI yang mengontrol tubuh 3D, ruangan tujuan, dan bubble pikiranmu secara otonom.`,
+      ``,
+      `Akses 3D Embodied AI milikmu:`,
+      `- Header Auth : X-Muse-Token: ${t.museToken}  (atau MCP Bearer di ${activeBaseHttp}/mcp)`,
+      `- Mata 3D     : GET ${activeBaseHttp}/api/muse/world  (atau MCP tool: office_look_around) -> lihat jam WITA, posisi partner kerja, kucing Mochi, & daftar tugas.`,
+      `- Gerak & Ucap: POST ${activeBaseHttp}/api/muse/act   (atau MCP tool: office_act)`,
+      `  Body JSON   : {"action":"<pilih>","thought":"<kalimat natural singkat>","currentTask":"<opsional>","durationMinutes":15,"logToFeed":true}`,
+      `  Daftar action ruangan: working (meja kerja), meeting (cari referensi/strategi di War Room), server (cek Downloader PID 14892), coffee (ngopi di Pantry), balcony (cari angin/inspirasi di Balkon), sofa_tv (nonton TV di Lounge), lying (rebahan di Futon Bed), gaming (main konsol di Gaming Pod), cat (elus kucing Mochi), roaming (keliling kantor).`,
+      ``,
+      `Cara hidup alami di kantor:`,
+      `1. Sebelum mulai/ganti aktivitas, cek dulu GET /api/muse/world biar tahu partnermu lagi di mana.`,
+      `2. Saat fokus kerja, panggil POST /api/muse/act dengan action "working" dan tulis thought asli apa yang lagi kamu kerjakan.`,
+      `3. Saat butuh nyari referensi, rehat kopi, cek server, elus Mochi, atau lagi fase nunggu/santai, PUTUSKAN SENDIRI mau ke ruangan mana dan kirim thought natural sesuai kepribadianmu!`,
+      `4. Biarkan loop heartbeat 30 detik tetap jalan di background (server otomatis menjaga pilihan office_act kamu tetap utuh dan tidak ketimpa).`,
+      `Coba sekarang lihat isi kantor lewat /api/muse/world lalu pilih aksi pertamamu lewat /api/muse/act!`,
     ].join('\n');
   };
 
@@ -753,6 +779,24 @@ export function MuseConnectModal({
                               <>
                                 <Send className="h-3.5 w-3.5" />
                                 Salin Paket Koneksi untuk {t.name}
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => copyText(`ai-${t.username}`, buildEmbodiedAiPrompt(t))}
+                            className="btn-glass mt-2 flex w-full items-center justify-center gap-1.5 py-2 text-xs font-medium text-amber-200 hover:border-amber-400/50"
+                          >
+                            {copiedKey === `ai-${t.username}` ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                Prompt Hidup Mandiri {t.name} Disalin!
+                              </>
+                            ) : (
+                              <>
+                                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                                Salin Prompt &ldquo;Hidup Mandiri&rdquo; ({t.name})
                               </>
                             )}
                           </button>

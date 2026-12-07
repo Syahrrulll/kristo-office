@@ -10,6 +10,8 @@ export type AgentActivity =
   | 'coffee'
   | 'balcony'
   | 'meeting'
+  | 'server'
+  | 'cat'
   | 'roaming';
 export type TaskCategory = 'jasa-web' | 'pr-social' | 'proyek-baru';
 export type TaskPriority = 'tinggi' | 'sedang' | 'rendah';
@@ -39,6 +41,9 @@ export interface AgentProfile {
   avatarUrl?: string;
   status: AgentStatus;
   activity?: AgentActivity;
+  thought?: string;
+  actionSource?: 'auto' | 'ai' | 'manual';
+  actionUntil?: string | null;
   currentTask: string;
   lastCompleted: string;
   deskNote: string;
@@ -59,6 +64,9 @@ export interface PreviewProfile {
   avatarUrl?: string;
   status: AgentStatus;
   activity?: AgentActivity;
+  thought?: string;
+  actionSource?: 'auto' | 'ai' | 'manual';
+  actionUntil?: string | null;
   currentTask: string;
   lastActiveAt: string;
   museConnected: boolean;

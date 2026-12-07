@@ -23,6 +23,8 @@ export const ACTIVITY_OPTIONS: {
   { id: 'coffee', label: 'Ngopi di Pantry', shortLabel: 'Ngopi', desc: 'Seduh & seruput espresso di Coffee Bar' },
   { id: 'balcony', label: 'Santai Balkon', shortLabel: 'Balkon', desc: 'Cari angin di Balkon Taman Rooftop' },
   { id: 'meeting', label: 'Ruang Meeting', shortLabel: 'Meeting', desc: 'Diskusi strategi di Glass War Room' },
+  { id: 'server', label: 'Server Lab', shortLabel: 'Server', desc: 'Cek rak server Downloader PID 14892' },
+  { id: 'cat', label: 'Elus Mochi', shortLabel: 'Mochi', desc: 'Samperin & elus kucing Mochi' },
   { id: 'roaming', label: 'Jalan Keliling', shortLabel: 'Keliling', desc: 'Jalan-jalan mengecek semua ruangan kantor' },
 ];
 
@@ -121,6 +123,10 @@ export function getActivityBadgeText(activity: ResolvedActivity, isWorkingBreak 
       return 'Santai di Balkon';
     case 'meeting':
       return 'Di Ruang Meeting';
+    case 'server':
+      return 'Cek Server Lab';
+    case 'cat':
+      return 'Elus kucing Mochi';
     case 'roaming':
       return 'Keliling kantor';
   }

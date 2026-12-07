@@ -210,6 +210,8 @@ export function App() {
       coffee: 'Ngopi di pantry',
       balcony: 'Santai di balkon',
       meeting: 'Diskusi di ruang meeting',
+      server: 'Cek Server Lab',
+      cat: 'Main sama Mochi',
       roaming: 'Keliling kantor',
     };
     showToast(`${username === 'priz' ? 'Priz' : 'Zutta'} → ${labelMap[activity]}`);

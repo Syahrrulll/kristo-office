@@ -107,6 +107,21 @@ async function initAndSeed() {
   `;
 
   await sql`
+    ALTER TABLE agent_profiles
+    ADD COLUMN IF NOT EXISTS thought TEXT NOT NULL DEFAULT ''
+  `;
+
+  await sql`
+    ALTER TABLE agent_profiles
+    ADD COLUMN IF NOT EXISTS action_source TEXT NOT NULL DEFAULT 'auto'
+  `;
+
+  await sql`
+    ALTER TABLE agent_profiles
+    ADD COLUMN IF NOT EXISTS action_until TIMESTAMPTZ
+  `;
+
+  await sql`
     CREATE TABLE IF NOT EXISTS tasks (
       id SERIAL PRIMARY KEY,
       title TEXT NOT NULL,
@@ -504,7 +519,11 @@ export async function addActivity(actor, actorRole, message, eventType = 'work')
 export const IDLE_TASK_REGEX =
   /^\s*$|menunggu|standby|idle|kosong|belum ada|santai|istirahat|rehat|rest\s*phase|tidak ada tugas|waiting/i;
 
-export async function updateAgentProfile(username, patch = {}, { fromHeartbeat = false } = {}) {
+export async function updateAgentProfile(
+  username,
+  patch = {},
+  { fromHeartbeat = false, fromAi = false } = {}
+) {
   const sql = getSql();
   const [existing] = await sql`SELECT * FROM agent_profiles WHERE username = ${username} LIMIT 1`;
   if (!existing) return null;
@@ -516,19 +535,50 @@ export async function updateAgentProfile(username, patch = {}, { fromHeartbeat =
   const lastActiveAt = patch.lastActiveAt ?? nowIso();
 
   const existingAct = existing.activity || 'auto';
+  const existingSource = existing.action_source || 'auto';
+  const existingUntilMs = existing.action_until ? new Date(existing.action_until).getTime() : 0;
+  const aiLeaseActive = existingSource === 'ai' && existingUntilMs > Date.now();
   const isIdle = status === 'waiting' || IDLE_TASK_REGEX.test(currentTask || '');
-  let activity = patch.activity ?? existingAct;
 
-  if (fromHeartbeat) {
-    if (patch.activity === 'working') {
-      // Never allow periodic VM heartbeats to force-lock 'working' mode; default to 'auto'
+  let activity = patch.activity ?? existingAct;
+  let thought = patch.thought !== undefined ? String(patch.thought).trim().slice(0, 140) : existing.thought || '';
+  let actionSource = existingSource;
+  let actionUntil = existing.action_until ? toIso(existing.action_until) : null;
+
+  if (fromAi) {
+    activity = patch.activity ?? existingAct;
+    if (activity === 'auto') {
+      actionSource = 'auto';
+      actionUntil = null;
+      if (patch.thought === undefined) thought = '';
+    } else {
+      actionSource = 'ai';
+      const mins = Math.max(1, Math.min(120, Number(patch.durationMinutes) || 20));
+      actionUntil = new Date(Date.now() + mins * 60_000).toISOString();
+    }
+  } else if (fromHeartbeat) {
+    if (aiLeaseActive) {
+      // Preserve the AI's own self-chosen room & thought while its lease is active!
+      activity = existingAct;
+      thought = existing.thought || '';
+      actionSource = 'ai';
+    } else if (patch.activity === 'working') {
       activity = existingAct === 'working' ? 'auto' : existingAct;
+      if (activity === 'auto') actionSource = 'auto';
     } else if (patch.activity === 'auto' || patch.activity === undefined) {
-      // Reset previously stuck 'working' to 'auto' when idle or auto heartbeat arrives,
-      // while preserving manual chill overrides (TV/Game/Coffee/Balcony) chosen by Kristo
       activity = existingAct === 'working' && (isIdle || patch.activity === 'auto') ? 'auto' : existingAct;
+      if (activity === 'auto') actionSource = 'auto';
     } else {
       activity = patch.activity;
+      actionSource = 'ai';
+      actionUntil = new Date(Date.now() + 20 * 60_000).toISOString();
+    }
+  } else if (patch.activity !== undefined) {
+    // Manual override from dashboard UI
+    actionSource = patch.activity === 'auto' ? 'auto' : 'manual';
+    actionUntil = null;
+    if (patch.activity === 'auto' && patch.thought === undefined) {
+      thought = '';
     }
   }
 
@@ -536,6 +586,9 @@ export async function updateAgentProfile(username, patch = {}, { fromHeartbeat =
     UPDATE agent_profiles
     SET status = ${status},
         activity = ${activity},
+        thought = ${thought},
+        action_source = ${actionSource},
+        action_until = ${actionUntil},
         current_task = ${currentTask},
         last_completed = ${lastCompleted},
         desk_note = ${deskNote},
@@ -552,7 +605,8 @@ export async function getProfilesSnapshot() {
   const [rows, freshSessions] = await Promise.all([
     sql`
       SELECT u.username, u.name, u.role, u.title, u.avatar_url,
-             p.status, p.activity, p.current_task, p.last_completed, p.desk_note, p.last_active_at
+             p.status, p.activity, p.thought, p.action_source, p.action_until,
+             p.current_task, p.last_completed, p.desk_note, p.last_active_at
       FROM agent_profiles p
       JOIN users u ON u.username = p.username
       ORDER BY CASE u.username WHEN 'priz' THEN 1 WHEN 'zutta' THEN 2 ELSE 3 END
@@ -584,6 +638,13 @@ export async function getProfilesSnapshot() {
         : 'active'
       : 'offline';
 
+    const untilMs = r.action_until ? new Date(r.action_until).getTime() : 0;
+    const leaseExpired = r.action_source === 'ai' && untilMs > 0 && untilMs < Date.now();
+    const effectiveActivity = leaseExpired ? 'auto' : r.activity || 'auto';
+    const effectiveThought = leaseExpired ? '' : r.thought || '';
+    const effectiveSource =
+      leaseExpired || effectiveActivity === 'auto' ? 'auto' : r.action_source || 'manual';
+
     return {
       username: r.username,
       name: r.name,
@@ -591,7 +652,10 @@ export async function getProfilesSnapshot() {
       title: r.title,
       avatarUrl: r.avatar_url || '',
       status: effectiveStatus,
-      activity: r.activity || 'auto',
+      activity: effectiveActivity,
+      thought: effectiveThought,
+      actionSource: effectiveSource,
+      actionUntil: !leaseExpired && r.action_until ? toIso(r.action_until) : null,
       currentTask: r.current_task,
       lastCompleted: r.last_completed,
       deskNote: r.desk_note,

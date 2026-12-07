@@ -85,6 +85,11 @@ export function ProfileCard({
                 )}
                 {connectionBadge}
               </span>
+              {isLive && profile.actionSource === 'ai' && (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[9.5px] font-semibold text-amber-200">
+                  AI MANDIRI
+                </span>
+              )}
             </div>
 
             {/* Explicitly labeled Last Active time (Finding #7) */}
@@ -149,6 +154,15 @@ export function ProfileCard({
           </button>
         </div>
       </div>
+
+      {isLive && profile.thought && (
+        <div className="rounded-[10px] border border-amber-400/25 bg-amber-500/[0.07] px-3 py-1.5 text-[11.5px] text-amber-100/95">
+          <span className="mr-1.5 font-mono text-[9.5px] uppercase tracking-wider text-amber-300">
+            Pikiran AI:
+          </span>
+          <span>&ldquo;{profile.thought}&rdquo;</span>
+        </div>
+      )}
 
       {/* Bottom Row: Side-by-side Current Task + Last Completed */}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

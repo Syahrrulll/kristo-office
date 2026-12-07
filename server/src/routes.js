@@ -47,6 +47,8 @@ const VALID_ACTIVITIES = new Set([
   'coffee',
   'balcony',
   'meeting',
+  'server',
+  'cat',
   'roaming',
 ]);
 
@@ -424,6 +426,41 @@ export function createApiRouter(realtime, { tunnel, discord } = {}) {
     }
 
     res.json({ ok: true, serverTime: nowIso(), state: realtime.getState() });
+  });
+
+  // Embodied AI World Perception & Action (Local mode)
+  router.get('/muse/world', requireAuth, (_req, res) => {
+    res.json({ ok: true, state: realtime.getState() });
+  });
+
+  router.post('/muse/act', requireAuth, (req, res) => {
+    const { action, thought, currentTask, status, durationMinutes, logToFeed, clientLabel, username } = req.body || {};
+    const targetUsername =
+      req.auth.user.role === 'owner' && VALID_OWNERS.has(username) ? username : req.auth.user.username;
+    if (!VALID_OWNERS.has(targetUsername)) {
+      return res.status(400).json({ error: 'Pilih karakter priz atau zutta.' });
+    }
+    if (!VALID_ACTIVITIES.has(action)) {
+      return res.status(400).json({ error: 'Action tidak valid.' });
+    }
+    if (req.auth.token) {
+      touchSession(req.auth.token);
+    } else if (req.auth.via === 'muse_token') {
+      const activeMuse = countActiveSessionsForUser(targetUsername).find((s) => s.client_type === 'muse');
+      if (activeMuse) touchSession(activeMuse.token);
+      else createSession(targetUsername, 'muse', (clientLabel || `Muse ${req.auth.user.name} AI`).toString().slice(0, 64));
+    }
+    const patch = { activity: action, lastActiveAt: nowIso(), durationMinutes: durationMinutes ?? 20 };
+    if (VALID_STATUSES.has(status)) patch.status = status;
+    if (typeof thought === 'string') patch.thought = thought.trim();
+    if (typeof currentTask === 'string') patch.currentTask = currentTask.trim();
+    updateAgentProfile(targetUsername, patch, { fromAi: true });
+    if (logToFeed && thought?.trim()) {
+      const u = getUserByUsername(targetUsername);
+      if (u) addActivity(u.name, u.role, `${action} — "${thought.trim()}"`, 'work');
+    }
+    realtime.broadcastState({ kind: 'muse:act', username: targetUsername });
+    res.json({ ok: true, state: realtime.getState() });
   });
 
   // Muse Logout (can be called by the Muse itself OR by Kristo to disconnect a simulated/active Muse session)
