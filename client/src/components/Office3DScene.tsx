@@ -1747,8 +1747,9 @@ export function Office3DScene({
       z: number,
       skipOwner?: AgentUsername | null
     ): [number, number] => {
-      let rx = x;
-      let rz = z;
+      // Hard studio floor boundary clamp so NO character can EVER leave the 7-room building!
+      let rx = Math.max(-10.4, Math.min(10.4, x));
+      let rz = Math.max(-6.5, Math.min(6.5, z));
       for (const owner of ['priz', 'rpgbot', 'zutta'] as const) {
         if (owner === skipOwner) continue;
         const b = DESK_OBSTACLES[owner];
@@ -1764,7 +1765,7 @@ export function Office3DScene({
           else rz = b.maxZ;
         }
       }
-      return [rx, rz];
+      return [Math.max(-10.4, Math.min(10.4, rx)), Math.max(-6.5, Math.min(6.5, rz))];
     };
 
     const raycaster = new THREE.Raycaster();
@@ -2102,11 +2103,18 @@ export function Office3DScene({
           const side = vx >= 0 ? -0.76 : 0.76;
           targetX = vx + side;
           targetZ = vz - 0.72;
+        } else if (victimAct === 'tease') {
+          // Mutual banter! Meet stationary face-to-face at their midpoint (clamped inside main studio) so they never chase each other away!
+          const midX = Math.max(-4.5, Math.min(4.5, (rig.actorRoot.position.x + vx) * 0.5));
+          const midZ = Math.max(-0.2, Math.min(3.8, (rig.actorRoot.position.z + vz) * 0.5));
+          const side = who < victimId ? -0.56 : 0.56;
+          targetX = midX + side;
+          targetZ = midZ;
         } else {
           // Victim is in an open room (pantry, lounge, balcony, etc.): stand ~0.95m beside them
           const side = vx >= 0 ? -0.95 : 0.95;
           targetX = vx + side;
-          targetZ = vz + 0.14;
+          targetZ = vz;
         }
         [targetX, targetZ] = resolveDeskCollision(targetX, targetZ, null);
         targetRotY = Math.atan2(vx - rig.actorRoot.position.x, vz - rig.actorRoot.position.z);
