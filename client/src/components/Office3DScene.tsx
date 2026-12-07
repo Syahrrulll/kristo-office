@@ -2099,16 +2099,16 @@ export function Office3DScene({
         }
       } else if (activity === 'coffee') {
         if (who === 'priz') {
-          targetX = 9.02;
-          targetZ = 1.55;
+          targetX = 8.85;
+          targetZ = 1.15;
           targetRotY = Math.PI / 2;
         } else if (who === 'zutta') {
-          targetX = 9.02;
-          targetZ = 2.65;
+          targetX = 8.85;
+          targetZ = 2.85;
           targetRotY = Math.PI / 2;
         } else {
-          targetX = 7.65;
-          targetZ = 2.05;
+          targetX = 7.25;
+          targetZ = 2.0;
           targetRotY = Math.PI / 2;
         }
       } else if (activity === 'balcony') {
@@ -2163,20 +2163,20 @@ export function Office3DScene({
         const vz = victimRig.actorRoot.position.z;
 
         if (victimAct === 'working' || victimAct === 'chair_rest') {
-          // Victim is seated at their desk: stand politely behind & slightly beside their chair, completely outside the desk!
-          const side = vx >= 0 ? -0.76 : 0.76;
+          // Victim is seated at their desk: stand comfortably behind & beside their chair, completely outside the desk!
+          const side = vx >= 0 ? -0.95 : 0.95;
           targetX = vx + side;
-          targetZ = vz - 0.72;
+          targetZ = vz - 0.95;
         } else if (victimAct === 'tease') {
-          // Mutual banter! Meet stationary face-to-face at their midpoint (clamped inside main studio) so they never chase each other away!
+          // Mutual banter! Meet stationary face-to-face 1.44m apart at their midpoint so they never bump or drift!
           const midX = Math.max(-4.5, Math.min(4.5, (rig.actorRoot.position.x + vx) * 0.5));
           const midZ = Math.max(-0.2, Math.min(3.8, (rig.actorRoot.position.z + vz) * 0.5));
-          const side = who < victimId ? -0.56 : 0.56;
+          const side = who < victimId ? -0.72 : 0.72;
           targetX = midX + side;
           targetZ = midZ;
         } else {
-          // Victim is in an open room (pantry, lounge, balcony, etc.): stand ~0.95m beside them
-          const side = vx >= 0 ? -0.95 : 0.95;
+          // Victim is in an open room (pantry, lounge, balcony, etc.): keep 1.3m personal space!
+          const side = vx >= 0 ? -1.3 : 1.3;
           targetX = vx + side;
           targetZ = vz;
         }
@@ -2235,31 +2235,7 @@ export function Office3DScene({
         rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, targetRotY, Math.min(1, dt * 5.2));
       }
 
-      // Hard 3D body-to-body separation (0.85m min distance) so no two characters EVER merge into each other!
-      if (activity !== 'working' && activity !== 'chair_rest' && activity !== 'lying') {
-        const otherRigs = [
-          { id: 'priz' as const, r: prizRig },
-          { id: 'zutta' as const, r: zuttaRig },
-          { id: 'rpgbot' as const, r: rpgRig },
-        ].filter((o) => o.id !== who);
-        for (const o of otherRigs) {
-          const sx = rig.actorRoot.position.x - o.r.actorRoot.position.x;
-          const sz = rig.actorRoot.position.z - o.r.actorRoot.position.z;
-          const sd = Math.hypot(sx, sz);
-          if (sd < 0.85) {
-            const nx = sd > 0.01 ? sx / sd : who === 'rpgbot' ? 1 : -1;
-            const nz = sd > 0.01 ? sz / sd : 0;
-            const push = (0.85 - sd) * 0.55;
-            const [px, pz] = resolveDeskCollision(
-              rig.actorRoot.position.x + nx * push,
-              rig.actorRoot.position.z + nz * push,
-              ownDeskSkip
-            );
-            rig.actorRoot.position.x = px;
-            rig.actorRoot.position.z = pz;
-          }
-        }
-      }
+      // (Hard post-update character-to-character separation runs after all 3 agents move in animate())
 
       // Held props visibility
       rig.heldCup.visible = !isWalking && (activity === 'coffee' || activity === 'balcony');
@@ -2593,6 +2569,48 @@ export function Office3DScene({
       const prizAct = animateCharacter(prizRig, 'priz', prizProf, zuttaExpected, prizIdleSec, t, dt);
       const zuttaAct = animateCharacter(zuttaRig, 'zutta', zuttaProf, prizExpected, zuttaIdleSec, t, dt);
       const rpgAct = animateCharacter(rpgRig, 'rpgbot', rpgProf, prizExpected, rpgIdleSec, t, dt);
+
+      // Post-update 3-iteration HARD 1.15m character-to-character separation so NO two 3D bodies EVER collide or overlap!
+      const sepEntries: { id: AgentUsername; r: CharacterRig; act: ResolvedActivity; locked: boolean }[] = [
+        { id: 'priz', r: prizRig, act: prizAct, locked: prizAct === 'working' || prizAct === 'chair_rest' || prizAct === 'lying' },
+        { id: 'zutta', r: zuttaRig, act: zuttaAct, locked: zuttaAct === 'working' || zuttaAct === 'chair_rest' || zuttaAct === 'lying' },
+        { id: 'rpgbot', r: rpgRig, act: rpgAct, locked: rpgAct === 'working' || rpgAct === 'chair_rest' || rpgAct === 'lying' },
+      ];
+      const MIN_CHAR_DIST = 1.15;
+      for (let iter = 0; iter < 3; iter++) {
+        for (let i = 0; i < sepEntries.length; i++) {
+          for (let j = i + 1; j < sepEntries.length; j++) {
+            const a = sepEntries[i];
+            const b = sepEntries[j];
+            const dx = b.r.actorRoot.position.x - a.r.actorRoot.position.x;
+            const dz = b.r.actorRoot.position.z - a.r.actorRoot.position.z;
+            const d = Math.hypot(dx, dz);
+            if (d < MIN_CHAR_DIST) {
+              const overlap = MIN_CHAR_DIST - d;
+              const nx = d > 0.005 ? dx / d : i === 0 ? 1 : -0.7;
+              const nz = d > 0.005 ? dz / d : i === 0 ? 0.3 : -0.7;
+              if (a.locked && !b.locked) {
+                const [bx, bz] = resolveDeskCollision(b.r.actorRoot.position.x + nx * overlap, b.r.actorRoot.position.z + nz * overlap, null);
+                b.r.actorRoot.position.x = bx;
+                b.r.actorRoot.position.z = bz;
+              } else if (b.locked && !a.locked) {
+                const [ax, az] = resolveDeskCollision(a.r.actorRoot.position.x - nx * overlap, a.r.actorRoot.position.z - nz * overlap, null);
+                a.r.actorRoot.position.x = ax;
+                a.r.actorRoot.position.z = az;
+              } else if (!a.locked && !b.locked) {
+                const half = overlap * 0.52;
+                const [ax, az] = resolveDeskCollision(a.r.actorRoot.position.x - nx * half, a.r.actorRoot.position.z - nz * half, null);
+                const [bx, bz] = resolveDeskCollision(b.r.actorRoot.position.x + nx * half, b.r.actorRoot.position.z + nz * half, null);
+                a.r.actorRoot.position.x = ax;
+                a.r.actorRoot.position.z = az;
+                b.r.actorRoot.position.x = bx;
+                b.r.actorRoot.position.z = bz;
+              }
+            }
+          }
+        }
+      }
+
       animateCat(catRig, t, dt);
 
       if (
