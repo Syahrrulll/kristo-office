@@ -153,7 +153,7 @@ ${others || '- belum ada info'}${socialAlerts ? `\n- INTERAKSI LANGSUNG KE KAMU 
 Putuskan sekarang: kamu mau ke ruangan mana dan apa yang ada di pikiranmu? Balas JSON saja.`;
 
   const modelsToTry = [
-    ...new Set([model, 'BOT_WA_Kristo', 'best-free', 'openclaw-free', 'op-free', 'free-tier'].filter(Boolean)),
+    ...new Set([model, 'groq-free', 'free-all', 'BOT_WA_Kristo', 'free-tier', 'thinking'].filter(Boolean)),
   ];
   let lastErr = 'Tidak ada model 9Router yang merespons.';
 
@@ -169,6 +169,7 @@ Putuskan sekarang: kamu mau ke ruangan mana dan apa yang ada di pikiranmu? Balas
         },
         body: JSON.stringify({
           model: m,
+          stream: false,
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt },
