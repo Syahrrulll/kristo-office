@@ -127,7 +127,7 @@ const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target
   overview: { pos: [0.5, 8.6, 13.8], target: [0.0, 0.8, -0.4] },
   priz: { pos: [-1.1, 2.35, 0.25], target: [-2.55, 1.15, -3.55] },
   zutta: { pos: [1.1, 2.35, 0.25], target: [2.55, 1.15, -3.55] },
-  rpgbot: { pos: [3.65, 2.25, 2.35], target: [2.15, 0.85, 5.45] },
+  rpgbot: { pos: [1.55, 2.25, 1.35], target: [0.0, 1.0, -1.25] },
   meeting: { pos: [-4.4, 3.0, -0.6], target: [-8.4, 1.05, -4.3] },
   lounge: { pos: [-4.2, 2.65, 7.2], target: [-8.6, 0.8, 3.55] },
   rest: { pos: [0.6, 3.1, 1.6], target: [0.3, 0.65, 5.85] },
@@ -897,45 +897,164 @@ function buildWorkstationAndCharacter(
 }
 
 /**
- * 3rd Living 3D Character: Bot RPG (9Router AI Guild — Crimson-Obsidian Hoodie + Gold Visor)
- * Home station: Gaming & Arcade Pod ([+2.15, 0, +5.38]), roams freely across all 7 rooms!
+ * 3rd Living 3D Character & Dedicated Crimson-Gold Workstation: XIlotlle (9Router AI)
+ * Dedicated desk at [0.0, 0, -1.25] right between Priz & Zutta, plus roams & teases team across all 7 rooms!
  */
 function buildRpgBotCharacter(scene: THREE.Scene): CharacterRig {
-  const homePos = new THREE.Vector3(2.15, 0, 5.38);
+  const deskCenter = new THREE.Vector3(0.0, 0, -1.25);
+  const deskSeatPos = new THREE.Vector3(deskCenter.x, 0, deskCenter.z - 0.58);
   const root = new THREE.Group();
-  root.position.copy(homePos);
+  root.position.copy(deskCenter);
   scene.add(root);
 
   const hitGroup = new THREE.Group();
   hitGroup.userData.agent = 'rpgbot';
   root.add(hitGroup);
 
-  const chairGroup = new THREE.Group();
-  root.add(chairGroup);
-
   const solidMaterials: THREE.MeshStandardMaterial[] = [];
   const trackMat = (mat: THREE.MeshStandardMaterial) => {
     solidMaterials.push(mat);
     return mat;
   };
+  const pcFans: THREE.Object3D[] = [];
 
+  // --- Crimson-Gold Floor Aura Ring ---
   const auraRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.75, 0.84, 40),
-    new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.25, side: THREE.DoubleSide })
+    new THREE.RingGeometry(1.12, 1.2, 48),
+    new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
   );
   auraRing.rotation.x = -Math.PI / 2;
-  auraRing.position.set(0, 0.025, 0);
+  auraRing.position.set(0, 0.024, -0.08);
   root.add(auraRing);
 
   const spawnBeam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.5, 0.65, 2.2, 24, 1, true),
+    new THREE.CylinderGeometry(0.55, 0.7, 2.3, 24, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
   );
-  spawnBeam.position.set(0, 1.1, 0);
+  spawnBeam.position.set(0, 1.15, -0.58);
   root.add(spawnBeam);
 
+  // --- XIlotlle Dedicated Crimson-Obsidian Workstation ---
+  const deskW = 2.05;
+  const deskD = 0.96;
+  const deskH = 0.77;
+  const obsidianMat = new THREE.MeshStandardMaterial({ color: 0x1e1820, roughness: 0.36, metalness: 0.25 });
+  const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x2c2530, roughness: 0.3, metalness: 0.78 });
+  const crimsonMat = new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.35, metalness: 0.3 });
+
+  const deskTop = new THREE.Mesh(new THREE.BoxGeometry(deskW, 0.045, deskD), obsidianMat);
+  deskTop.position.set(0, deskH, 0.24);
+  deskTop.castShadow = true;
+  deskTop.receiveShadow = true;
+  hitGroup.add(deskTop);
+
+  // Crimson-gold front accent LED strip
+  const deskLed = new THREE.Mesh(
+    new THREE.BoxGeometry(deskW - 0.08, 0.018, 0.022),
+    new THREE.MeshBasicMaterial({ color: 0xf43f5e })
+  );
+  deskLed.position.set(0, deskH - 0.012, 0.24 + deskD / 2 + 0.008);
+  root.add(deskLed);
+
+  for (const lx of [-deskW / 2 + 0.14, deskW / 2 - 0.14]) {
+    const legF = new THREE.Mesh(new THREE.BoxGeometry(0.05, deskH, 0.05), darkMetalMat);
+    legF.position.set(lx, deskH / 2, 0.24 + deskD / 2 - 0.1);
+    legF.castShadow = true;
+    root.add(legF);
+    const legB = new THREE.Mesh(new THREE.BoxGeometry(0.05, deskH, 0.05), darkMetalMat);
+    legB.position.set(lx, deskH / 2, 0.24 - deskD / 2 + 0.1);
+    legB.castShadow = true;
+    root.add(legB);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.032, deskD - 0.12), darkMetalMat);
+    foot.position.set(lx, 0.018, 0.24);
+    root.add(foot);
+  }
+
+  // Live Ultrawide Curved-Look Monitor (9Router AI HUD)
+  const screenCanvas = document.createElement('canvas');
+  screenCanvas.width = 384;
+  screenCanvas.height = 192;
+  const screenTex = new THREE.CanvasTexture(screenCanvas);
+  screenTex.colorSpace = THREE.SRGBColorSpace;
+
+  const monStand = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.05), darkMetalMat);
+  monStand.position.set(-0.08, deskH + 0.14, 0.52);
+  root.add(monStand);
+  const monBase = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 0.18), darkMetalMat);
+  monBase.position.set(-0.08, deskH + 0.03, 0.52);
+  root.add(monBase);
+
+  const monFrame = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.48, 0.04), darkMetalMat);
+  monFrame.position.set(-0.08, deskH + 0.39, 0.48);
+  monFrame.castShadow = true;
+  hitGroup.add(monFrame);
+
+  const monDisplay = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.0, 0.42),
+    new THREE.MeshBasicMaterial({ map: screenTex })
+  );
+  monDisplay.position.set(-0.08, deskH + 0.39, 0.458);
+  monDisplay.rotation.y = Math.PI;
+  root.add(monDisplay);
+
+  // Mechanical RGB Keyboard & Mouse
+  const kb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.02, 0.14), darkMetalMat);
+  kb.position.set(-0.08, deskH + 0.032, 0.06);
+  root.add(kb);
+  const kbGlow = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 0.008, 0.12),
+    new THREE.MeshBasicMaterial({ color: 0xfb7185 })
+  );
+  kbGlow.position.set(-0.08, deskH + 0.044, 0.06);
+  root.add(kbGlow);
+  const mouse = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.022, 0.1), darkMetalMat);
+  mouse.position.set(0.24, deskH + 0.032, 0.06);
+  root.add(mouse);
+
+  // Compact Crimson-Gold RGB PC Tower on Right Side of Desk
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.42, 0.44), darkMetalMat);
+  tower.position.set(0.76, deskH + 0.23, 0.28);
+  tower.castShadow = true;
+  root.add(tower);
+  const fanMesh = new THREE.Mesh(
+    new THREE.TorusGeometry(0.055, 0.012, 8, 16),
+    new THREE.MeshBasicMaterial({ color: 0xf43f5e })
+  );
+  fanMesh.position.set(0.648, deskH + 0.26, 0.28);
+  fanMesh.rotation.y = Math.PI / 2;
+  root.add(fanMesh);
+  pcFans.push(fanMesh);
+
+  // Ergonomic Crimson-Obsidian Chair
+  const chairGroup = new THREE.Group();
+  chairGroup.position.set(0, 0, -0.58);
+  root.add(chairGroup);
+
+  const chairBase = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.04, 14), darkMetalMat);
+  chairBase.position.y = 0.04;
+  chairGroup.add(chairBase);
+  const chairStem = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.42, 10), darkMetalMat);
+  chairStem.position.y = 0.25;
+  chairGroup.add(chairStem);
+  const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.075, 0.46), obsidianMat);
+  chairSeat.position.y = 0.47;
+  chairSeat.castShadow = true;
+  chairGroup.add(chairSeat);
+  const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.075), crimsonMat);
+  chairBack.position.set(0, 0.8, -0.2);
+  chairBack.rotation.x = -0.1;
+  chairBack.castShadow = true;
+  chairGroup.add(chairBack);
+
+  const monitorLight = new THREE.PointLight(0xfb7185, 1.2, 4.2);
+  monitorLight.position.set(-0.08, deskH + 0.55, 0.22);
+  root.add(monitorLight);
+  const deskLampLight = new THREE.PointLight(0xfde68a, 1.1, 4.0);
+  deskLampLight.position.set(-0.75, deskH + 0.72, 0.25);
+  root.add(deskLampLight);
+
   const actorRoot = new THREE.Group();
-  actorRoot.position.copy(homePos);
+  actorRoot.position.copy(deskSeatPos);
   actorRoot.userData.agent = 'rpgbot';
   scene.add(actorRoot);
 
@@ -1064,14 +1183,6 @@ function buildRpgBotCharacter(scene: THREE.Scene): CharacterRig {
   heldRemote.visible = false;
   rightArm.forearm.add(heldRemote);
 
-  // Dummy lights & canvas to satisfy CharacterRig cleanly
-  const monitorLight = new THREE.PointLight(0xf43f5e, 0, 1);
-  const deskLampLight = new THREE.PointLight(0xfbbf24, 0, 1);
-  const screenCanvas = document.createElement('canvas');
-  screenCanvas.width = 4;
-  screenCanvas.height = 4;
-  const screenTex = new THREE.CanvasTexture(screenCanvas);
-
   return {
     root,
     chairGroup,
@@ -1095,15 +1206,15 @@ function buildRpgBotCharacter(scene: THREE.Scene): CharacterRig {
     deskLampLight,
     auraRing,
     spawnBeam,
-    pcFans: [],
+    pcFans,
     steamPuffs: [],
     screenCanvas,
     screenTex,
     solidMaterials,
-    presenceLevel: 0.65,
+    presenceLevel: 0.7,
     anchorWorldPos: new THREE.Vector3(),
     hitGroup,
-    deskSeatPos: homePos.clone(),
+    deskSeatPos,
     deskSeatRotY: 0,
     walkPhase: 0,
     roamIndex: 0,
@@ -1929,6 +2040,25 @@ export function Office3DScene({
           catRig.root.position.x - rig.actorRoot.position.x,
           catRig.root.position.z - rig.actorRoot.position.z
         );
+      } else if (activity === 'tease') {
+        // Walk right up to Priz or Zutta's live position anywhere in the 7 rooms to playfully bother them!
+        const thoughtLower = (profile?.thought || '').toLowerCase();
+        let victimRig: CharacterRig;
+        if (who === 'rpgbot') {
+          if (thoughtLower.includes('zutta')) victimRig = zuttaRig;
+          else if (thoughtLower.includes('priz')) victimRig = prizRig;
+          else victimRig = Math.floor(t / 18) % 2 === 0 ? prizRig : zuttaRig;
+        } else if (who === 'priz') {
+          victimRig = thoughtLower.includes('xilotlle') ? rpgRig : zuttaRig;
+        } else {
+          victimRig = thoughtLower.includes('xilotlle') ? rpgRig : prizRig;
+        }
+        const vx = victimRig.actorRoot.position.x;
+        const vz = victimRig.actorRoot.position.z;
+        const side = vx >= 0 ? -0.82 : 0.82;
+        targetX = vx + side;
+        targetZ = vz + 0.45;
+        targetRotY = Math.atan2(vx - rig.actorRoot.position.x, vz - rig.actorRoot.position.z);
       } else if (activity === 'roaming') {
         const pts = ROAMING_WAYPOINTS[who];
         const wp = pts[rig.roamIndex % pts.length];
@@ -2141,6 +2271,16 @@ export function Office3DScene({
         lForeX = -0.2;
         headRotX = 0.24;
         headRotY = Math.sin(t * 1.2) * 0.1;
+      } else if (activity === 'tease') {
+        // Mischievous bouncy stance, leaning in & waving/poking playfully at partner!
+        hipsY = 0.74 + Math.abs(Math.sin(t * 5.2)) * 0.055;
+        bodyRotX = 0.22 + Math.sin(t * 4.0) * 0.06;
+        rShX = -1.05 + Math.sin(t * 7.5) * 0.35;
+        lShX = -0.65 + Math.cos(t * 6.5) * 0.28;
+        rForeX = -0.45 + Math.sin(t * 9.0) * 0.25;
+        lForeX = -0.35 + Math.cos(t * 8.0) * 0.2;
+        headRotY = Math.sin(t * 4.2) * 0.28;
+        headRotX = -0.06 + Math.sin(t * 5.0) * 0.08;
       } else if (activity === 'coffee') {
         // Standing relaxed at the Coffee Bar sipping warm espresso!
         hipsY = 0.74;
@@ -2283,6 +2423,8 @@ export function Office3DScene({
         prizRig.screenTex.needsUpdate = true;
         drawDeskMonitorCanvas(zuttaRig.screenCanvas, 'zutta', zuttaProf, t);
         zuttaRig.screenTex.needsUpdate = true;
+        drawDeskMonitorCanvas(rpgRig.screenCanvas, 'rpgbot', rpgProf, t);
+        rpgRig.screenTex.needsUpdate = true;
         drawWallBoardCanvas(wallCanvas, curProfiles, curTasks, curFinance, curServer);
         wallTex.needsUpdate = true;
         drawSmartTvCanvas(loungeHandles.tvCanvas, tvWatching, t);
@@ -2648,7 +2790,7 @@ export function Office3DScene({
                     else if (opt.id === 'server') onCameraPresetChange('server');
                     else if (opt.id === 'cat') onCameraPresetChange('cat');
                     else if (opt.id === 'working') onCameraPresetChange(activityAgent);
-                    else if (opt.id === 'roaming' || opt.id === 'auto') onCameraPresetChange('overview');
+                    else if (opt.id === 'roaming' || opt.id === 'auto' || opt.id === 'tease') onCameraPresetChange('overview');
                   }}
                   className={`flex shrink-0 items-center gap-1 rounded-[8px] border px-1.5 py-0.5 transition sm:px-2 ${
                     active

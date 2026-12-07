@@ -12,6 +12,7 @@ export type AgentActivity =
   | 'meeting'
   | 'server'
   | 'cat'
+  | 'tease'
   | 'roaming';
 export type TaskCategory = 'jasa-web' | 'pr-social' | 'proyek-baru';
 export type TaskPriority = 'tinggi' | 'sedang' | 'rendah';

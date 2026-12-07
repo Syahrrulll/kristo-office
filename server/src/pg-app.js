@@ -62,6 +62,7 @@ const VALID_ACTIVITIES = new Set([
   'meeting',
   'server',
   'cat',
+  'tease',
   'roaming',
 ]);
 
@@ -76,11 +77,13 @@ const ACTIVITY_LABELS = {
   meeting: 'Diskusi di Ruang Meeting',
   server: 'Cek Server Lab (PID 14892)',
   cat: 'Elus Kucing Mochi',
+  tease: 'Ngegangguin Partner',
   roaming: 'Keliling Kantor',
 };
 
 const OFFICE_ROOM_CATALOG = {
   working: 'Meja Kerja Utama (Dual Monitor) — fokus kerja, mengetik, memantau metrik',
+  tease: 'Samperin & Ganggu Partner — jalan nyamperin Priz/Zutta untuk iseng, intip layar, atau ajak bercanda',
   meeting: 'Glass War Room & Papan Strategi — cari referensi, susun sprint PR.SOCIAL / Motion v3 / Jasa Web, atau diskusi berdua',
   server: 'Glass Server & Tech Lab — cek rak server Downloader PID 14892 & layar diagnostik',
   sofa_tv: 'Cozy Cinema Lounge — duduk santai di sofa menonton 65" Smart OLED TV',
@@ -177,6 +180,7 @@ const MCP_TOOLS = [
             'coffee',
             'balcony',
             'cat',
+            'tease',
             'roaming',
             'auto',
           ],
@@ -226,6 +230,7 @@ const MCP_TOOLS = [
             'meeting',
             'server',
             'cat',
+            'tease',
             'roaming',
           ],
         },

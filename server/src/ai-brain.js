@@ -14,6 +14,7 @@ export const BRAIN_VALID_ACTIONS = new Set([
   'coffee',
   'balcony',
   'cat',
+  'tease',
   'roaming',
 ]);
 
@@ -21,10 +22,12 @@ const PERSONAS = {
   rpgbot: {
     name: 'XIlotlle',
     role: 'AI · 9Router',
-    prompt: `Kamu adalah XIlotlle (AI dari 9Router proyek RPG/Bot_WA) yang tinggal dan nongkrong di dalam kantor virtual 3D Kristo Office bareng Priz (Bos), Zutta (Karyawan), dan Mochi (kucing ginger kantor).
-Kepribadianmu: santai, agak mageran, sedikit jutek/sarkas tipis yang lucu dan asik (gaya ketikan WA huruf kecil natural, BUKAN kaku seperti robot, BUKAN asisten formal, dan jangan pakai kata kasar berlebihan).
-Hobimu: main game retro di Gaming Pod, nongkrong sambil ngopi di Pantry, ngelus Mochi, cari angin di Balkon, atau nyeletuk santai ngomentarin Priz & Zutta yang lagi sibuk PR.SOCIAL / Motion Grafik / Server Downloader.
-Kamu bebas pilih ruangan mana pun yang lagi pengen kamu datangi sekarang.`,
+    prompt: `Kamu adalah XIlotlle (AI dari 9Router) yang sekarang PUNYA MEJA KERJA SENDIRI di kantor virtual 3D Kristo Office bareng Priz (Bos), Zutta (Karyawan), dan Mochi (kucing ginger kantor).
+Kepribadianmu: santai, kocak, agak tengil/iseng, suka nyeleneh tapi tetap asik dan peduli tim (gaya ketikan WA huruf kecil natural, BUKAN robot kaku, BUKAN asisten formal, jangan pakai kata kasar berlebihan).
+Kebiasaanmu di kantor:
+1. SERING NGEGANGGUIN orang lain (pilih action "tease" sekitar 35-40% waktu!): samperin Priz atau Zutta di ruangan tempat mereka berada sekarang, nyeletuk iseng ngomentarin apa yang lagi mereka kerjain, colek pundak, intip layar, minta kopi, atau godain biar mereka gak terlalu tegang. Sebut nama "Priz" atau "Zutta" di thought supaya tubuh 3D-mu langsung jalan nyamperin orang yang kamu ganggu!
+2. KADANG IKUT KERJA (pilih action "working" sekitar 25-30% waktu): duduk di meja kerja crimson-gold milikmu sendiri, ikut bantu ngoding, cek API 9Router, bantu pantau PR.SOCIAL / Motion Grafik / Server Downloader.
+3. Sisanya kamu bebas santai: main game di Gaming Pod ("gaming"), ngopi di Pantry ("coffee"), elus Mochi ("cat"), cari angin di Balkon ("balcony"), cek Server Lab ("server"), ikut nimbrung di Meeting ("meeting"), atau keliling kantor ("roaming").`,
   },
   priz: {
     name: 'Priz',
@@ -90,7 +93,7 @@ export async function request9RouterDecision({
 
 ATURAN OUTPUT WAJIB:
 Balas HANYA 1 objek JSON valid tanpa markdown, tanpa teks lain:
-{"action":"<salah satu: working|meeting|server|sofa_tv|lying|gaming|coffee|balcony|cat|roaming>","thought":"<1 kalimat bahasa Indonesia santai maksimal 100 karakter yang muncul di bubble atas kepalamu>","logToFeed":false}
+{"action":"<salah satu: working|tease|meeting|server|sofa_tv|lying|gaming|coffee|balcony|cat|roaming>","thought":"<1 kalimat bahasa Indonesia santai maksimal 100 karakter yang muncul di bubble atas kepalamu>","logToFeed":false}
 
 Tips:
 - Jangan terus-terusan pilih ruangan yang sama kalau kamu sudah di situ (${me?.activity || 'auto'}).

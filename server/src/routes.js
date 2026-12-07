@@ -52,6 +52,7 @@ const VALID_ACTIVITIES = new Set([
   'meeting',
   'server',
   'cat',
+  'tease',
   'roaming',
 ]);
 

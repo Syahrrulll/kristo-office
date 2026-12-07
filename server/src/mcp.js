@@ -52,6 +52,7 @@ const MCP_TOOLS = [
             'coffee',
             'balcony',
             'cat',
+            'tease',
             'roaming',
             'auto',
           ],
@@ -85,6 +86,7 @@ const MCP_TOOLS = [
             'meeting',
             'server',
             'cat',
+            'tease',
             'roaming',
           ],
         },
@@ -319,6 +321,7 @@ export function attachMuseMcpAndPoppy(app, realtime) {
               'meeting',
               'server',
               'cat',
+              'tease',
               'roaming',
             ].includes(args.activity)
           ) {

@@ -264,11 +264,24 @@ export function drawDeskMonitorCanvas(
     return;
   }
 
-  ctx.fillStyle = status === 'waiting' ? 'rgba(245, 158, 11, 0.34)' : 'rgba(16, 185, 129, 0.32)';
+  ctx.fillStyle =
+    who === 'rpgbot'
+      ? 'rgba(244, 63, 94, 0.36)'
+      : status === 'waiting'
+      ? 'rgba(245, 158, 11, 0.34)'
+      : 'rgba(16, 185, 129, 0.32)';
   ctx.fillRect(0, 0, w, 34);
   ctx.fillStyle = '#f5f5f4';
   ctx.font = 'bold 15px "JetBrains Mono", monospace';
-  ctx.fillText(who === 'priz' ? 'PRIZ · COMMAND HUD' : 'ZUTTA · DEV ENGINE', 14, 22);
+  ctx.fillText(
+    who === 'priz'
+      ? 'PRIZ · COMMAND HUD'
+      : who === 'rpgbot'
+      ? 'XILOTLLE · 9ROUTER AI'
+      : 'ZUTTA · DEV ENGINE',
+    14,
+    22
+  );
 
   if (who === 'priz') {
     for (let i = 0; i < 6; i++) {
@@ -282,6 +295,23 @@ export function drawDeskMonitorCanvas(
     ctx.fillRect(258, 88, 92, 10);
     ctx.fillStyle = '#67e8f9';
     ctx.fillRect(258, 110, 74, 10);
+  } else if (who === 'rpgbot') {
+    const scrollOffset = Math.floor(phase * 12) % 20;
+    for (let i = 0; i < 7; i++) {
+      const y = 50 + i * 18 - (scrollOffset % 18);
+      if (y < 40 || y > h - 14) continue;
+      const lineW = 70 + ((i * 61) % 190);
+      ctx.fillStyle = i % 3 === 0 ? '#fb7185' : i % 3 === 1 ? '#fde047' : '#a1a1aa';
+      ctx.fillRect(18, y, lineW, 7);
+    }
+    ctx.strokeStyle = 'rgba(251, 113, 133, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(272, 52, 92, 92);
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 13px "JetBrains Mono", monospace';
+    ctx.fillText('9ROUTER', 285, 86);
+    ctx.fillStyle = '#fb7185';
+    ctx.fillText('ONLINE', 290, 110);
   } else {
     const scrollOffset = Math.floor(phase * 10) % 24;
     for (let i = 0; i < 7; i++) {

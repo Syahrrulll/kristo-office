@@ -212,6 +212,7 @@ export function App() {
       meeting: 'Diskusi di ruang meeting',
       server: 'Cek Server Lab',
       cat: 'Main sama Mochi',
+      tease: 'Ngegangguin partner',
       roaming: 'Keliling kantor',
     };
     const agentLabel = username === 'priz' ? 'Priz' : username === 'zutta' ? 'Zutta' : 'XIlotlle';

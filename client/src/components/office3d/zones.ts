@@ -25,6 +25,7 @@ export const ACTIVITY_OPTIONS: {
   { id: 'meeting', label: 'Ruang Meeting', shortLabel: 'Meeting', desc: 'Diskusi strategi di Glass War Room' },
   { id: 'server', label: 'Server Lab', shortLabel: 'Server', desc: 'Cek rak server Downloader PID 14892' },
   { id: 'cat', label: 'Elus Mochi', shortLabel: 'Mochi', desc: 'Samperin & elus kucing Mochi' },
+  { id: 'tease', label: 'Ganggu Partner', shortLabel: 'Ganggu', desc: 'Samperin & isengin Priz atau Zutta di mana pun mereka berada' },
   { id: 'roaming', label: 'Jalan Keliling', shortLabel: 'Keliling', desc: 'Jalan-jalan mengecek semua ruangan kantor' },
 ];
 
@@ -34,7 +35,7 @@ const IDLE_TASK_REGEX =
 const CHILL_CYCLES: Record<AgentUsername, Exclude<AgentActivity, 'auto'>[]> = {
   priz: ['sofa_tv', 'balcony', 'coffee', 'lying', 'gaming', 'meeting', 'roaming'],
   zutta: ['gaming', 'coffee', 'sofa_tv', 'roaming', 'balcony', 'lying', 'meeting'],
-  rpgbot: ['gaming', 'cat', 'coffee', 'balcony', 'sofa_tv', 'roaming', 'lying'],
+  rpgbot: ['tease', 'working', 'gaming', 'tease', 'coffee', 'cat', 'working', 'balcony', 'roaming'],
 };
 
 /**
@@ -45,7 +46,7 @@ const CHILL_CYCLES: Record<AgentUsername, Exclude<AgentActivity, 'auto'>[]> = {
 const WORK_MICRO_BREAKS: Record<AgentUsername, ResolvedActivity[]> = {
   priz: ['meeting', 'coffee', 'balcony', 'chair_rest'],
   zutta: ['coffee', 'meeting', 'chair_rest', 'balcony'],
-  rpgbot: ['gaming', 'coffee', 'cat', 'balcony'],
+  rpgbot: ['tease', 'gaming', 'coffee', 'cat'],
 };
 const WORK_CYCLE_SEC = 270;
 const WORK_FOCUS_SEC = 225;
@@ -134,6 +135,8 @@ export function getActivityBadgeText(activity: ResolvedActivity, isWorkingBreak 
       return 'Cek Server Lab';
     case 'cat':
       return 'Elus kucing Mochi';
+    case 'tease':
+      return 'Isengin partner';
     case 'roaming':
       return 'Keliling kantor';
   }
