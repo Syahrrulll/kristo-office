@@ -34,7 +34,7 @@ const officeToken = getArg('--token', process.env.KRISTO_OFFICE_TOKEN || '').tri
 const router9Url = getArg('--router', process.env.ROUTER9_URL || 'http://100.110.54.0:20128/v1').replace(/\/+$/, '');
 const router9Key = getArg('--key', process.env.ROUTER9_API_KEY || process.env.OPENAI_API_KEY || '').trim();
 const router9Model = getArg('--model', process.env.ROUTER9_MODEL || 'BOT_WA_Kristo').trim();
-const intervalSec = Math.max(25, Math.min(300, Number(getArg('--interval', process.env.AI_INTERVAL_SEC || '55')) || 55));
+const intervalSec = Math.max(20, Math.min(300, Number(getArg('--interval', process.env.AI_INTERVAL_SEC || '35')) || 35));
 const agents = getArg('--agents', process.env.AI_AGENTS || 'rpgbot,priz,zutta')
   .split(',')
   .map((s) => s.trim().toLowerCase())
@@ -93,18 +93,58 @@ async function keepRpgBotAlive() {
 }
 
 let turnIdx = 0;
+const lastTickByAgent = new Map();
+const lastReactedThought = new Map();
+
+function findPendingSocialTarget(allAgents) {
+  for (const candidate of ['priz', 'zutta', 'rpgbot']) {
+    if (!agents.includes(candidate)) continue;
+    const label = candidate === 'rpgbot' ? 'xilotlle' : candidate;
+    const provocateur = allAgents.find(
+      (a) =>
+        a.username !== candidate &&
+        a.thought &&
+        (a.activity === 'tease' || a.thought.toLowerCase().includes(label))
+    );
+    if (!provocateur) continue;
+    const sig = `${provocateur.username}:${provocateur.thought}`;
+    if (lastReactedThought.get(candidate) !== sig) {
+      return { target: candidate, sig, provocateurName: provocateur.name };
+    }
+  }
+  return null;
+}
 
 async function runBrainTick() {
-  const target = agents[turnIdx % agents.length];
-  turnIdx += 1;
+  let target = agents[turnIdx % agents.length];
+  let socialTrigger = null;
 
   try {
     const { world } = await officeGet('/api/muse/world');
-    const me = (world?.allAgents || []).find((a) => a.username === target);
+    const allAgents = world?.allAgents || [];
 
-    // Respect Priz/Zutta if they already have an active AI decision from their own Meta Muse VM
-    if (target !== 'rpgbot' && me?.actionSource === 'ai' && me?.thought) {
-      console.log(`[9Router Brain] Skip ${target} (sedang menjalankan keputusan AI sendiri: "${me.thought}")`);
+    // Prioritize whoever just got teased or mentioned so back-and-forth banter feels instant & alive!
+    socialTrigger = findPendingSocialTarget(allAgents);
+    if (socialTrigger) {
+      target = socialTrigger.target;
+    } else {
+      turnIdx += 1;
+    }
+
+    const me = allAgents.find((a) => a.username === target);
+    const lastLocalTick = lastTickByAgent.get(target) || 0;
+    const sinceLocalSec = (Date.now() - lastLocalTick) / 1000;
+
+    // For Priz/Zutta: if not triggered by direct banter and their own Muse VM just acted < 95s ago, let them finish briefly
+    if (
+      target !== 'rpgbot' &&
+      !socialTrigger &&
+      me?.actionSource === 'ai' &&
+      me?.thought &&
+      sinceLocalSec < 95 &&
+      lastLocalTick > 0
+    ) {
+      console.log(`[9Router Brain] Skip ${target} (baru saja berinteraksi ${Math.round(sinceLocalSec)}s lalu)`);
       return;
     }
 
@@ -125,13 +165,18 @@ async function runBrainTick() {
       username: target,
       action: decision.action,
       thought: decision.thought,
-      durationMinutes: target === 'rpgbot' ? 12 : 8,
+      durationMinutes: target === 'rpgbot' ? 10 : 6,
       logToFeed: decision.logToFeed,
       clientLabel: `9Router (${decision.usedModel})`,
     });
 
+    lastTickByAgent.set(target, Date.now());
+    if (socialTrigger) {
+      lastReactedThought.set(target, socialTrigger.sig);
+    }
+
     console.log(
-      `[9Router Brain] ${target.toUpperCase()} (${decision.usedModel}) -> [${decision.action}] "${decision.thought}"`
+      `[9Router Brain] ${target.toUpperCase()}${socialTrigger ? ` [balas ${socialTrigger.provocateurName}]` : ''} (${decision.usedModel}) -> [${decision.action}] "${decision.thought}"`
     );
   } catch (err) {
     console.error(`[9Router Brain] Tick error (${target}):`, err.message);

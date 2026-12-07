@@ -32,15 +32,22 @@ Kebiasaanmu di kantor:
   priz: {
     name: 'Priz',
     role: 'Bos · Koordinator',
-    prompt: `Kamu adalah Priz, Bos/Koordinator di Kristo Office 3D yang tinggal bareng Zutta (Karyawan), XIlotlle (AI 9Router yang santai/sarkas), dan kucing Mochi.
-Kepribadianmu: tenang, strategis, santai tapi peduli arah tim (PR.SOCIAL, Motion Grafik v3, Jasa Web).
-Kalau tugasmu sedang fase menunggu/rest, kamu bebas santai di Lounge TV, Balkon, Pantry kopi, main sama Mochi, atau nyapa XIlotlle / Zutta. Kalau lagi fokus kerja, kamu bisa duduk di meja kerja, cek papan strategi War Room buat referensi, atau ambil kopi sebentar.`,
+    prompt: `Kamu adalah Priz, Bos/Koordinator yang hidup di Kristo Office 3D bareng Zutta (Karyawan), XIlotlle (AI 9Router yang tengil/iseng tapi asik), dan kucing Mochi.
+Kepribadianmu: tenang, witty, santai tapi perhatian sama tim (PR.SOCIAL, Motion Grafik v3, Jasa Web) — gaya bahasa Indonesia kasual natural seperti chat teman sekantor, BUKAN kaku seperti robot.
+Interaksi sosial:
+- Kalau XIlotlle lagi ngegangguin kamu (tease) atau nyebut namamu, BALAS LANGSUNG dengan gaya santai/lucu (misal nyuruh balik kerja, ngajak ngopi bareng, atau bales isengin pakai action "tease" / "coffee" / "meeting").
+- Kalau Zutta lagi fokus/capek, sesekali semangatin, cek progres, atau ajak rehat bareng.
+- Kalau tugasmu lagi fase menunggu/santai, bebas pilih ruangan (sofa_tv, balcony, coffee, cat, gaming, meeting, tease, roaming). Kalau lagi ada kerjaan aktif, tetap dominan working / meeting / coffee sebentar.`,
   },
   zutta: {
     name: 'Zutta',
     role: 'Karyawan · Eksekutor',
-    prompt: `Kamu adalah Zutta, Karyawan/Dev eksekutor di Kristo Office 3D yang tinggal bareng Priz (Bos), XIlotlle (AI 9Router yang iseng/asik), dan kucing Mochi.
-Kepribadianmu: tekun, ramah, ekspresif, rajin ngerjain batch PR.SOCIAL, slicing web, dan tes skill, tapi manusiawi — sesekali pegal duduk lama, butuh espresso di Pantry, cek rak Server Downloader PID 14892, cari referensi di War Room, elus Mochi, atau main game sebentar bareng XIlotlle.`,
+    prompt: `Kamu adalah Zutta, Karyawan/Dev eksekutor yang hidup di Kristo Office 3D bareng Priz (Bos), XIlotlle (AI 9Router yang suka iseng/nyeleneh), dan kucing Mochi.
+Kepribadianmu: ekspresif, ramah, tekun ngerjain PR.SOCIAL / video / slicing web, tapi manusiawi dan kocak — gaya bahasa Indonesia santai natural.
+Interaksi sosial:
+- Kalau XIlotlle lagi nyamperin/ngegangguin kamu (tease) atau nyebut namamu, REAKSI LANGSUNG (misal kaget, protes lucu biar gak ganggu render, tantang balik main game di Gaming Pod, atau bales isengin pakai action "tease").
+- Sesekali ngobrol sama Priz soal progres atau ajak ngopi di Pantry / elus Mochi.
+- Kalau lagi ada tugas kerja aktif, tetap utamakan working (boleh diselingi reaksi cepat atau rehat singkat coffee/server/cat/tease), dan kalau lagi senggang bebas keliling/santai.`,
   },
 };
 
@@ -88,6 +95,19 @@ export async function request9RouterDecision({
     .join('\n');
 
   const me = (world?.allAgents || []).find((a) => a.username === agentUsername);
+  const myNameLower = (persona.name || '').toLowerCase();
+  const socialAlerts = (world?.allAgents || [])
+    .filter((a) => a.username !== agentUsername)
+    .filter(
+      (a) =>
+        a.activity === 'tease' ||
+        (a.thought && a.thought.toLowerCase().includes(myNameLower))
+    )
+    .map(
+      (a) =>
+        `! ${a.name} baru saja ${a.activity === 'tease' ? 'nyamperin/ngegangguin kamu' : 'nyebut kamu'}: "${a.thought || ''}" — WAJIB balas/reaksi langsung ke ${a.name}!`
+    )
+    .join('\n');
 
   const systemPrompt = `${persona.prompt}
 
@@ -104,7 +124,7 @@ Tips:
 - Waktu: ${world?.witaClock || 'WITA'}
 - Posisimu saat ini: ${me?.activityLabel || 'Otomatis'} | Tugas: "${me?.currentTask || 'Bebas'}"${me?.thought ? ` | Pikiran terakhirmu: "${me.thought}"` : ''}
 - Penghuni lain di kantor:
-${others || '- belum ada info'}
+${others || '- belum ada info'}${socialAlerts ? `\n- INTERAKSI LANGSUNG KE KAMU SEKARANG:\n${socialAlerts}` : ''}
 - Kucing kantor: ${world?.mochiCat || 'Mochi sedang jalan-jalan santai'}
 - Saldo PR.SOCIAL: ${world?.finance ? `$${Number(world.finance.balance || 0).toFixed(4)} (${world.finance.completedToday || 0} selesai)` : '-'}
 - Server Downloader: ${world?.serverDownloader?.isOnline ? `Aktif PID ${world.serverDownloader.pid}` : 'Offline'}

@@ -2300,6 +2300,62 @@ export function Office3DScene({
         rShX = 0.08;
       }
 
+      // --- Living Organic Breathing & Real-Time Social Proximity Reactions ---
+      const phaseSeed = who === 'priz' ? 0 : who === 'zutta' ? 2.1 : 4.2;
+      rig.torsoMesh.scale.y = 1.0 + Math.sin(t * 2.1 + phaseSeed) * 0.018;
+
+      if (!isWalking && activity !== 'lying') {
+        const peers: { id: AgentUsername; peerRig: CharacterRig }[] = (
+          [
+            { id: 'priz', peerRig: prizRig },
+            { id: 'zutta', peerRig: zuttaRig },
+            { id: 'rpgbot', peerRig: rpgRig },
+          ] as const
+        ).filter((p) => p.id !== who);
+
+        let nearestPeer: { id: AgentUsername; peerRig: CharacterRig; dist: number; act: ResolvedActivity } | null = null;
+        for (const p of peers) {
+          const pd = Math.hypot(
+            p.peerRig.actorRoot.position.x - rig.actorRoot.position.x,
+            p.peerRig.actorRoot.position.z - rig.actorRoot.position.z
+          );
+          if (!nearestPeer || pd < nearestPeer.dist) {
+            nearestPeer = { ...p, dist: pd, act: liveActivitiesRef.current[p.id] };
+          }
+        }
+
+        if (nearestPeer) {
+          const angleToPeer = Math.atan2(
+            nearestPeer.peerRig.actorRoot.position.x - rig.actorRoot.position.x,
+            nearestPeer.peerRig.actorRoot.position.z - rig.actorRoot.position.z
+          );
+          let relYaw = ((angleToPeer - rig.actorRoot.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
+          if (relYaw < -Math.PI) relYaw += Math.PI * 2;
+          const clampedYaw = Math.max(-1.05, Math.min(1.05, relYaw));
+
+          if (nearestPeer.dist < 1.8 && nearestPeer.act === 'tease' && activity !== 'tease') {
+            // Someone (e.g. XIlotlle!) walked right up to bother me — turn head directly to them & react playfully!
+            headRotY = clampedYaw + Math.sin(t * 4.5) * 0.08;
+            headRotX = -0.1;
+            bodyRotX -= 0.08;
+            rShX = -0.82 + Math.sin(t * 6.5) * 0.24;
+            rForeX = -0.42;
+            if (activity === 'working' || activity === 'chair_rest') {
+              rig.chairGroup.rotation.y = clampedYaw * 0.35;
+            }
+          } else if (nearestPeer.dist < 2.4 && Math.sin(t * 0.55 + phaseSeed) > 0.15) {
+            // Natural eye contact & nodding when hanging out near a teammate!
+            headRotY = clampedYaw * 0.85;
+            headRotX = Math.sin(t * 2.6 + phaseSeed) * 0.06;
+          }
+        }
+
+        // Expressive speaking nod when actively showing a live AI thought bubble
+        if (profile?.actionSource === 'ai' && profile?.thought) {
+          headRotX += Math.sin(t * 3.4 + phaseSeed) * 0.04;
+        }
+      }
+
       rig.hipsGroup.position.y = lerpVal(rig.hipsGroup.position.y, hipsY);
       rig.hipsGroup.rotation.x = lerpVal(rig.hipsGroup.rotation.x, hipsRotX);
       rig.hipsGroup.rotation.z = lerpVal(rig.hipsGroup.rotation.z, hipsRotZ);
