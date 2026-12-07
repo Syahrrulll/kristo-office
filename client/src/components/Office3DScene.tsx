@@ -35,6 +35,7 @@ import {
   buildExpandedRooms,
   drawGamingScreenCanvas,
 } from './office3d/rooms';
+import { findOfficePath, resolveWorldCollision } from './office3d/pathfinding';
 import {
   ACTIVITY_OPTIONS,
   CAT_WAYPOINTS,
@@ -121,6 +122,10 @@ interface CharacterRig {
   walkPhase: number;
   roamIndex: number;
   roamPause: number;
+  pathWaypoints: [number, number][];
+  pathTargetX: number;
+  pathTargetZ: number;
+  pathReplanTimer: number;
 }
 
 const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
@@ -893,6 +898,10 @@ function buildWorkstationAndCharacter(
     walkPhase: 0,
     roamIndex: 0,
     roamPause: 0,
+    pathWaypoints: [],
+    pathTargetX: deskSeatPos.x,
+    pathTargetZ: deskSeatPos.z,
+    pathReplanTimer: 0,
   };
 }
 
@@ -1226,6 +1235,10 @@ function buildRpgBotCharacter(
     walkPhase: 0,
     roamIndex: 0,
     roamPause: 0,
+    pathWaypoints: [],
+    pathTargetX: deskSeatPos.x,
+    pathTargetZ: deskSeatPos.z,
+    pathReplanTimer: 0,
   };
 }
 
@@ -1735,74 +1748,7 @@ export function Office3DScene({
     const zuttaRig = buildWorkstationAndCharacter(scene, 'zutta', [2.55, 0, -3.55], -0.16);
     const rpgRig = buildRpgBotCharacter(scene, [-2.55, 0, -3.55], 0.16);
 
-    // 2D AABB footprints of the 3 workstations (generous clearance so shoulders/shoes never touch desks!)
-    const DESK_OBSTACLES: Record<AgentUsername, { minX: number; maxX: number; minZ: number; maxZ: number }> = {
-      priz: { minX: -2.25, maxX: 1.75, minZ: -1.72, maxZ: -0.02 },
-      rpgbot: { minX: -3.95, maxX: -1.15, minZ: -4.08, maxZ: -2.42 },
-      zutta: { minX: 1.15, maxX: 3.95, minZ: -4.08, maxZ: -2.42 },
-    };
-
-    const resolveDeskCollision = (
-      x: number,
-      z: number,
-      skipOwner?: AgentUsername | null
-    ): [number, number] => {
-      // Hard studio floor boundary clamp so NO character can EVER leave the 7-room building!
-      let rx = Math.max(-10.4, Math.min(10.4, x));
-      let rz = Math.max(-6.5, Math.min(6.5, z));
-      for (const owner of ['priz', 'rpgbot', 'zutta'] as const) {
-        if (owner === skipOwner) continue;
-        const b = DESK_OBSTACLES[owner];
-        if (rx > b.minX && rx < b.maxX && rz > b.minZ && rz < b.maxZ) {
-          const dLeft = rx - b.minX;
-          const dRight = b.maxX - rx;
-          const dBack = rz - b.minZ;
-          const dFront = b.maxZ - rz;
-          const m = Math.min(dLeft, dRight, dBack, dFront);
-          if (m === dLeft) rx = b.minX;
-          else if (m === dRight) rx = b.maxX;
-          else if (m === dBack) rz = b.minZ;
-          else rz = b.maxZ;
-        }
-      }
-      return [Math.max(-10.4, Math.min(10.4, rx)), Math.max(-6.5, Math.min(6.5, rz))];
-    };
-
-    // Deterministic desk-corner detour: if the straight path crosses a desk AABB, route cleanly around its closer X edge (zero oscillation!)
-    const computeClearWalkTarget = (
-      curX: number,
-      curZ: number,
-      dstX: number,
-      dstZ: number,
-      skipOwner?: AgentUsername | null
-    ): [number, number] => {
-      for (const owner of ['priz', 'rpgbot', 'zutta'] as const) {
-        if (owner === skipOwner) continue;
-        const b = DESK_OBSTACLES[owner];
-        // Sample 5 points along straight segment from current pos to destination
-        let hitsDesk = false;
-        for (let i = 1; i <= 5; i++) {
-          const f = i / 6;
-          const sx = curX + (dstX - curX) * f;
-          const sz = curZ + (dstZ - curZ) * f;
-          if (sx > b.minX && sx < b.maxX && sz > b.minZ && sz < b.maxZ) {
-            hitsDesk = true;
-            break;
-          }
-        }
-        if (hitsDesk) {
-          const midX = (b.minX + b.maxX) * 0.5;
-          const detourX = curX <= midX ? b.minX - 0.35 : b.maxX + 0.35;
-          // If still inside the desk's X span, sidestep horizontally first; once clear in X, pass cleanly in Z
-          if (curX > b.minX - 0.15 && curX < b.maxX + 0.15) {
-            return [detourX, curZ];
-          }
-          const detourZ = dstZ >= curZ ? b.maxZ + 0.35 : b.minZ - 0.35;
-          return [detourX, detourZ];
-        }
-      }
-      return [dstX, dstZ];
-    };
+    const resolveDeskCollision = resolveWorldCollision;
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -2200,25 +2146,43 @@ export function Office3DScene({
         }
       }
 
-      // Smooth Walking Interpolation with deterministic desk-corner routing & character-to-character separation!
+      // Smooth Walking Interpolation via real 2D A* Pathfinding (routes through doorways, around all 6 walls & 3 desks!)
       const dx = targetX - rig.actorRoot.position.x;
       const dz = targetZ - rig.actorRoot.position.z;
       const dist = Math.hypot(dx, dz);
-      const isWalking = dist > 0.14;
-      const ownDeskSkip = (activity === 'working' || activity === 'chair_rest') && dist < 1.35 ? who : null;
+      const isWalking = dist > 0.16;
+      const ownDeskSkip = (activity === 'working' || activity === 'chair_rest') && dist < 1.15 ? who : null;
 
       if (isWalking) {
         const speed = activity === 'roaming' ? 1.25 : 1.72;
         const step = Math.min(dist, speed * dt);
         const curX = rig.actorRoot.position.x;
         const curZ = rig.actorRoot.position.z;
-        const [wayX, wayZ] = computeClearWalkTarget(curX, curZ, targetX, targetZ, ownDeskSkip);
+
+        rig.pathReplanTimer += dt;
+        const targetMoved = Math.hypot(targetX - rig.pathTargetX, targetZ - rig.pathTargetZ) > 0.45;
+        if (rig.pathWaypoints.length === 0 || targetMoved || rig.pathReplanTimer > 1.2) {
+          rig.pathWaypoints = findOfficePath(curX, curZ, targetX, targetZ, ownDeskSkip);
+          rig.pathTargetX = targetX;
+          rig.pathTargetZ = targetZ;
+          rig.pathReplanTimer = 0;
+        }
+
+        // Advance past reached intermediate waypoints
+        while (
+          rig.pathWaypoints.length > 1 &&
+          Math.hypot(rig.pathWaypoints[0][0] - curX, rig.pathWaypoints[0][1] - curZ) < 0.28
+        ) {
+          rig.pathWaypoints.shift();
+        }
+
+        const [wayX, wayZ] = rig.pathWaypoints[0] || [targetX, targetZ];
         const wdx = wayX - curX;
         const wdz = wayZ - curZ;
         const wDist = Math.hypot(wdx, wdz) || 1;
         const nextX = curX + (wdx / wDist) * Math.min(wDist, step);
         const nextZ = curZ + (wdz / wDist) * Math.min(wDist, step);
-        const [safeX, safeZ] = resolveDeskCollision(nextX, nextZ, ownDeskSkip);
+        const [safeX, safeZ] = resolveWorldCollision(nextX, nextZ, ownDeskSkip);
         rig.actorRoot.position.x = safeX;
         rig.actorRoot.position.z = safeZ;
         const moveDx = safeX - curX;
@@ -2227,9 +2191,10 @@ export function Office3DScene({
         rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, walkHeading, Math.min(1, dt * 6.5));
         rig.walkPhase += dt * (activity === 'roaming' ? 5.6 : 7.0);
       } else {
+        rig.pathWaypoints = [];
         const nextX = rig.actorRoot.position.x + (targetX - rig.actorRoot.position.x) * Math.min(1, dt * 6.5);
         const nextZ = rig.actorRoot.position.z + (targetZ - rig.actorRoot.position.z) * Math.min(1, dt * 6.5);
-        const [safeX, safeZ] = resolveDeskCollision(nextX, nextZ, ownDeskSkip);
+        const [safeX, safeZ] = resolveWorldCollision(nextX, nextZ, ownDeskSkip);
         rig.actorRoot.position.x = safeX;
         rig.actorRoot.position.z = safeZ;
         rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, targetRotY, Math.min(1, dt * 5.2));
