@@ -34,6 +34,7 @@ const IDLE_TASK_REGEX =
 const CHILL_CYCLES: Record<AgentUsername, Exclude<AgentActivity, 'auto'>[]> = {
   priz: ['sofa_tv', 'balcony', 'coffee', 'lying', 'gaming', 'meeting', 'roaming'],
   zutta: ['gaming', 'coffee', 'sofa_tv', 'roaming', 'balcony', 'lying', 'meeting'],
+  rpgbot: ['gaming', 'cat', 'coffee', 'balcony', 'sofa_tv', 'roaming', 'lying'],
 };
 
 /**
@@ -44,6 +45,7 @@ const CHILL_CYCLES: Record<AgentUsername, Exclude<AgentActivity, 'auto'>[]> = {
 const WORK_MICRO_BREAKS: Record<AgentUsername, ResolvedActivity[]> = {
   priz: ['meeting', 'coffee', 'balcony', 'chair_rest'],
   zutta: ['coffee', 'meeting', 'chair_rest', 'balcony'],
+  rpgbot: ['gaming', 'coffee', 'cat', 'balcony'],
 };
 const WORK_CYCLE_SEC = 270;
 const WORK_FOCUS_SEC = 225;
@@ -66,6 +68,11 @@ export function resolveEffectiveActivity(
   // Actively working on a real task: focus at desk (~83% of cycle),
   // with occasional natural 45s micro-breaks (grab coffee / check War Room references / breather)
   if (isActivelyWorkingTask(profile)) {
+    if (who === 'rpgbot') {
+      const cycle = CHILL_CYCLES.rpgbot;
+      const slot = Math.floor(Math.max(0, timeSec) / 42) % cycle.length;
+      return cycle[slot];
+    }
     const offset = who === 'priz' ? 120 : 35;
     const elapsed = Math.max(0, timeSec) + offset;
     const phase = elapsed % WORK_CYCLE_SEC;
@@ -79,7 +86,7 @@ export function resolveEffectiveActivity(
   // Connected but genuinely idle/waiting: if just finished real work, rest briefly in chair first,
   // otherwise freely roam & chill across all 7 rooms!
   if (profile?.isConnected) {
-    if (idleElapsedSec < CHAIR_REST_GRACE_SEC) {
+    if (who !== 'rpgbot' && idleElapsedSec < CHAIR_REST_GRACE_SEC) {
       return 'chair_rest';
     }
     const cycle = CHILL_CYCLES[who];
@@ -87,8 +94,8 @@ export function resolveEffectiveActivity(
     return cycle[slot];
   }
 
-  // Offline in Auto mode: relax peacefully in the spacious lounge
-  return who === 'priz' ? 'lying' : 'sofa_tv';
+  // Offline in Auto mode: relax peacefully in the spacious studio
+  return who === 'priz' ? 'lying' : who === 'rpgbot' ? 'gaming' : 'sofa_tv';
 }
 
 export function getActivityBadgeText(activity: ResolvedActivity, isWorkingBreak = false): string {
@@ -153,6 +160,15 @@ export const ROAMING_WAYPOINTS: Record<AgentUsername, [number, number][]> = {
     [-7.3, 2.4],
     [-6.2, -1.4],
     [-3.4, 0.5],
+  ],
+  rpgbot: [
+    [2.1, 4.4],
+    [-1.2, 2.1],
+    [6.5, 2.0],
+    [7.8, 5.6],
+    [-7.2, 2.8],
+    [-6.4, -1.5],
+    [0.2, -0.4],
   ],
 };
 

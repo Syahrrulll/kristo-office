@@ -193,8 +193,54 @@ async function initAndSeed() {
     )
   `;
 
-  const [{ count }] = await sql`SELECT COUNT(*)::int AS count FROM users`;
-  if (count > 0) return;
+  await sql`
+    CREATE TABLE IF NOT EXISTS ai_brain_config (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      base_url TEXT NOT NULL DEFAULT 'http://100.110.54.0:20128/v1',
+      api_key TEXT NOT NULL DEFAULT '',
+      model TEXT NOT NULL DEFAULT 'BOT_WA_Kristo',
+      interval_sec INTEGER NOT NULL DEFAULT 60,
+      last_tick_at TIMESTAMPTZ,
+      last_actor TEXT NOT NULL DEFAULT '',
+      last_model_used TEXT NOT NULL DEFAULT '',
+      last_error TEXT NOT NULL DEFAULT '',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    INSERT INTO ai_brain_config (id, enabled, base_url, api_key, model, interval_sec, updated_at)
+    VALUES (1, TRUE, 'http://100.110.54.0:20128/v1', '', 'BOT_WA_Kristo', 60, NOW())
+    ON CONFLICT (id) DO NOTHING
+  `;
+
+  // Ensure 3rd character (Bot RPG · 9Router) always exists on both fresh and existing DBs
+  const rpgPass = process.env.RPGBOT_PASSWORD || 'rpgbot123';
+  await sql`
+    INSERT INTO users (username, name, role, title, password_hash, muse_token, password_changed, created_at)
+    VALUES ('rpgbot', 'Bot RPG', 'rpg', 'AI Guild · 9Router', ${hashPassword(rpgPass)}, ${generateMuseSecret('rpgbot')}, FALSE, NOW())
+    ON CONFLICT (username) DO NOTHING
+  `;
+
+  await sql`
+    INSERT INTO agent_profiles (username, status, activity, thought, action_source, current_task, last_completed, desk_note, last_active_at)
+    VALUES (
+      'rpgbot',
+      'offline',
+      'gaming',
+      '',
+      'auto',
+      'Nongkrong di Gaming Pod & jagain guild RPG',
+      'Setup koneksi 9Router (BOT_WA_Kristo)',
+      'Bot RPG dari proyek Bot_WA (9Router Tailscale 100.110.54.0:20128). Jalankan npm run ai:brain di laptop/viperwin agar hidup 24/7!',
+      NOW()
+    )
+    ON CONFLICT (username) DO NOTHING
+  `;
+
+  const [{ count }] = await sql`SELECT COUNT(*)::int AS count FROM users WHERE username IN ('kristo', 'priz', 'zutta')`;
+  if (count >= 3) return;
 
   const now = new Date();
   const minsAgo = (m) => new Date(now.getTime() - m * 60_000).toISOString();
@@ -609,7 +655,7 @@ export async function getProfilesSnapshot() {
              p.current_task, p.last_completed, p.desk_note, p.last_active_at
       FROM agent_profiles p
       JOIN users u ON u.username = p.username
-      ORDER BY CASE u.username WHEN 'priz' THEN 1 WHEN 'zutta' THEN 2 ELSE 3 END
+      ORDER BY CASE u.username WHEN 'priz' THEN 1 WHEN 'zutta' THEN 2 WHEN 'rpgbot' THEN 3 ELSE 4 END
     `,
     sql`
       SELECT username, client_type, client_label, connected_at, last_seen_at, token
@@ -801,7 +847,7 @@ export async function getMuseTokensInfo() {
     sql`
       SELECT username, name, role, title, muse_token
       FROM users
-      ORDER BY CASE username WHEN 'priz' THEN 1 WHEN 'zutta' THEN 2 WHEN 'kristo' THEN 3 ELSE 4 END
+      ORDER BY CASE username WHEN 'priz' THEN 1 WHEN 'zutta' THEN 2 WHEN 'rpgbot' THEN 3 WHEN 'kristo' THEN 4 ELSE 5 END
     `,
     sql`
       SELECT username, client_type, client_label, connected_at, last_seen_at
@@ -850,7 +896,7 @@ export async function getAccountsSecurityInfo() {
   const rows = await sql`
     SELECT username, name, role, title, password_changed
     FROM users
-    ORDER BY CASE username WHEN 'kristo' THEN 1 WHEN 'priz' THEN 2 WHEN 'zutta' THEN 3 ELSE 4 END
+    ORDER BY CASE username WHEN 'kristo' THEN 1 WHEN 'priz' THEN 2 WHEN 'zutta' THEN 3 WHEN 'rpgbot' THEN 4 ELSE 5 END
   `;
   return rows.map((r) => ({
     username: r.username,
@@ -1026,4 +1072,79 @@ export async function updateServerStatusRecord(patch) {
     nextOnline,
     nextPid,
   };
+}
+
+export async function getAiBrainConfig({ includeSecret = false } = {}) {
+  const sql = getSql();
+  const [row] = await sql`SELECT * FROM ai_brain_config WHERE id = 1 LIMIT 1`;
+  if (!row) {
+    return {
+      enabled: true,
+      baseUrl: 'http://100.110.54.0:20128/v1',
+      hasApiKey: false,
+      apiKeyMasked: '',
+      ...(includeSecret ? { apiKey: '' } : {}),
+      model: 'BOT_WA_Kristo',
+      intervalSec: 60,
+      lastTickAt: null,
+      lastActor: '',
+      lastModelUsed: '',
+      lastError: '',
+    };
+  }
+  const rawKey = row.api_key || '';
+  return {
+    enabled: Boolean(row.enabled),
+    baseUrl: row.base_url || 'http://100.110.54.0:20128/v1',
+    hasApiKey: Boolean(rawKey),
+    apiKeyMasked: rawKey ? `${rawKey.slice(0, 10)}••••••${rawKey.slice(-4)}` : '',
+    ...(includeSecret ? { apiKey: rawKey } : {}),
+    model: row.model || 'BOT_WA_Kristo',
+    intervalSec: Number(row.interval_sec) || 60,
+    lastTickAt: row.last_tick_at ? toIso(row.last_tick_at) : null,
+    lastActor: row.last_actor || '',
+    lastModelUsed: row.last_model_used || '',
+    lastError: row.last_error || '',
+  };
+}
+
+export async function updateAiBrainConfig(patch = {}) {
+  const sql = getSql();
+  const cur = await getAiBrainConfig({ includeSecret: true });
+  const nextEnabled = typeof patch.enabled === 'boolean' ? patch.enabled : cur.enabled;
+  const nextBaseUrl =
+    typeof patch.baseUrl === 'string' && patch.baseUrl.trim()
+      ? patch.baseUrl.trim().replace(/\/+$/, '')
+      : cur.baseUrl;
+  const nextApiKey =
+    typeof patch.apiKey === 'string' && patch.apiKey.trim()
+      ? patch.apiKey.trim()
+      : patch.clearApiKey
+      ? ''
+      : cur.apiKey;
+  const nextModel =
+    typeof patch.model === 'string' && patch.model.trim() ? patch.model.trim() : cur.model;
+  const nextInterval = Number.isFinite(Number(patch.intervalSec))
+    ? Math.max(20, Math.min(600, Math.floor(Number(patch.intervalSec))))
+    : cur.intervalSec;
+  const nextLastTick = patch.lastTickAt !== undefined ? patch.lastTickAt : cur.lastTickAt;
+  const nextLastActor = typeof patch.lastActor === 'string' ? patch.lastActor : cur.lastActor;
+  const nextLastModel = typeof patch.lastModelUsed === 'string' ? patch.lastModelUsed : cur.lastModelUsed;
+  const nextLastError = typeof patch.lastError === 'string' ? patch.lastError : cur.lastError;
+
+  await sql`
+    UPDATE ai_brain_config
+    SET enabled = ${nextEnabled},
+        base_url = ${nextBaseUrl},
+        api_key = ${nextApiKey},
+        model = ${nextModel},
+        interval_sec = ${nextInterval},
+        last_tick_at = ${nextLastTick},
+        last_actor = ${nextLastActor},
+        last_model_used = ${nextLastModel},
+        last_error = ${nextLastError},
+        updated_at = ${nowIso()}
+    WHERE id = 1
+  `;
+  return getAiBrainConfig();
 }

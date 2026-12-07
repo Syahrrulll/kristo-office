@@ -13,6 +13,7 @@ import {
   findActiveMuseSession,
   getAccountsSecurityInfo,
   getActivePairingCodes,
+  getAiBrainConfig,
   getFullState,
   getMuseTokensInfo,
   getPreviewSnapshot,
@@ -29,6 +30,7 @@ import {
   touchSession,
   touchTaskUpdatedAt,
   updateAgentProfile,
+  updateAiBrainConfig,
   updateFinanceRecord,
   updateServerStatusRecord,
   updateTaskRecord,
@@ -36,6 +38,7 @@ import {
   updateUserPassword,
   verifyPassword,
 } from './pg-db.js';
+import { request9RouterDecision } from './ai-brain.js';
 
 const COLUMN_LABELS = {
   antrean: 'Antrean',
@@ -46,7 +49,7 @@ const COLUMN_LABELS = {
 const VALID_COLUMNS = new Set(['antrean', 'dikerjakan', 'selesai']);
 const VALID_CATEGORIES = new Set(['jasa-web', 'pr-social', 'proyek-baru']);
 const VALID_PRIORITIES = new Set(['tinggi', 'sedang', 'rendah']);
-const VALID_OWNERS = new Set(['priz', 'zutta']);
+const VALID_OWNERS = new Set(['priz', 'zutta', 'rpgbot']);
 const VALID_STATUSES = new Set(['active', 'waiting', 'offline']);
 const VALID_ACTIVITIES = new Set([
   'auto',
@@ -107,36 +110,24 @@ function buildWorldSnapshot(state, viewerUsername) {
 
   const you = state.profiles.find((p) => p.username === viewerUsername) || null;
   const teammate = state.profiles.find((p) => p.username !== viewerUsername) || null;
+  const allAgents = state.profiles.map((p) => ({
+    username: p.username,
+    name: p.name,
+    title: p.title,
+    isConnected: p.isConnected,
+    status: p.status,
+    activity: p.activity,
+    activityLabel: ACTIVITY_LABELS[p.activity] || p.activity,
+    thought: p.thought || '',
+    actionSource: p.actionSource || 'auto',
+    currentTask: p.currentTask,
+  }));
 
   return {
     witaClock: `${String(witaHour).padStart(2, '0')}:${witaMin} WITA (${phase})`,
-    you: you
-      ? {
-          username: you.username,
-          name: you.name,
-          title: you.title,
-          isConnected: you.isConnected,
-          status: you.status,
-          activity: you.activity,
-          activityLabel: ACTIVITY_LABELS[you.activity] || you.activity,
-          thought: you.thought || '',
-          actionSource: you.actionSource || 'auto',
-          currentTask: you.currentTask,
-        }
-      : null,
-    teammate: teammate
-      ? {
-          username: teammate.username,
-          name: teammate.name,
-          title: teammate.title,
-          isConnected: teammate.isConnected,
-          status: teammate.status,
-          activity: teammate.activity,
-          activityLabel: ACTIVITY_LABELS[teammate.activity] || teammate.activity,
-          thought: teammate.thought || '',
-          currentTask: teammate.currentTask,
-        }
-      : null,
+    you: you ? allAgents.find((a) => a.username === you.username) : null,
+    teammate: teammate ? allAgents.find((a) => a.username === teammate.username) : null,
+    allAgents,
     mochiCat: 'Mochi (kucing ginger kantor) aktif jalan-jalan & tidur santai di sekitar karpet studio, Lounge, dan Balkon.',
     availableActions: OFFICE_ROOM_CATALOG,
     activeTasks: state.tasks
@@ -453,7 +444,7 @@ export function createVercelApp() {
     '/api/avatars/:username',
     asyncHandler(async (req, res) => {
       const target = String(req.params.username || '').toLowerCase();
-      if (!['kristo', 'priz', 'zutta'].includes(target)) {
+      if (!['kristo', 'priz', 'zutta', 'rpgbot'].includes(target)) {
         return res.status(404).end();
       }
       const dataUrl = await getUserAvatarData(target);
@@ -863,6 +854,117 @@ export function createVercelApp() {
     })
   );
 
+  // --- 9ROUTER AI BRAIN CONFIG & ON-DEMAND TICK ---
+  app.get(
+    '/api/ai/config',
+    requireAuth,
+    asyncHandler(async (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ ok: true, config: await getAiBrainConfig() });
+    })
+  );
+
+  app.patch(
+    '/api/ai/config',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      if (req.auth.user.role !== 'owner') {
+        return res.status(403).json({ error: 'Hanya Kristo yang dapat mengubah konfigurasi 9Router AI.' });
+      }
+      const next = await updateAiBrainConfig(req.body || {});
+      res.json({ ok: true, config: next });
+    })
+  );
+
+  app.post(
+    '/api/ai/tick',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const cfg = await getAiBrainConfig({ includeSecret: true });
+      const targetUsername = VALID_OWNERS.has(req.body?.username) ? req.body.username : 'rpgbot';
+      const baseUrl =
+        (typeof req.body?.baseUrl === 'string' && req.body.baseUrl.trim()) ||
+        process.env.ROUTER9_URL ||
+        cfg.baseUrl;
+      const apiKey =
+        (typeof req.body?.apiKey === 'string' && req.body.apiKey.trim()) ||
+        process.env.ROUTER9_API_KEY ||
+        cfg.apiKey;
+      const model =
+        (typeof req.body?.model === 'string' && req.body.model.trim()) ||
+        process.env.ROUTER9_MODEL ||
+        cfg.model ||
+        'BOT_WA_Kristo';
+
+      const state = await getFullState();
+      const world = buildWorldSnapshot(state, targetUsername);
+
+      const decision = await request9RouterDecision({
+        baseUrl,
+        apiKey,
+        model,
+        agentUsername: targetUsername,
+        world,
+      });
+
+      if (!decision.ok) {
+        await updateAiBrainConfig({
+          lastError: decision.error,
+          lastTickAt: nowIso(),
+          lastActor: targetUsername,
+        });
+        return res.status(502).json({
+          ok: false,
+          error: decision.error,
+          hint: 'Pastikan Tailscale aktif ke 100.110.54.0:20128 atau jalankan npm run ai:brain di laptop / viperwin.',
+          config: await getAiBrainConfig(),
+        });
+      }
+
+      const activeMuse = await findActiveMuseSession(targetUsername);
+      if (activeMuse) {
+        await touchSession(activeMuse.token);
+      } else if (targetUsername === 'rpgbot') {
+        await createSession('rpgbot', 'muse', `9Router (${decision.usedModel})`);
+      }
+
+      await updateAgentProfile(
+        targetUsername,
+        {
+          status: 'active',
+          activity: decision.action,
+          thought: decision.thought,
+          durationMinutes: 15,
+          lastActiveAt: nowIso(),
+        },
+        { fromAi: true }
+      );
+
+      if (decision.logToFeed) {
+        const u = await getUserByUsername(targetUsername);
+        if (u) {
+          const actLabel = ACTIVITY_LABELS[decision.action] || decision.action;
+          await addActivity(u.name, u.role, `${actLabel} — "${decision.thought}"`, 'work');
+        }
+      }
+
+      await updateAiBrainConfig({
+        lastTickAt: nowIso(),
+        lastActor: targetUsername,
+        lastModelUsed: decision.usedModel,
+        lastError: '',
+      });
+
+      res.json({
+        ok: true,
+        actor: targetUsername,
+        decision,
+        config: await getAiBrainConfig(),
+        state: await getFullState(),
+      });
+    })
+  );
+
   app.post(
     '/api/muse/logout',
     requireAuth,
@@ -996,7 +1098,7 @@ export function createVercelApp() {
     requireAuth,
     asyncHandler(async (req, res) => {
       const target = String(req.params.username).toLowerCase();
-      if (!['kristo', 'priz', 'zutta'].includes(target)) {
+      if (!['kristo', 'priz', 'zutta', 'rpgbot'].includes(target)) {
         return res.status(404).json({ error: 'Karakter tidak ditemukan.' });
       }
       if (req.auth.user.role !== 'owner' && req.auth.user.username !== target) {
@@ -1038,7 +1140,7 @@ export function createVercelApp() {
     requireAuth,
     asyncHandler(async (req, res) => {
       const target = String(req.params.username).toLowerCase();
-      if (!['kristo', 'priz', 'zutta'].includes(target)) {
+      if (!['kristo', 'priz', 'zutta', 'rpgbot'].includes(target)) {
         return res.status(404).json({ error: 'Karakter tidak ditemukan.' });
       }
       if (req.auth.user.role !== 'owner' && req.auth.user.username !== target) {

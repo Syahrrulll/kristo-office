@@ -311,4 +311,42 @@ export const officeApi = {
       method: 'DELETE',
     });
   },
+
+  getAiConfig(): Promise<{ ok: boolean; config: import('../types').AiBrainConfig }> {
+    return apiFetch('/api/ai/config');
+  },
+
+  updateAiConfig(patch: {
+    enabled?: boolean;
+    baseUrl?: string;
+    apiKey?: string;
+    clearApiKey?: boolean;
+    model?: string;
+    intervalSec?: number;
+  }): Promise<{ ok: boolean; config: import('../types').AiBrainConfig }> {
+    return apiFetch('/api/ai/config', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  triggerAiTick(payload?: {
+    username?: AgentUsername;
+    baseUrl?: string;
+    apiKey?: string;
+    model?: string;
+  }): Promise<{
+    ok: boolean;
+    actor?: string;
+    decision?: { action: string; thought: string; usedModel: string };
+    error?: string;
+    hint?: string;
+    config?: import('../types').AiBrainConfig;
+    state?: OfficeState;
+  }> {
+    return apiFetch('/api/ai/tick', {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    });
+  },
 };

@@ -175,6 +175,46 @@ export function initSchema() {
     db.exec(`ALTER TABLE agent_profiles ADD COLUMN action_until TEXT;`);
   }
 
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_brain_config (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      enabled INTEGER NOT NULL DEFAULT 1,
+      base_url TEXT NOT NULL DEFAULT 'http://100.110.54.0:20128/v1',
+      api_key TEXT NOT NULL DEFAULT '',
+      model TEXT NOT NULL DEFAULT 'BOT_WA_Kristo',
+      interval_sec INTEGER NOT NULL DEFAULT 60,
+      last_tick_at TEXT,
+      last_actor TEXT NOT NULL DEFAULT '',
+      last_model_used TEXT NOT NULL DEFAULT '',
+      last_error TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
+  `);
+
+  const aiCfgExists = db.prepare('SELECT COUNT(*) AS count FROM ai_brain_config').get().count;
+  if (aiCfgExists === 0) {
+    db.prepare(`
+      INSERT INTO ai_brain_config (id, enabled, base_url, api_key, model, interval_sec, updated_at)
+      VALUES (1, 1, 'http://100.110.54.0:20128/v1', '', 'BOT_WA_Kristo', 60, ?)
+    `).run(nowIso());
+  }
+
+  // Ensure 3rd character (Bot RPG · 9Router) exists on both fresh and existing SQLite DBs
+  const hasRpg = db.prepare(`SELECT 1 FROM users WHERE username = 'rpgbot'`).get();
+  if (!hasRpg) {
+    db.prepare(`
+      INSERT INTO users (username, name, role, title, password_hash, muse_token, password_changed, created_at)
+      VALUES ('rpgbot', 'Bot RPG', 'rpg', 'AI Guild · 9Router', ?, ?, 0, ?)
+    `).run(hashPassword(process.env.RPGBOT_PASSWORD || 'rpgbot123'), generateMuseSecret('rpgbot'), nowIso());
+  }
+  const hasRpgProf = db.prepare(`SELECT 1 FROM agent_profiles WHERE username = 'rpgbot'`).get();
+  if (!hasRpgProf) {
+    db.prepare(`
+      INSERT INTO agent_profiles (username, status, activity, thought, action_source, current_task, last_completed, desk_note, last_active_at)
+      VALUES ('rpgbot', 'offline', 'gaming', '', 'auto', 'Nongkrong di Gaming Pod & jagain guild RPG', 'Setup koneksi 9Router (BOT_WA_Kristo)', 'Bot RPG dari proyek Bot_WA (9Router Tailscale 100.110.54.0:20128).', ?)
+    `).run(nowIso());
+  }
+
   const taskCols = db.prepare(`PRAGMA table_info(tasks)`).all();
   if (!taskCols.some((c) => c.name === 'priority')) {
     db.exec(`ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'sedang';`);
@@ -578,7 +618,7 @@ export function getProfilesSnapshot(liveWsByUser = {}) {
            p.current_task, p.last_completed, p.desk_note, p.last_active_at
     FROM agent_profiles p
     JOIN users u ON u.username = p.username
-    ORDER BY CASE u.username WHEN 'priz' THEN 1 WHEN 'zutta' THEN 2 ELSE 3 END
+    ORDER BY CASE u.username WHEN 'priz' THEN 1 WHEN 'zutta' THEN 2 WHEN 'rpgbot' THEN 3 ELSE 4 END
   `).all();
 
   return rows.map((r) => {
@@ -947,7 +987,7 @@ export function getMuseTokensInfo() {
   const rows = db.prepare(`
     SELECT username, name, role, title, muse_token
     FROM users
-    ORDER BY CASE username WHEN 'priz' THEN 1 WHEN 'zutta' THEN 2 WHEN 'kristo' THEN 3 ELSE 4 END
+    ORDER BY CASE username WHEN 'priz' THEN 1 WHEN 'zutta' THEN 2 WHEN 'rpgbot' THEN 3 WHEN 'kristo' THEN 4 ELSE 5 END
   `).all();
   return rows.map((r) => ({
     username: r.username,
@@ -956,6 +996,81 @@ export function getMuseTokensInfo() {
     title: r.title,
     museToken: r.muse_token,
   }));
+}
+
+export function getAiBrainConfig({ includeSecret = false } = {}) {
+  const row = db.prepare('SELECT * FROM ai_brain_config WHERE id = 1').get();
+  if (!row) {
+    return {
+      enabled: true,
+      baseUrl: 'http://100.110.54.0:20128/v1',
+      hasApiKey: false,
+      apiKeyMasked: '',
+      ...(includeSecret ? { apiKey: '' } : {}),
+      model: 'BOT_WA_Kristo',
+      intervalSec: 60,
+      lastTickAt: null,
+      lastActor: '',
+      lastModelUsed: '',
+      lastError: '',
+    };
+  }
+  const rawKey = row.api_key || '';
+  return {
+    enabled: Boolean(row.enabled),
+    baseUrl: row.base_url || 'http://100.110.54.0:20128/v1',
+    hasApiKey: Boolean(rawKey),
+    apiKeyMasked: rawKey ? `${rawKey.slice(0, 10)}••••••${rawKey.slice(-4)}` : '',
+    ...(includeSecret ? { apiKey: rawKey } : {}),
+    model: row.model || 'BOT_WA_Kristo',
+    intervalSec: Number(row.interval_sec) || 60,
+    lastTickAt: row.last_tick_at || null,
+    lastActor: row.last_actor || '',
+    lastModelUsed: row.last_model_used || '',
+    lastError: row.last_error || '',
+  };
+}
+
+export function updateAiBrainConfig(patch = {}) {
+  const cur = getAiBrainConfig({ includeSecret: true });
+  const nextEnabled = typeof patch.enabled === 'boolean' ? (patch.enabled ? 1 : 0) : cur.enabled ? 1 : 0;
+  const nextBaseUrl =
+    typeof patch.baseUrl === 'string' && patch.baseUrl.trim()
+      ? patch.baseUrl.trim().replace(/\/+$/, '')
+      : cur.baseUrl;
+  const nextApiKey =
+    typeof patch.apiKey === 'string' && patch.apiKey.trim()
+      ? patch.apiKey.trim()
+      : patch.clearApiKey
+      ? ''
+      : cur.apiKey;
+  const nextModel =
+    typeof patch.model === 'string' && patch.model.trim() ? patch.model.trim() : cur.model;
+  const nextInterval = Number.isFinite(Number(patch.intervalSec))
+    ? Math.max(20, Math.min(600, Math.floor(Number(patch.intervalSec))))
+    : cur.intervalSec;
+  const nextLastTick = patch.lastTickAt !== undefined ? patch.lastTickAt : cur.lastTickAt;
+  const nextLastActor = typeof patch.lastActor === 'string' ? patch.lastActor : cur.lastActor;
+  const nextLastModel = typeof patch.lastModelUsed === 'string' ? patch.lastModelUsed : cur.lastModelUsed;
+  const nextLastError = typeof patch.lastError === 'string' ? patch.lastError : cur.lastError;
+
+  db.prepare(`
+    UPDATE ai_brain_config
+    SET enabled = ?, base_url = ?, api_key = ?, model = ?, interval_sec = ?, last_tick_at = ?, last_actor = ?, last_model_used = ?, last_error = ?, updated_at = ?
+    WHERE id = 1
+  `).run(
+    nextEnabled,
+    nextBaseUrl,
+    nextApiKey,
+    nextModel,
+    nextInterval,
+    nextLastTick,
+    nextLastActor,
+    nextLastModel,
+    nextLastError,
+    nowIso()
+  );
+  return getAiBrainConfig();
 }
 
 initSchema();

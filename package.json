@@ -10,7 +10,8 @@
     "build": "npm --prefix client run build",
     "start": "npm --prefix server run start",
     "muse:priz": "node scripts/muse-client.mjs priz",
-    "muse:zutta": "node scripts/muse-client.mjs zutta"
+    "muse:zutta": "node scripts/muse-client.mjs zutta",
+    "ai:brain": "node scripts/9router-office-brain.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

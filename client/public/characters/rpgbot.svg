@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1a0b14"/>
+      <stop offset="55%" stop-color="#3b0f26"/>
+      <stop offset="100%" stop-color="#0f0a12"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="44" fill="url(#bg)"/>
+  <circle cx="128" cy="108" r="76" fill="#be123c" opacity="0.18"/>
+  <!-- Hood & Shoulders -->
+  <path d="M44 256 C48 188 82 168 128 168 C174 168 208 188 212 256 Z" fill="#5b1530" stroke="#f59e0b" stroke-width="3"/>
+  <path d="M98 176 L128 216 L158 176" fill="none" stroke="url(#gold)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- RPG Hooded Head -->
+  <path d="M68 126 C68 72 92 48 128 48 C164 48 188 72 188 126 C188 156 164 174 128 174 C92 174 68 156 68 126 Z" fill="#4c1028" stroke="#d97706" stroke-width="3"/>
+  <!-- Face Shadow -->
+  <ellipse cx="128" cy="118" rx="44" ry="42" fill="#180c14"/>
+  <!-- Glowing Amber RPG Visor / Eyes -->
+  <rect x="92" y="106" width="72" height="20" rx="10" fill="#27121f" stroke="#fbbf24" stroke-width="2.5"/>
+  <rect x="103" y="112" width="16" height="8" rx="4" fill="#fde047"/>
+  <rect x="137" y="112" width="16" height="8" rx="4" fill="#fde047"/>
+  <!-- Little smirking grin -->
+  <path d="M116 142 Q128 148 142 140" fill="none" stroke="#f5c372" stroke-width="3" stroke-linecap="round"/>
+  <!-- RPG Guild Crown Emblem -->
+  <polygon points="116,58 128,42 140,58 128,66" fill="url(#gold)"/>
+</svg>

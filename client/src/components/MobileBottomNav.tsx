@@ -6,6 +6,7 @@ interface MobileBottomNavProps {
   activeTab: MobileTab;
   onChange: (tab: MobileTab) => void;
   liveCount: number;
+  totalCount?: number;
   taskCount: number;
 }
 
@@ -13,11 +14,12 @@ export function MobileBottomNav({
   activeTab,
   onChange,
   liveCount,
+  totalCount = 3,
   taskCount,
 }: MobileBottomNavProps) {
   const items: { id: MobileTab; label: string; icon: typeof Box; badge?: string }[] = [
     { id: 'studio', label: '3D Kantor', icon: Box },
-    { id: 'team', label: 'Tim', icon: Users, badge: `${liveCount}/2` },
+    { id: 'team', label: 'Tim', icon: Users, badge: `${liveCount}/${totalCount}` },
     { id: 'tasks', label: 'Tugas', icon: KanbanSquare, badge: String(taskCount) },
     { id: 'feed', label: 'Feed', icon: Activity },
   ];

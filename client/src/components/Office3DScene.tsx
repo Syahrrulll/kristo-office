@@ -54,6 +54,7 @@ export type CameraPreset =
   | 'overview'
   | 'priz'
   | 'zutta'
+  | 'rpgbot'
   | 'meeting'
   | 'lounge'
   | 'rest'
@@ -126,6 +127,7 @@ const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target
   overview: { pos: [0.5, 8.6, 13.8], target: [0.0, 0.8, -0.4] },
   priz: { pos: [-1.1, 2.35, 0.25], target: [-2.55, 1.15, -3.55] },
   zutta: { pos: [1.1, 2.35, 0.25], target: [2.55, 1.15, -3.55] },
+  rpgbot: { pos: [3.65, 2.25, 2.35], target: [2.15, 0.85, 5.45] },
   meeting: { pos: [-4.4, 3.0, -0.6], target: [-8.4, 1.05, -4.3] },
   lounge: { pos: [-4.2, 2.65, 7.2], target: [-8.6, 0.8, 3.55] },
   rest: { pos: [0.6, 3.1, 1.6], target: [0.3, 0.65, 5.85] },
@@ -894,6 +896,221 @@ function buildWorkstationAndCharacter(
   };
 }
 
+/**
+ * 3rd Living 3D Character: Bot RPG (9Router AI Guild — Crimson-Obsidian Hoodie + Gold Visor)
+ * Home station: Gaming & Arcade Pod ([+2.15, 0, +5.38]), roams freely across all 7 rooms!
+ */
+function buildRpgBotCharacter(scene: THREE.Scene): CharacterRig {
+  const homePos = new THREE.Vector3(2.15, 0, 5.38);
+  const root = new THREE.Group();
+  root.position.copy(homePos);
+  scene.add(root);
+
+  const hitGroup = new THREE.Group();
+  hitGroup.userData.agent = 'rpgbot';
+  root.add(hitGroup);
+
+  const chairGroup = new THREE.Group();
+  root.add(chairGroup);
+
+  const solidMaterials: THREE.MeshStandardMaterial[] = [];
+  const trackMat = (mat: THREE.MeshStandardMaterial) => {
+    solidMaterials.push(mat);
+    return mat;
+  };
+
+  const auraRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.75, 0.84, 40),
+    new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.25, side: THREE.DoubleSide })
+  );
+  auraRing.rotation.x = -Math.PI / 2;
+  auraRing.position.set(0, 0.025, 0);
+  root.add(auraRing);
+
+  const spawnBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.5, 0.65, 2.2, 24, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
+  );
+  spawnBeam.position.set(0, 1.1, 0);
+  root.add(spawnBeam);
+
+  const actorRoot = new THREE.Group();
+  actorRoot.position.copy(homePos);
+  actorRoot.userData.agent = 'rpgbot';
+  scene.add(actorRoot);
+
+  const hipsGroup = new THREE.Group();
+  hipsGroup.position.set(0, 0.52, 0);
+  actorRoot.add(hipsGroup);
+
+  const bodyGroup = new THREE.Group();
+  hipsGroup.add(bodyGroup);
+
+  const skinMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe2b698, roughness: 0.48 }));
+  const hoodieMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6b1434, roughness: 0.48, metalness: 0.12 }));
+  const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.3, metalness: 0.72 }));
+  const pantsMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x18151f, roughness: 0.65 }));
+  const shoeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.4 }));
+  const hoodBackMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4c0d24, roughness: 0.55 }));
+
+  const buildLeg = (side: -1 | 1) => {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.12, 0.02, 0);
+    hipsGroup.add(hip);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.074, 0.25, 6, 12), pantsMat);
+    thigh.position.set(0, -0.17, 0);
+    thigh.castShadow = true;
+    hip.add(thigh);
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.34, 0);
+    hip.add(knee);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.26, 6, 12), pantsMat);
+    shin.position.set(0, -0.16, 0);
+    shin.castShadow = true;
+    knee.add(shin);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.2), shoeMat);
+    shoe.position.set(0, -0.34, 0.045);
+    knee.add(shoe);
+    return { hip, knee };
+  };
+  const leftLeg = buildLeg(-1);
+  const rightLeg = buildLeg(1);
+
+  const torsoMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.185, 0.3, 8, 16), hoodieMat);
+  torsoMesh.position.y = 0.31;
+  torsoMesh.scale.set(1.12, 1.0, 0.78);
+  torsoMesh.castShadow = true;
+  bodyGroup.add(torsoMesh);
+
+  // Gold RPG Guild chest emblem
+  const emblem = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), goldMat);
+  emblem.position.set(0, 0.36, 0.15);
+  bodyGroup.add(emblem);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.66, 0);
+  bodyGroup.add(headGroup);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 18, 18), skinMat);
+  head.position.y = 0.13;
+  head.castShadow = true;
+  headGroup.add(head);
+
+  // RPG Hood shell around head
+  const hood = new THREE.Mesh(new THREE.SphereGeometry(0.175, 16, 16, 0, Math.PI * 2, 0, Math.PI * 0.72), hoodBackMat);
+  hood.position.set(0, 0.14, -0.02);
+  hood.rotation.x = -0.32;
+  headGroup.add(hood);
+
+  // Glowing Amber Cyber-RPG Visor
+  const visor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 0.065, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x1c0d16, roughness: 0.2, metalness: 0.8 })
+  );
+  visor.position.set(0, 0.145, 0.13);
+  headGroup.add(visor);
+
+  const eyes: THREE.Mesh[] = [];
+  for (const ex of [-0.052, 0.052]) {
+    const eye = new THREE.Mesh(
+      new THREE.BoxGeometry(0.048, 0.024, 0.015),
+      new THREE.MeshBasicMaterial({ color: 0xfde047 })
+    );
+    eye.position.set(ex, 0.145, 0.16);
+    headGroup.add(eye);
+    eyes.push(eye);
+  }
+
+  const buildArm = (side: -1 | 1) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.24, 0.46, 0.02);
+    bodyGroup.add(shoulder);
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.2, 6, 10), hoodieMat);
+    upper.position.set(0, -0.12, 0.04);
+    upper.rotation.x = -0.35;
+    upper.castShadow = true;
+    shoulder.add(upper);
+    const forearm = new THREE.Group();
+    forearm.position.set(0, -0.22, 0.1);
+    shoulder.add(forearm);
+    const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.046, 0.2, 6, 10), hoodieMat);
+    lower.rotation.x = Math.PI / 2 - 0.15;
+    lower.position.set(0, -0.02, 0.14);
+    forearm.add(lower);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 10), skinMat);
+    hand.position.set(0, -0.04, 0.27);
+    forearm.add(hand);
+    return { shoulder, forearm };
+  };
+  const leftArm = buildArm(-1);
+  const rightArm = buildArm(1);
+
+  const heldCup = new THREE.Group();
+  heldCup.position.set(0, -0.02, 0.3);
+  heldCup.visible = false;
+  rightArm.forearm.add(heldCup);
+  heldCup.add(
+    new THREE.Mesh(
+      new THREE.CylinderGeometry(0.044, 0.038, 0.09, 12),
+      new THREE.MeshStandardMaterial({ color: 0xf4f4f5, roughness: 0.25 })
+    )
+  );
+
+  const heldRemote = new THREE.Mesh(
+    new THREE.BoxGeometry(0.11, 0.024, 0.065),
+    new THREE.MeshStandardMaterial({ color: 0x181822, roughness: 0.3, metalness: 0.7 })
+  );
+  heldRemote.position.set(0, -0.03, 0.3);
+  heldRemote.visible = false;
+  rightArm.forearm.add(heldRemote);
+
+  // Dummy lights & canvas to satisfy CharacterRig cleanly
+  const monitorLight = new THREE.PointLight(0xf43f5e, 0, 1);
+  const deskLampLight = new THREE.PointLight(0xfbbf24, 0, 1);
+  const screenCanvas = document.createElement('canvas');
+  screenCanvas.width = 4;
+  screenCanvas.height = 4;
+  const screenTex = new THREE.CanvasTexture(screenCanvas);
+
+  return {
+    root,
+    chairGroup,
+    actorRoot,
+    hipsGroup,
+    bodyGroup,
+    torsoMesh,
+    headGroup,
+    eyes,
+    leftHip: leftLeg.hip,
+    rightHip: rightLeg.hip,
+    leftKnee: leftLeg.knee,
+    rightKnee: rightLeg.knee,
+    leftShoulder: leftArm.shoulder,
+    rightShoulder: rightArm.shoulder,
+    leftForearm: leftArm.forearm,
+    rightForearm: rightArm.forearm,
+    heldCup,
+    heldRemote,
+    monitorLight,
+    deskLampLight,
+    auraRing,
+    spawnBeam,
+    pcFans: [],
+    steamPuffs: [],
+    screenCanvas,
+    screenTex,
+    solidMaterials,
+    presenceLevel: 0.65,
+    anchorWorldPos: new THREE.Vector3(),
+    hitGroup,
+    deskSeatPos: homePos.clone(),
+    deskSeatRotY: 0,
+    walkPhase: 0,
+    roamIndex: 0,
+    roamPause: 0,
+  };
+}
+
 export function Office3DScene({
   profiles,
   tasks,
@@ -914,8 +1131,8 @@ export function Office3DScene({
   stateRef.current = { profiles, tasks, finance, serverStatus };
   const onPetCatRef = useRef(onPetCat);
   onPetCatRef.current = onPetCat;
-  const idleStartRef = useRef<Record<AgentUsername, number | null>>({ priz: null, zutta: null });
-  const wasWorkingRef = useRef<Record<AgentUsername, boolean>>({ priz: false, zutta: false });
+  const idleStartRef = useRef<Record<AgentUsername, number | null>>({ priz: null, zutta: null, rpgbot: null });
+  const wasWorkingRef = useRef<Record<AgentUsername, boolean>>({ priz: false, zutta: false, rpgbot: false });
 
   const [isFullscreen3D, setIsFullscreen3D] = useState(false);
   const [autoOrbit, setAutoOrbit] = useState(false);
@@ -925,10 +1142,12 @@ export function Office3DScene({
   const [liveActivities, setLiveActivities] = useState<Record<AgentUsername, ResolvedActivity>>({
     priz: 'sofa_tv',
     zutta: 'gaming',
+    rpgbot: 'gaming',
   });
   const liveActivitiesRef = useRef<Record<AgentUsername, ResolvedActivity>>({
     priz: 'sofa_tv',
     zutta: 'gaming',
+    rpgbot: 'gaming',
   });
 
   const toggleFullscreen3D = () => {
@@ -990,10 +1209,12 @@ export function Office3DScene({
   const [anchors, setAnchors] = useState<{
     priz: ScreenAnchor;
     zutta: ScreenAnchor;
+    rpgbot: ScreenAnchor;
     server: ScreenAnchor;
   }>({
     priz: { x: 0, y: 0, visible: false },
     zutta: { x: 0, y: 0, visible: false },
+    rpgbot: { x: 0, y: 0, visible: false },
     server: { x: 0, y: 0, visible: false },
   });
 
@@ -1394,6 +1615,7 @@ export function Office3DScene({
 
     const prizRig = buildWorkstationAndCharacter(scene, 'priz', [-2.55, 0, -3.55], 0.16);
     const zuttaRig = buildWorkstationAndCharacter(scene, 'zutta', [2.55, 0, -3.55], -0.16);
+    const rpgRig = buildRpgBotCharacter(scene);
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -1405,13 +1627,25 @@ export function Office3DScene({
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(
-        [prizRig.hitGroup, zuttaRig.hitGroup, prizRig.actorRoot, zuttaRig.actorRoot, catRig.hitGroup],
+        [
+          prizRig.hitGroup,
+          zuttaRig.hitGroup,
+          rpgRig.hitGroup,
+          prizRig.actorRoot,
+          zuttaRig.actorRoot,
+          rpgRig.actorRoot,
+          catRig.hitGroup,
+        ],
         true
       );
       if (hits.length === 0) return null;
       let curr: THREE.Object3D | null = hits[0].object;
       while (curr) {
-        if (curr.userData?.agent === 'priz' || curr.userData?.agent === 'zutta') {
+        if (
+          curr.userData?.agent === 'priz' ||
+          curr.userData?.agent === 'zutta' ||
+          curr.userData?.agent === 'rpgbot'
+        ) {
           return curr.userData.agent;
         }
         if (curr.userData?.cat === 'mochi') {
@@ -1424,7 +1658,7 @@ export function Office3DScene({
 
     const handlePointerMove = (e: PointerEvent) => {
       const picked = pickTarget(e.clientX, e.clientY);
-      setHoveredAgent(picked === 'priz' || picked === 'zutta' ? picked : null);
+      setHoveredAgent(picked === 'priz' || picked === 'zutta' || picked === 'rpgbot' ? picked : null);
       renderer.domElement.style.cursor = picked ? 'pointer' : 'grab';
     };
 
@@ -1983,20 +2217,27 @@ export function Office3DScene({
         stateRef.current;
       const prizProf = curProfiles.find((p) => p.username === 'priz');
       const zuttaProf = curProfiles.find((p) => p.username === 'zutta');
+      const rpgProf = curProfiles.find((p) => p.username === 'rpgbot');
 
       const prizIdleSec = getIdleElapsed('priz', prizProf, t);
       const zuttaIdleSec = getIdleElapsed('zutta', zuttaProf, t);
+      const rpgIdleSec = getIdleElapsed('rpgbot', rpgProf, t);
 
       const prizExpected = resolveEffectiveActivity(prizProf, 'priz', t, prizIdleSec);
       const zuttaExpected = resolveEffectiveActivity(zuttaProf, 'zutta', t, zuttaIdleSec);
 
       const prizAct = animateCharacter(prizRig, 'priz', prizProf, zuttaExpected, prizIdleSec, t, dt);
       const zuttaAct = animateCharacter(zuttaRig, 'zutta', zuttaProf, prizExpected, zuttaIdleSec, t, dt);
+      const rpgAct = animateCharacter(rpgRig, 'rpgbot', rpgProf, prizExpected, rpgIdleSec, t, dt);
       animateCat(catRig, t, dt);
 
-      if (liveActivitiesRef.current.priz !== prizAct || liveActivitiesRef.current.zutta !== zuttaAct) {
-        liveActivitiesRef.current = { priz: prizAct, zutta: zuttaAct };
-        setLiveActivities({ priz: prizAct, zutta: zuttaAct });
+      if (
+        liveActivitiesRef.current.priz !== prizAct ||
+        liveActivitiesRef.current.zutta !== zuttaAct ||
+        liveActivitiesRef.current.rpgbot !== rpgAct
+      ) {
+        liveActivitiesRef.current = { priz: prizAct, zutta: zuttaAct, rpgbot: rpgAct };
+        setLiveActivities({ priz: prizAct, zutta: zuttaAct, rpgbot: rpgAct });
       }
 
       // Animate Coffee Bar espresso machine steam continuously
@@ -2008,10 +2249,14 @@ export function Office3DScene({
       });
 
       const tvWatching =
-        prizAct === 'sofa_tv' || zuttaAct === 'sofa_tv' || prizAct === 'lying' || zuttaAct === 'lying';
+        prizAct === 'sofa_tv' ||
+        zuttaAct === 'sofa_tv' ||
+        rpgAct === 'sofa_tv' ||
+        prizAct === 'lying' ||
+        zuttaAct === 'lying';
       loungeHandles.tvLight.intensity = tvWatching ? 1.45 + Math.sin(t * 2.2) * 0.25 : 0.25;
 
-      const isGamingActive = prizAct === 'gaming' || zuttaAct === 'gaming';
+      const isGamingActive = prizAct === 'gaming' || zuttaAct === 'gaming' || rpgAct === 'gaming';
       extraRooms.gamingLight.intensity = isGamingActive ? 1.65 + Math.sin(t * 3.5) * 0.3 : 0.45;
 
       // Soft warm twinkle on balcony fairy bulbs
@@ -2057,12 +2302,16 @@ export function Office3DScene({
         zuttaRig.anchorWorldPos.copy(zuttaRig.actorRoot.position);
         zuttaRig.anchorWorldPos.y += zuttaAct === 'lying' ? 1.05 : 1.78;
 
+        rpgRig.anchorWorldPos.copy(rpgRig.actorRoot.position);
+        rpgRig.anchorWorldPos.y += rpgAct === 'lying' ? 1.05 : 1.78;
+
         // Place Server Downloader badge cleanly above the primary rack in the Glass Server Lab
         const serverWorldPos = new THREE.Vector3(8.85, 2.55, -6.15);
 
         setAnchors({
           priz: projectToScreen(prizRig.anchorWorldPos),
           zutta: projectToScreen(zuttaRig.anchorWorldPos),
+          rpgbot: projectToScreen(rpgRig.anchorWorldPos),
           server: projectToScreen(serverWorldPos),
         });
       }
@@ -2087,6 +2336,7 @@ export function Office3DScene({
       extraRooms.gamingTex.dispose();
       prizRig.screenTex.dispose();
       zuttaRig.screenTex.dispose();
+      rpgRig.screenTex.dispose();
       envTarget.dispose();
       pmrem.dispose();
       renderer.dispose();
@@ -2098,6 +2348,7 @@ export function Office3DScene({
 
   const prizProfile = profiles.find((p) => p.username === 'priz');
   const zuttaProfile = profiles.find((p) => p.username === 'zutta');
+  const rpgProfile = profiles.find((p) => p.username === 'rpgbot');
 
   const renderFloatingAgentBubble = (
     profile: AgentProfile | undefined,
@@ -2197,6 +2448,7 @@ export function Office3DScene({
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         {renderFloatingAgentBubble(prizProfile, anchors.priz, 'priz')}
         {renderFloatingAgentBubble(zuttaProfile, anchors.zutta, 'zutta')}
+        {renderFloatingAgentBubble(rpgProfile, anchors.rpgbot, 'rpgbot')}
 
         {anchors.server.visible && (
           <div
@@ -2235,6 +2487,7 @@ export function Office3DScene({
               { id: 'overview', label: 'Overview' },
               { id: 'priz', label: 'Priz' },
               { id: 'zutta', label: 'Zutta' },
+              { id: 'rpgbot', label: 'Bot RPG' },
               { id: 'meeting', label: 'Meeting' },
               { id: 'lounge', label: 'Lounge' },
               { id: 'rest', label: 'Rest/Game' },
@@ -2355,7 +2608,7 @@ export function Office3DScene({
       {onChangeActivity && (
         <div className="pointer-events-auto absolute bottom-2 right-2 left-2 z-30 flex items-center gap-1.5 rounded-[12px] border border-white/10 bg-[#0c0c10]/88 px-2 py-1.5 backdrop-blur-xl sm:bottom-2.5 sm:right-2.5 sm:left-auto">
           <div className="flex shrink-0 items-center rounded-[8px] border border-white/10 bg-black/50 p-0.5 font-mono text-[10px]">
-            {(['priz', 'zutta'] as const).map((u) => (
+            {(['priz', 'zutta', 'rpgbot'] as const).map((u) => (
               <button
                 key={u}
                 type="button"
@@ -2366,14 +2619,19 @@ export function Office3DScene({
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                {u}
+                {u === 'rpgbot' ? 'RPG' : u}
               </button>
             ))}
           </div>
 
           <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto font-mono text-[9.5px] sm:text-[10px]">
             {ACTIVITY_OPTIONS.map((opt) => {
-              const targetProf = activityAgent === 'priz' ? prizProfile : zuttaProfile;
+              const targetProf =
+                activityAgent === 'priz'
+                  ? prizProfile
+                  : activityAgent === 'zutta'
+                  ? zuttaProfile
+                  : rpgProfile;
               const active = (targetProf?.activity || 'auto') === opt.id;
               return (
                 <button

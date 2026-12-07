@@ -24,6 +24,7 @@ import type {
   AccountSecurityInfo,
   AgentProfile,
   AgentUsername,
+  AiBrainConfig,
   AuthUser,
   DiscordBridgeStatus,
   MuseTokenInfo,
@@ -53,9 +54,14 @@ export function MuseConnectModal({
   onClose,
   onStateChange,
 }: MuseConnectModalProps) {
-  const [tab, setTab] = useState<'tunnel' | 'live' | 'security' | 'discord'>('tunnel');
+  const [tab, setTab] = useState<'tunnel' | 'ai9router' | 'live' | 'security' | 'discord'>('tunnel');
   const [tokens, setTokens] = useState<MuseTokenInfo[]>([]);
   const [securityAccounts, setSecurityAccounts] = useState<AccountSecurityInfo[]>([]);
+  const [aiCfg, setAiCfg] = useState<AiBrainConfig | null>(null);
+  const [aiUrl, setAiUrl] = useState('http://100.110.54.0:20128/v1');
+  const [aiKeyInput, setAiKeyInput] = useState('');
+  const [aiModel, setAiModel] = useState('BOT_WA_Kristo');
+  const [aiInterval, setAiInterval] = useState(60);
   const [activeCodes, setActiveCodes] = useState<
     Record<string, { code: string; expiresAt: string; magicUrl?: string }>
   >({});
@@ -69,6 +75,7 @@ export function MuseConnectModal({
   const [customTasks, setCustomTasks] = useState<Record<AgentUsername, string>>({
     priz: 'Memantau prioritas & arah tim secara live',
     zutta: 'Mengeksekusi batch harian PR.SOCIAL',
+    rpgbot: 'Nongkrong di Gaming Pod & ngobrolin guild RPG',
   });
 
   // Password Change state
@@ -88,13 +95,20 @@ export function MuseConnectModal({
     setLoadingData(true);
     setError(null);
     try {
-      const [tokRes, secRes, codeRes] = await Promise.all([
+      const [tokRes, secRes, codeRes, aiRes] = await Promise.all([
         officeApi.getMuseTokens(),
         officeApi.getSecurityInfo(),
         officeApi.getActivePairingCodes().catch(() => ({ codes: [] })),
+        officeApi.getAiConfig().catch(() => null),
       ]);
       setTokens(tokRes.tokens);
       setSecurityAccounts(secRes.accounts);
+      if (aiRes?.config) {
+        setAiCfg(aiRes.config);
+        setAiUrl(aiRes.config.baseUrl || 'http://100.110.54.0:20128/v1');
+        setAiModel(aiRes.config.model || 'BOT_WA_Kristo');
+        setAiInterval(aiRes.config.intervalSec || 60);
+      }
       const map: Record<string, { code: string; expiresAt: string }> = {};
       for (const c of codeRes.codes) {
         map[c.username] = { code: c.code, expiresAt: c.expiresAt };
@@ -269,6 +283,52 @@ export function MuseConnectModal({
       showTempNotice(`Password akun ${pwTarget} berhasil diperbarui!`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengganti password.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleSaveAiConfig = async () => {
+    setBusyKey('ai-save');
+    setError(null);
+    try {
+      const res = await officeApi.updateAiConfig({
+        enabled: true,
+        baseUrl: aiUrl.trim(),
+        ...(aiKeyInput.trim() ? { apiKey: aiKeyInput.trim() } : {}),
+        model: aiModel.trim() || 'BOT_WA_Kristo',
+        intervalSec: aiInterval,
+      });
+      setAiCfg(res.config);
+      setAiKeyInput('');
+      showTempNotice('Konfigurasi 9Router AI disimpan!');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan konfigurasi 9Router.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleTriggerAiTick = async (who: AgentUsername) => {
+    setBusyKey(`ai-tick-${who}`);
+    setError(null);
+    try {
+      const res = await officeApi.triggerAiTick({
+        username: who,
+        baseUrl: aiUrl.trim() || undefined,
+        ...(aiKeyInput.trim() ? { apiKey: aiKeyInput.trim() } : {}),
+        model: aiModel.trim() || undefined,
+      });
+      if (res.config) setAiCfg(res.config);
+      if (res.state) onStateChange(res.state);
+      if (res.decision) {
+        showTempNotice(
+          `${who === 'rpgbot' ? 'Bot RPG' : who.toUpperCase()} (${res.decision.usedModel}) → "${res.decision.thought}"`
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghubungi 9Router.');
+      await loadAll();
     } finally {
       setBusyKey(null);
     }
@@ -457,6 +517,7 @@ export function MuseConnectModal({
           {(
             [
               { id: 'tunnel', label: 'Tunnel & Kirim ke Muse', icon: Globe },
+              { id: 'ai9router', label: '9Router AI · Bot RPG', icon: Sparkles },
               { id: 'live', label: 'Kontrol Live', icon: Plug },
               { id: 'security', label: `Keamanan${unchangedPasswordCount > 0 ? ` (${unchangedPasswordCount})` : ''}`, icon: ShieldCheck },
               { id: 'discord', label: 'Discord Bridge', icon: MessageSquare },
@@ -807,6 +868,165 @@ export function MuseConnectModal({
               </div>
             </div>
           )}
+
+          {/* TAB 1B: 9ROUTER AI BRAIN & BOT RPG (TAILSCALE 100.110.54.0:20128) */}
+          {tab === 'ai9router' && (() => {
+            const ownerTok = tokens.find((t) => t.username === 'kristo')?.museToken || '<TOKEN_KRISTO>';
+            const laptopCmd = `npm run ai:brain -- --office ${activeBaseHttp} --token ${ownerTok} --router ${aiUrl || 'http://100.110.54.0:20128/v1'} --model ${aiModel || 'BOT_WA_Kristo'}`;
+            const viperwinCmd = `node scripts/9router-office-brain.mjs --office ${activeBaseHttp} --token ${ownerTok} --router http://127.0.0.1:20128/v1 --model ${aiModel || 'BOT_WA_Kristo'}`;
+            return (
+              <div className="space-y-4">
+                <div className="rounded-[14px] border border-amber-400/30 bg-amber-500/[0.08] p-3.5 text-xs leading-relaxed text-amber-100">
+                  <strong>9Router AI Brain (Tailscale viperwin &amp; Bot RPG):</strong> Menggerakkan karakter ke-3{' '}
+                  <strong>Bot RPG</strong> (gaya santai/sarkas khas <span className="font-mono">Bot_WA</span>) dan
+                  otak mandiri Priz/Zutta memakai combo <span className="font-mono text-amber-200">BOT_WA_Kristo</span>{' '}
+                  di <span className="font-mono">100.110.54.0:20128/v1</span>. API key tidak pernah dikirim ke browser.
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                      URL 9Router (Tailscale / Lokal / Proxy)
+                    </label>
+                    <input
+                      type="text"
+                      value={aiUrl}
+                      onChange={(e) => setAiUrl(e.target.value)}
+                      placeholder="http://100.110.54.0:20128/v1"
+                      className="input-glass w-full px-3 py-2 font-mono text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                      Bearer API Key 9Router {aiCfg?.hasApiKey ? `(tersimpan: ${aiCfg.apiKeyMasked})` : '(belum diisi)'}
+                    </label>
+                    <input
+                      type="password"
+                      value={aiKeyInput}
+                      onChange={(e) => setAiKeyInput(e.target.value)}
+                      placeholder="Tempel sk-... dari 9Router (kosongkan jika tidak ganti)"
+                      className="input-glass w-full px-3 py-2 font-mono text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                      Combo / Model Utama
+                    </label>
+                    <input
+                      type="text"
+                      value={aiModel}
+                      onChange={(e) => setAiModel(e.target.value)}
+                      className="input-glass w-full px-3 py-2 font-mono text-xs"
+                    />
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {['BOT_WA_Kristo', 'best-free', 'op-free', 'free-tier'].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setAiModel(m)}
+                          className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] transition ${
+                            aiModel === m ? 'accent-pill text-white' : 'bg-white/[0.05] text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex flex-col justify-between gap-2">
+                    <div className="glass-well rounded-[12px] p-2.5 font-mono text-[10.5px] text-zinc-300">
+                      <div>
+                        Status terakhir:{' '}
+                        <span className={aiCfg?.lastError ? 'text-red-300' : 'text-emerald-300'}>
+                          {aiCfg?.lastModelUsed ? `OK (${aiCfg.lastModelUsed})` : aiCfg?.lastError ? 'Error' : 'Siap'}
+                        </span>
+                      </div>
+                      {aiCfg?.lastError && (
+                        <div className="mt-1 truncate text-[10px] text-red-300" title={aiCfg.lastError}>
+                          {aiCfg.lastError}
+                        </div>
+                      )}
+                    </div>
+                    {isOwner && (
+                      <button
+                        type="button"
+                        disabled={busyKey === 'ai-save'}
+                        onClick={handleSaveAiConfig}
+                        className="btn-purple py-2 text-xs font-semibold"
+                      >
+                        {busyKey === 'ai-save' ? 'Menyimpan...' : 'Simpan Konfigurasi 9Router'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Instant Trigger Buttons */}
+                <div className="rounded-[14px] border border-white/[0.08] bg-black/35 p-3.5">
+                  <span className="label-caps block">Uji Pikir Langsung via Server (jika server terhubung Tailscale)</span>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {(['rpgbot', 'priz', 'zutta'] as const).map((who) => (
+                      <button
+                        key={who}
+                        type="button"
+                        disabled={busyKey === `ai-tick-${who}`}
+                        onClick={() => handleTriggerAiTick(who)}
+                        className="btn-glass flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-200 hover:border-amber-400/50"
+                      >
+                        <Sparkles className={`h-3.5 w-3.5 ${busyKey === `ai-tick-${who}` ? 'animate-spin' : ''}`} />
+                        {busyKey === `ai-tick-${who}`
+                          ? 'Sedang mikir...'
+                          : `Ajak ${who === 'rpgbot' ? 'Bot RPG' : who === 'priz' ? 'Priz' : 'Zutta'} Mikir`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Copyable Tailscale Daemon Commands (for Vercel Cloud!) */}
+                <div className="space-y-2.5 rounded-[14px] border border-white/[0.08] bg-black/35 p-3.5">
+                  <span className="label-caps block">
+                    Daemon 9Router → Kristo Office Cloud (Tanpa Buka Firewall!)
+                  </span>
+                  <div className="glass-well rounded-[11px] p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] text-zinc-400">
+                        1) Dari Laptopmu (nyalakan Tailscale dulu ke 100.110.54.0:20128):
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyText('cmd-laptop', laptopCmd)}
+                        className="btn-glass flex items-center gap-1 px-2 py-0.5 font-mono text-[10px]"
+                      >
+                        {copiedKey === 'cmd-laptop' ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                        {copiedKey === 'cmd-laptop' ? 'Disalin' : 'Salin'}
+                      </button>
+                    </div>
+                    <code className="mt-1.5 block overflow-x-auto whitespace-nowrap font-mono text-[10.5px] text-amber-200">
+                      {laptopCmd}
+                    </code>
+                  </div>
+
+                  <div className="glass-well rounded-[11px] p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] text-zinc-400">
+                        2) Dari Server viperwin via PM2 (24/7, 0ms ke 127.0.0.1:20128):
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyText('cmd-viper', viperwinCmd)}
+                        className="btn-glass flex items-center gap-1 px-2 py-0.5 font-mono text-[10px]"
+                      >
+                        {copiedKey === 'cmd-viper' ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                        {copiedKey === 'cmd-viper' ? 'Disalin' : 'Salin'}
+                      </button>
+                    </div>
+                    <code className="mt-1.5 block overflow-x-auto whitespace-nowrap font-mono text-[10.5px] text-emerald-300">
+                      {viperwinCmd}
+                    </code>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* TAB 2: LOCAL LIVE SIMULATOR & ACTIVE SESSIONS */}
           {tab === 'live' && (

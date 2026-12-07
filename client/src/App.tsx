@@ -214,7 +214,8 @@ export function App() {
       cat: 'Main sama Mochi',
       roaming: 'Keliling kantor',
     };
-    showToast(`${username === 'priz' ? 'Priz' : 'Zutta'} → ${labelMap[activity]}`);
+    const agentLabel = username === 'priz' ? 'Priz' : username === 'zutta' ? 'Zutta' : 'Bot RPG';
+    showToast(`${agentLabel} → ${labelMap[activity]}`);
   };
 
   const handleSaveDesk = async (
@@ -357,11 +358,11 @@ export function App() {
           />
         </div>
 
-        {/* Baris 1: DUA KARTU PROFIL BERDAMPINGAN — Desktop selalu tampil, Mobile tampil pada tab Tim */}
+        {/* Baris 1: KARTU PROFIL TIM (Priz, Zutta, Bot RPG) — Desktop selalu tampil, Mobile tampil pada tab Tim */}
         <section
           className={`${
             mobileTab === 'team' ? 'grid' : 'hidden lg:grid'
-          } shrink-0 grid-cols-1 gap-2.5 md:grid-cols-2`}
+          } shrink-0 grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3`}
           aria-label="Profil Tim"
         >
           {state.profiles.map((profile) => (
@@ -515,6 +516,7 @@ export function App() {
           activeTab={mobileTab}
           onChange={setMobileTab}
           liveCount={liveOnlineCount}
+          totalCount={Math.max(2, state.profiles.length)}
           taskCount={state.tasks.length}
         />
 

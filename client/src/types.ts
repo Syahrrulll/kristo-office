@@ -1,5 +1,5 @@
-export type UserRole = 'owner' | 'bos' | 'karyawan';
-export type AgentUsername = 'priz' | 'zutta';
+export type UserRole = 'owner' | 'bos' | 'karyawan' | 'rpg';
+export type AgentUsername = 'priz' | 'zutta' | 'rpgbot';
 export type AgentStatus = 'active' | 'waiting' | 'offline';
 export type AgentActivity =
   | 'auto'
@@ -115,6 +115,19 @@ export interface FinanceData {
   pendingReview: number;
   totalPaid: number;
   updatedAt: string;
+}
+
+export interface AiBrainConfig {
+  enabled: boolean;
+  baseUrl: string;
+  hasApiKey: boolean;
+  apiKeyMasked: string;
+  model: string;
+  intervalSec: number;
+  lastTickAt: string | null;
+  lastActor: string;
+  lastModelUsed: string;
+  lastError: string;
 }
 
 export interface ServerStatusData {

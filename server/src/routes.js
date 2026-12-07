@@ -11,6 +11,7 @@ import {
   deactivateSession,
   getAccountsSecurityInfo,
   getActivePairingCodes,
+  getAiBrainConfig,
   getMuseTokensInfo,
   getSessionWithUser,
   getUserByMuseToken,
@@ -21,11 +22,13 @@ import {
   sanitizeUser,
   touchSession,
   updateAgentProfile,
+  updateAiBrainConfig,
   updateDiscordConfig,
   updateUserAvatar,
   updateUserPassword,
   verifyPassword,
 } from './db.js';
+import { request9RouterDecision } from './ai-brain.js';
 
 const COLUMN_LABELS = {
   antrean: 'Antrean',
@@ -36,7 +39,7 @@ const COLUMN_LABELS = {
 const VALID_COLUMNS = new Set(['antrean', 'dikerjakan', 'selesai']);
 const VALID_CATEGORIES = new Set(['jasa-web', 'pr-social', 'proyek-baru']);
 const VALID_PRIORITIES = new Set(['tinggi', 'sedang', 'rendah']);
-const VALID_OWNERS = new Set(['priz', 'zutta']);
+const VALID_OWNERS = new Set(['priz', 'zutta', 'rpgbot']);
 const VALID_STATUSES = new Set(['active', 'waiting', 'offline']);
 const VALID_ACTIVITIES = new Set([
   'auto',
@@ -461,6 +464,72 @@ export function createApiRouter(realtime, { tunnel, discord } = {}) {
     }
     realtime.broadcastState({ kind: 'muse:act', username: targetUsername });
     res.json({ ok: true, state: realtime.getState() });
+  });
+
+  router.get('/ai/config', requireAuth, (_req, res) => {
+    res.json({ ok: true, config: getAiBrainConfig() });
+  });
+
+  router.patch('/ai/config', requireAuth, (req, res) => {
+    if (req.auth.user.role !== 'owner') {
+      return res.status(403).json({ error: 'Hanya Kristo yang dapat mengubah konfigurasi 9Router AI.' });
+    }
+    res.json({ ok: true, config: updateAiBrainConfig(req.body || {}) });
+  });
+
+  router.post('/ai/tick', requireAuth, async (req, res) => {
+    const cfg = getAiBrainConfig({ includeSecret: true });
+    const targetUsername = VALID_OWNERS.has(req.body?.username) ? req.body.username : 'rpgbot';
+    const baseUrl =
+      (typeof req.body?.baseUrl === 'string' && req.body.baseUrl.trim()) ||
+      process.env.ROUTER9_URL ||
+      cfg.baseUrl;
+    const apiKey =
+      (typeof req.body?.apiKey === 'string' && req.body.apiKey.trim()) ||
+      process.env.ROUTER9_API_KEY ||
+      cfg.apiKey;
+    const model =
+      (typeof req.body?.model === 'string' && req.body.model.trim()) ||
+      process.env.ROUTER9_MODEL ||
+      cfg.model ||
+      'BOT_WA_Kristo';
+
+    const state = realtime.getState();
+    const world = {
+      witaClock: new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Makassar', hour: '2-digit', minute: '2-digit' }) + ' WITA',
+      allAgents: state.profiles.map((p) => ({
+        username: p.username,
+        name: p.name,
+        title: p.title,
+        isConnected: p.isConnected,
+        status: p.status,
+        activity: p.activity,
+        activityLabel: p.activity,
+        thought: p.thought || '',
+        currentTask: p.currentTask,
+      })),
+      finance: state.finance,
+      serverDownloader: state.serverStatus,
+    };
+
+    const decision = await request9RouterDecision({ baseUrl, apiKey, model, agentUsername: targetUsername, world });
+    if (!decision.ok) {
+      updateAiBrainConfig({ lastError: decision.error, lastTickAt: nowIso(), lastActor: targetUsername });
+      return res.status(502).json({ ok: false, error: decision.error, config: getAiBrainConfig() });
+    }
+
+    const activeMuse = countActiveSessionsForUser(targetUsername).find((s) => s.client_type === 'muse');
+    if (activeMuse) touchSession(activeMuse.token);
+    else if (targetUsername === 'rpgbot') createSession('rpgbot', 'muse', `9Router (${decision.usedModel})`);
+
+    updateAgentProfile(
+      targetUsername,
+      { status: 'active', activity: decision.action, thought: decision.thought, durationMinutes: 15, lastActiveAt: nowIso() },
+      { fromAi: true }
+    );
+    updateAiBrainConfig({ lastTickAt: nowIso(), lastActor: targetUsername, lastModelUsed: decision.usedModel, lastError: '' });
+    realtime.broadcastState({ kind: 'muse:act', username: targetUsername });
+    res.json({ ok: true, actor: targetUsername, decision, config: getAiBrainConfig(), state: realtime.getState() });
   });
 
   // Muse Logout (can be called by the Muse itself OR by Kristo to disconnect a simulated/active Muse session)

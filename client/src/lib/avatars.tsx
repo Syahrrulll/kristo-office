@@ -3,6 +3,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 const DEFAULT_IMAGES: Record<string, string> = {
   priz: '/characters/priz.jpg',
   zutta: '/characters/zutta.jpg',
+  rpgbot: '/characters/rpgbot.svg',
   kristo: '/characters/kristo.jpg',
 };
 

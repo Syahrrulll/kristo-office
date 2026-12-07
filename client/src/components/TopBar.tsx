@@ -84,7 +84,7 @@ export function TopBar({
                 }`}
               />
               <span className="hidden sm:inline">TERHUBUNG</span>
-              <span className="data-cyan">{liveConnectedCount}</span>/2
+              <span className="data-cyan">{liveConnectedCount}</span>/{Math.max(2, profiles.length)}
             </span>
           </div>
           <p className="hidden font-mono text-[9.5px] uppercase tracking-[0.14em] text-zinc-500 sm:block">
