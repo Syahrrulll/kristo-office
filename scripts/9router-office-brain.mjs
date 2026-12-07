@@ -78,7 +78,68 @@ async function officePost(path, body) {
   return data;
 }
 
-// Keep Bot RPG's LIVE heartbeat active every 30s so it never drops offline between thoughts
+// Keep XIlotlle's LIVE heartbeat active every 30s + poll Kristo's chat inbox for rpgbot!
+async function checkXilotlleInbox() {
+  if (!agents.includes('rpgbot')) return;
+  try {
+    const res = await officeGet('/api/muse/messages?agent=rpgbot&unread=true');
+    const msgs = Array.isArray(res?.messages) ? res.messages : [];
+    for (const msg of msgs) {
+      if (!msg?.body || msg.sender === 'rpgbot') continue;
+      console.log(`[9Router Chat] Pesan masuk untuk XIlotlle (#${msg.id} dari ${msg.sender}): "${msg.body}"`);
+      const replyRes = await fetch(
+        router9Url.endsWith('/v1') ? `${router9Url}/chat/completions` : `${router9Url}/v1/chat/completions`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(router9Key ? { Authorization: `Bearer ${router9Key}` } : {}),
+          },
+          body: JSON.stringify({
+            model: router9Model || 'groq-free',
+            stream: false,
+            messages: [
+              {
+                role: 'system',
+                content:
+                  'Kamu XIlotlle, AI 9Router di kantor virtual Kristo Office. Balas pesan Kristo secara singkat (1-2 kalimat), santai, bahasa Indonesia natural gaya chat WA, ramah & agak tengil tipis tapi jelas menjawab.',
+              },
+              { role: 'user', content: msg.body },
+            ],
+            temperature: 0.85,
+            max_tokens: 450,
+          }),
+          signal: AbortSignal.timeout(22_000),
+        }
+      );
+      const data = await replyRes.json().catch(() => ({}));
+      const replyText = String(data?.choices?.[0]?.message?.content || '')
+        .replace(/<think[^>]*>[\s\S]*?<\/think[^>]*>/gi, '')
+        .trim()
+        .slice(0, 400);
+      if (replyText && !/no longer available|please switch to/i.test(replyText)) {
+        await officePost('/api/muse/messages', {
+          to_agent: 'kristo',
+          sender_agent: 'rpgbot',
+          body: replyText,
+          replied_to: msg.id,
+        });
+        await officePost('/api/muse/act', {
+          username: 'rpgbot',
+          action: 'working',
+          thought: replyText.slice(0, 100),
+          durationMinutes: 12,
+          logToFeed: false,
+          clientLabel: `9Router (${data?.model || router9Model})`,
+        }).catch(() => {});
+        console.log(`[9Router Chat] XIlotlle balas (#${msg.id}): "${replyText}"`);
+      }
+    }
+  } catch (err) {
+    console.warn('[9Router Chat] Gagal cek inbox rpgbot:', err.message);
+  }
+}
+
 async function keepRpgBotAlive() {
   if (!agents.includes('rpgbot')) return;
   try {
@@ -90,6 +151,7 @@ async function keepRpgBotAlive() {
   } catch (err) {
     console.warn('[9Router Brain] Heartbeat rpgbot gagal:', err.message);
   }
+  await checkXilotlleInbox();
 }
 
 let turnIdx = 0;

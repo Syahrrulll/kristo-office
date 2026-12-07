@@ -118,6 +118,17 @@ export interface FinanceData {
   updatedAt: string;
 }
 
+export interface AgentMessage {
+  id: number;
+  to_agent: string;
+  sender: string;
+  body: string;
+  created_at: string;
+  read_at: string | null;
+  read_by: string[];
+  replied_to: number | null;
+}
+
 export interface AiBrainConfig {
   enabled: boolean;
   baseUrl: string;

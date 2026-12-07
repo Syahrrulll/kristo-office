@@ -160,6 +160,21 @@ async function initAndSeed() {
   `;
 
   await sql`
+    CREATE TABLE IF NOT EXISTS agent_messages (
+      id SERIAL PRIMARY KEY,
+      to_agent TEXT NOT NULL,
+      sender TEXT NOT NULL,
+      body TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      read_at TIMESTAMPTZ,
+      read_by TEXT NOT NULL DEFAULT '',
+      replied_to INTEGER
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_agent_messages_to_created ON agent_messages (to_agent, created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_agent_messages_sender_created ON agent_messages (sender, created_at DESC)`;
+
+  await sql`
     CREATE TABLE IF NOT EXISTS finance (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       balance DOUBLE PRECISION NOT NULL DEFAULT 0.04,
@@ -1152,4 +1167,121 @@ export async function updateAiBrainConfig(patch = {}) {
     WHERE id = 1
   `;
   return getAiBrainConfig();
+}
+
+// --- AGENT CHAT MESSAGES (Kristo <-> Priz / Zutta / XIlotlle / Broadcast 'all') ---
+function mapAgentMessage(r) {
+  return {
+    id: Number(r.id),
+    to_agent: r.to_agent,
+    sender: r.sender,
+    body: r.body,
+    created_at: toIso(r.created_at),
+    read_at: r.read_at ? toIso(r.read_at) : null,
+    read_by: r.read_by ? String(r.read_by).split(',').filter(Boolean) : [],
+    replied_to: r.replied_to ? Number(r.replied_to) : null,
+  };
+}
+
+export async function createAgentMessage({ toAgent, sender, body, repliedTo = null }) {
+  const sql = getSql();
+  const cleanTo = String(toAgent || '').trim().toLowerCase();
+  const cleanSender = String(sender || '').trim().toLowerCase();
+  const cleanBody = String(body || '').trim().slice(0, 2000);
+  const parentId = Number.isInteger(Number(repliedTo)) && Number(repliedTo) > 0 ? Number(repliedTo) : null;
+  const now = nowIso();
+
+  const [inserted] = await sql`
+    INSERT INTO agent_messages (to_agent, sender, body, created_at, read_at, read_by, replied_to)
+    VALUES (${cleanTo}, ${cleanSender}, ${cleanBody}, ${now}, ${null}, ${''}, ${parentId})
+    RETURNING *
+  `;
+
+  if (parentId && cleanSender !== 'kristo') {
+    await markAgentMessagesRead([parentId], cleanSender);
+  }
+
+  return mapAgentMessage(inserted);
+}
+
+export async function markAgentMessagesRead(ids, readerSlug) {
+  if (!Array.isArray(ids) || ids.length === 0) return;
+  const sql = getSql();
+  const cleanReader = String(readerSlug || '').trim().toLowerCase();
+  const now = nowIso();
+  for (const id of ids) {
+    const numId = Number(id);
+    if (!Number.isInteger(numId) || numId <= 0) continue;
+    const [row] = await sql`SELECT id, read_at, read_by FROM agent_messages WHERE id = ${numId} LIMIT 1`;
+    if (!row) continue;
+    const readers = new Set(String(row.read_by || '').split(',').filter(Boolean));
+    if (cleanReader) readers.add(cleanReader);
+    const nextReadBy = Array.from(readers).join(',');
+    const nextReadAt = row.read_at ? toIso(row.read_at) : now;
+    await sql`
+      UPDATE agent_messages
+      SET read_at = ${nextReadAt}, read_by = ${nextReadBy}
+      WHERE id = ${numId}
+    `;
+  }
+}
+
+export async function getUnreadMessagesForAgent(agentSlug, { markRead = true, limit = 30 } = {}) {
+  const sql = getSql();
+  const slug = String(agentSlug || '').trim().toLowerCase();
+  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 30));
+
+  const rows = await sql`
+    SELECT *
+    FROM agent_messages
+    WHERE (to_agent = ${slug} OR to_agent = 'all')
+      AND sender <> ${slug}
+    ORDER BY created_at ASC, id ASC
+    LIMIT ${safeLimit * 2}
+  `;
+
+  const unread = rows.filter((r) => {
+    const readers = String(r.read_by || '').split(',').filter(Boolean);
+    if (r.to_agent === 'all') return !readers.includes(slug);
+    return !r.read_at && !readers.includes(slug);
+  }).slice(0, safeLimit);
+
+  if (markRead && unread.length > 0) {
+    await markAgentMessagesRead(unread.map((r) => r.id), slug);
+    const now = nowIso();
+    return unread.map((r) => ({
+      ...mapAgentMessage(r),
+      read_at: r.read_at ? toIso(r.read_at) : now,
+      read_by: Array.from(new Set([...String(r.read_by || '').split(',').filter(Boolean), slug])),
+    }));
+  }
+
+  return unread.map(mapAgentMessage);
+}
+
+export async function getAgentConversation(agentSlug, { limit = 80 } = {}) {
+  const sql = getSql();
+  const slug = String(agentSlug || 'all').trim().toLowerCase();
+  const safeLimit = Math.max(1, Math.min(200, Number(limit) || 80));
+
+  let rows;
+  if (slug === 'all') {
+    rows = await sql`
+      SELECT *
+      FROM agent_messages
+      ORDER BY created_at DESC, id DESC
+      LIMIT ${safeLimit}
+    `;
+  } else {
+    rows = await sql`
+      SELECT *
+      FROM agent_messages
+      WHERE to_agent = ${slug}
+         OR (sender = ${slug} AND to_agent = 'kristo')
+         OR to_agent = 'all'
+      ORDER BY created_at DESC, id DESC
+      LIMIT ${safeLimit}
+    `;
+  }
+  return rows.reverse().map(mapAgentMessage);
 }

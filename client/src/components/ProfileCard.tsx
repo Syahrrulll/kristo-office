@@ -1,4 +1,4 @@
-import { CheckCircle2, Clock, Focus, Radio, SlidersHorizontal } from 'lucide-react';
+import { CheckCircle2, Clock, Focus, MessageSquare, Radio, SlidersHorizontal } from 'lucide-react';
 import { formatWitaShort } from '../lib/time';
 import type { AgentProfile, AgentStatus, AuthUser } from '../types';
 import { AvatarBadge } from './AvatarBadge';
@@ -8,6 +8,7 @@ interface ProfileCardProps {
   currentUser: AuthUser;
   isCameraFocused?: boolean;
   onFocus3D?: (username: AgentProfile['username']) => void;
+  onOpenChat?: (username: AgentProfile['username']) => void;
   onOpenDesk: (profile: AgentProfile) => void;
   onQuickStatus: (username: AgentProfile['username'], status: AgentStatus) => void;
 }
@@ -23,6 +24,7 @@ export function ProfileCard({
   currentUser,
   isCameraFocused = false,
   onFocus3D,
+  onOpenChat,
   onOpenDesk,
   onQuickStatus,
 }: ProfileCardProps) {
@@ -140,6 +142,18 @@ export function ProfileCard({
               aria-label={`Fokus 3D ke ${profile.name}`}
             >
               <Focus className="h-3.5 w-3.5" />
+            </button>
+          )}
+
+          {onOpenChat && (
+            <button
+              type="button"
+              onClick={() => onOpenChat(profile.username)}
+              className="btn-glass flex h-7 items-center gap-1 rounded-[10px] border-amber-400/35 bg-amber-500/12 px-2.5 text-[11px] font-medium text-amber-200 hover:border-amber-400/60"
+              title={`Chat langsung dengan ${profile.name}`}
+            >
+              <MessageSquare className="h-3 w-3 text-amber-300" />
+              <span>Chat</span>
             </button>
           )}
 

@@ -3,6 +3,7 @@ import express from 'express';
 import {
   addActivity,
   addTaskTimelineRecord,
+  createAgentMessage,
   createPairingCode,
   createSession,
   createTaskRecord,
@@ -13,12 +14,14 @@ import {
   findActiveMuseSession,
   getAccountsSecurityInfo,
   getActivePairingCodes,
+  getAgentConversation,
   getAiBrainConfig,
   getFullState,
   getMuseTokensInfo,
   getPreviewSnapshot,
   getSessionWithUser,
   getTaskById,
+  getUnreadMessagesForAgent,
   getUserAvatarData,
   getUserByMuseToken,
   getUserByUsername,
@@ -1003,6 +1006,83 @@ export function createVercelApp() {
       }
 
       res.json({ ok: true, state: await getFullState() });
+    })
+  );
+
+  // --- AGENT CHAT MESSAGES (§2.2 Panduan Chat Aplikasi: Kristo <-> Agents & Broadcast) ---
+  app.get(
+    '/api/muse/messages',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      const isOwner = req.auth.user.role === 'owner';
+      const unreadOnly = String(req.query.unread || '').toLowerCase() === 'true' || req.query.unread === '1';
+      const limit = Number(req.query.limit) || 80;
+
+      if (!isOwner) {
+        // Strict server-side isolation (§5): agent can ONLY read its own inbox (+ 'all' broadcast)
+        const selfSlug = String(req.auth.user.username || '').toLowerCase();
+        const messages = unreadOnly
+          ? await getUnreadMessagesForAgent(selfSlug, { markRead: true, limit })
+          : await getAgentConversation(selfSlug, { limit });
+        return res.json({ ok: true, agent: selfSlug, unreadOnly, messages });
+      }
+
+      const targetAgent = String(req.query.agent || 'all').trim().toLowerCase();
+      if (unreadOnly && targetAgent !== 'all') {
+        const messages = await getUnreadMessagesForAgent(targetAgent, { markRead: true, limit });
+        return res.json({ ok: true, agent: targetAgent, unreadOnly: true, messages });
+      }
+      const messages = await getAgentConversation(targetAgent, { limit });
+      res.json({ ok: true, agent: targetAgent, unreadOnly: false, messages });
+    })
+  );
+
+  app.post(
+    '/api/muse/messages',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const isOwner = req.auth.user.role === 'owner';
+      const rawBody = String(req.body?.body || req.body?.message || '').trim();
+      if (!rawBody) {
+        return res.status(400).json({ error: 'Isi pesan tidak boleh kosong.' });
+      }
+
+      const rawTo = String(req.body?.to_agent || req.body?.toAgent || '').trim().toLowerCase();
+      const repliedTo = req.body?.replied_to ?? req.body?.repliedTo ?? null;
+
+      let sender = 'kristo';
+      let toAgent = rawTo;
+
+      if (isOwner) {
+        const senderAgent = String(req.body?.sender_agent || '').trim().toLowerCase();
+        if (senderAgent && VALID_OWNERS.has(senderAgent)) {
+          // Owner-operated local daemon (e.g. XIlotlle on viperwin) posting an agent reply
+          sender = senderAgent;
+          toAgent = 'kristo';
+        } else {
+          if (!toAgent || !/^[a-z0-9_-]{2,32}$/.test(toAgent)) {
+            return res.status(400).json({ error: 'Parameter to_agent wajib diisi (contoh: priz, zutta, rpgbot, atau all).' });
+          }
+          if (toAgent !== 'all' && !VALID_OWNERS.has(toAgent)) {
+            const u = await getUserByUsername(toAgent);
+            if (!u) return res.status(404).json({ error: `Agent "${toAgent}" tidak ditemukan.` });
+          }
+        }
+      } else {
+        // Agent reply -> always attributed to authenticated agent, directed to Kristo
+        sender = String(req.auth.user.username || '').toLowerCase();
+        toAgent = 'kristo';
+      }
+
+      const message = await createAgentMessage({
+        toAgent,
+        sender,
+        body: rawBody,
+        repliedTo,
+      });
+
+      res.json({ ok: true, message });
     })
   );
 

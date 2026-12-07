@@ -312,6 +312,24 @@ export const officeApi = {
     });
   },
 
+  getAgentMessages(
+    agent: string,
+    limit = 80
+  ): Promise<{ ok: boolean; agent: string; messages: import('../types').AgentMessage[] }> {
+    return apiFetch(`/api/muse/messages?agent=${encodeURIComponent(agent)}&limit=${limit}`);
+  },
+
+  sendAgentMessage(payload: {
+    to_agent: string;
+    body: string;
+    replied_to?: number;
+  }): Promise<{ ok: boolean; message: import('../types').AgentMessage }> {
+    return apiFetch('/api/muse/messages', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   getAiConfig(): Promise<{ ok: boolean; config: import('../types').AiBrainConfig }> {
     return apiFetch('/api/ai/config');
   },

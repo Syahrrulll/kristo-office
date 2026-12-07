@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Box, ChevronDown, Maximize2, Radio } from 'lucide-react';
 import { ActivityFeed } from './components/ActivityFeed';
+import { AgentChatModal, type ChatTarget } from './components/AgentChatModal';
 import { CustomAvatarModal } from './components/CustomAvatarModal';
 import { DeskDrawer } from './components/DeskDrawer';
 import { IncomePanel } from './components/IncomePanel';
@@ -88,6 +89,7 @@ export function App() {
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
   const [museModalOpen, setMuseModalOpen] = useState(false);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+  const [chatTarget, setChatTarget] = useState<ChatTarget | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
 
@@ -373,6 +375,7 @@ export function App() {
               currentUser={user}
               isCameraFocused={studio3DMode !== 'collapsed' && cameraPreset === profile.username}
               onFocus3D={(who) => focusCameraOn(who)}
+              onOpenChat={(who) => setChatTarget(who)}
               onOpenDesk={(p) => setDeskUsername(p.username)}
               onQuickStatus={handleQuickStatus}
             />
@@ -555,6 +558,14 @@ export function App() {
           supportsWs={syncTransport === 'ws'}
           onClose={() => setMuseModalOpen(false)}
           onStateChange={(next) => setState(next)}
+        />
+
+        {/* Agent Chat Modal (Kristo <-> Priz / Zutta / XIlotlle / Broadcast) */}
+        <AgentChatModal
+          open={chatTarget !== null}
+          initialTarget={chatTarget || 'priz'}
+          profiles={state.profiles}
+          onClose={() => setChatTarget(null)}
         />
 
         {/* Custom Character Avatar Upload Modal */}
