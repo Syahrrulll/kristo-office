@@ -125,9 +125,9 @@ interface CharacterRig {
 
 const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
   overview: { pos: [0.5, 8.6, 13.8], target: [0.0, 0.8, -0.4] },
-  priz: { pos: [-1.1, 2.35, 0.25], target: [-2.55, 1.15, -3.55] },
+  priz: { pos: [1.65, 2.35, 1.55], target: [0.0, 1.05, -1.25] },
   zutta: { pos: [1.1, 2.35, 0.25], target: [2.55, 1.15, -3.55] },
-  rpgbot: { pos: [1.55, 2.25, 1.35], target: [0.0, 1.0, -1.25] },
+  rpgbot: { pos: [-1.1, 2.35, 0.25], target: [-2.55, 1.15, -3.55] },
   meeting: { pos: [-4.4, 3.0, -0.6], target: [-8.4, 1.05, -4.3] },
   lounge: { pos: [-4.2, 2.65, 7.2], target: [-8.6, 0.8, 3.55] },
   rest: { pos: [0.6, 3.1, 1.6], target: [0.3, 0.65, 5.85] },
@@ -898,13 +898,20 @@ function buildWorkstationAndCharacter(
 
 /**
  * 3rd Living 3D Character & Dedicated Crimson-Gold Workstation: XIlotlle (9Router AI)
- * Dedicated desk at [0.0, 0, -1.25] right between Priz & Zutta, plus roams & teases team across all 7 rooms!
+ * Placed symmetrically opposite Zutta while Priz (Bos) commands the center hero desk!
  */
-function buildRpgBotCharacter(scene: THREE.Scene): CharacterRig {
-  const deskCenter = new THREE.Vector3(0.0, 0, -1.25);
-  const deskSeatPos = new THREE.Vector3(deskCenter.x, 0, deskCenter.z - 0.58);
+function buildRpgBotCharacter(
+  scene: THREE.Scene,
+  position: [number, number, number],
+  rotationY: number
+): CharacterRig {
+  const deskCenter = new THREE.Vector3(position[0], position[1], position[2]);
+  const deskSeatPos = new THREE.Vector3(0, 0, -0.58)
+    .applyAxisAngle(new THREE.Vector3(0, 1, 0), rotationY)
+    .add(deskCenter);
   const root = new THREE.Group();
   root.position.copy(deskCenter);
+  root.rotation.y = rotationY;
   scene.add(root);
 
   const hitGroup = new THREE.Group();
@@ -1215,7 +1222,7 @@ function buildRpgBotCharacter(scene: THREE.Scene): CharacterRig {
     anchorWorldPos: new THREE.Vector3(),
     hitGroup,
     deskSeatPos,
-    deskSeatRotY: 0,
+    deskSeatRotY: rotationY,
     walkPhase: 0,
     roamIndex: 0,
     roamPause: 0,
@@ -1724,9 +1731,41 @@ export function Office3DScene({
     );
     scene.add(motes);
 
-    const prizRig = buildWorkstationAndCharacter(scene, 'priz', [-2.55, 0, -3.55], 0.16);
+    const prizRig = buildWorkstationAndCharacter(scene, 'priz', [0.0, 0, -1.25], 0);
     const zuttaRig = buildWorkstationAndCharacter(scene, 'zutta', [2.55, 0, -3.55], -0.16);
-    const rpgRig = buildRpgBotCharacter(scene);
+    const rpgRig = buildRpgBotCharacter(scene, [-2.55, 0, -3.55], 0.16);
+
+    // 2D AABB footprints of the 3 workstations (with character shoulder radius) so nobody clips through any desk!
+    const DESK_OBSTACLES: Record<AgentUsername, { minX: number; maxX: number; minZ: number; maxZ: number }> = {
+      priz: { minX: -2.02, maxX: 1.56, minZ: -1.55, maxZ: -0.32 },
+      rpgbot: { minX: -3.82, maxX: -1.25, minZ: -3.95, maxZ: -2.65 },
+      zutta: { minX: 1.25, maxX: 3.82, minZ: -3.95, maxZ: -2.65 },
+    };
+
+    const resolveDeskCollision = (
+      x: number,
+      z: number,
+      skipOwner?: AgentUsername | null
+    ): [number, number] => {
+      let rx = x;
+      let rz = z;
+      for (const owner of ['priz', 'rpgbot', 'zutta'] as const) {
+        if (owner === skipOwner) continue;
+        const b = DESK_OBSTACLES[owner];
+        if (rx > b.minX && rx < b.maxX && rz > b.minZ && rz < b.maxZ) {
+          const dLeft = rx - b.minX;
+          const dRight = b.maxX - rx;
+          const dBack = rz - b.minZ;
+          const dFront = b.maxZ - rz;
+          const m = Math.min(dLeft, dRight, dBack, dFront);
+          if (m === dLeft) rx = b.minX;
+          else if (m === dRight) rx = b.maxX;
+          else if (m === dBack) rz = b.minZ;
+          else rz = b.maxZ;
+        }
+      }
+      return [rx, rz];
+    };
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -2041,23 +2080,35 @@ export function Office3DScene({
           catRig.root.position.z - rig.actorRoot.position.z
         );
       } else if (activity === 'tease') {
-        // Walk right up to Priz or Zutta's live position anywhere in the 7 rooms to playfully bother them!
+        // Walk cleanly beside/behind partner's live position WITHOUT clipping into any desk!
         const thoughtLower = (profile?.thought || '').toLowerCase();
-        let victimRig: CharacterRig;
+        let victimId: AgentUsername;
         if (who === 'rpgbot') {
-          if (thoughtLower.includes('zutta')) victimRig = zuttaRig;
-          else if (thoughtLower.includes('priz')) victimRig = prizRig;
-          else victimRig = Math.floor(t / 18) % 2 === 0 ? prizRig : zuttaRig;
+          if (thoughtLower.includes('zutta')) victimId = 'zutta';
+          else if (thoughtLower.includes('priz')) victimId = 'priz';
+          else victimId = Math.floor(t / 18) % 2 === 0 ? 'priz' : 'zutta';
         } else if (who === 'priz') {
-          victimRig = thoughtLower.includes('xilotlle') ? rpgRig : zuttaRig;
+          victimId = thoughtLower.includes('xilotlle') ? 'rpgbot' : 'zutta';
         } else {
-          victimRig = thoughtLower.includes('xilotlle') ? rpgRig : prizRig;
+          victimId = thoughtLower.includes('xilotlle') ? 'rpgbot' : 'priz';
         }
+        const victimRig = victimId === 'priz' ? prizRig : victimId === 'zutta' ? zuttaRig : rpgRig;
+        const victimAct = liveActivitiesRef.current[victimId];
         const vx = victimRig.actorRoot.position.x;
         const vz = victimRig.actorRoot.position.z;
-        const side = vx >= 0 ? -0.82 : 0.82;
-        targetX = vx + side;
-        targetZ = vz + 0.45;
+
+        if (victimAct === 'working' || victimAct === 'chair_rest') {
+          // Victim is seated at their desk: stand politely behind & slightly beside their chair, completely outside the desk!
+          const side = vx >= 0 ? -0.76 : 0.76;
+          targetX = vx + side;
+          targetZ = vz - 0.72;
+        } else {
+          // Victim is in an open room (pantry, lounge, balcony, etc.): stand ~0.95m beside them
+          const side = vx >= 0 ? -0.95 : 0.95;
+          targetX = vx + side;
+          targetZ = vz + 0.14;
+        }
+        [targetX, targetZ] = resolveDeskCollision(targetX, targetZ, null);
         targetRotY = Math.atan2(vx - rig.actorRoot.position.x, vz - rig.actorRoot.position.z);
       } else if (activity === 'roaming') {
         const pts = ROAMING_WAYPOINTS[who];
@@ -2077,32 +2128,39 @@ export function Office3DScene({
         }
       }
 
-      // Smooth Walking Interpolation toward Target Spot
+      // Smooth Walking Interpolation toward Target Spot (with 2D desk obstacle avoidance!)
       const dx = targetX - rig.actorRoot.position.x;
       const dz = targetZ - rig.actorRoot.position.z;
       const dist = Math.hypot(dx, dz);
       const isWalking = dist > 0.12;
+      const ownDeskSkip = activity === 'working' || activity === 'chair_rest' ? who : null;
 
       if (isWalking) {
-        const speed = activity === 'roaming' ? 1.35 : 2.1;
+        const speed = activity === 'roaming' ? 1.25 : 1.72;
         const step = Math.min(dist, speed * dt);
-        rig.actorRoot.position.x += (dx / dist) * step;
-        rig.actorRoot.position.z += (dz / dist) * step;
+        const nextX = rig.actorRoot.position.x + (dx / dist) * step;
+        const nextZ = rig.actorRoot.position.z + (dz / dist) * step;
+        const [safeX, safeZ] = resolveDeskCollision(nextX, nextZ, ownDeskSkip);
+        rig.actorRoot.position.x = safeX;
+        rig.actorRoot.position.z = safeZ;
         const walkHeading = Math.atan2(dx, dz);
-        rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, walkHeading, Math.min(1, dt * 8));
-        rig.walkPhase += dt * (activity === 'roaming' ? 6.5 : 8.6);
+        rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, walkHeading, Math.min(1, dt * 6.5));
+        rig.walkPhase += dt * (activity === 'roaming' ? 5.6 : 7.0);
       } else {
-        rig.actorRoot.position.x += (targetX - rig.actorRoot.position.x) * Math.min(1, dt * 8);
-        rig.actorRoot.position.z += (targetZ - rig.actorRoot.position.z) * Math.min(1, dt * 8);
-        rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, targetRotY, Math.min(1, dt * 6));
+        const nextX = rig.actorRoot.position.x + (targetX - rig.actorRoot.position.x) * Math.min(1, dt * 6.5);
+        const nextZ = rig.actorRoot.position.z + (targetZ - rig.actorRoot.position.z) * Math.min(1, dt * 6.5);
+        const [safeX, safeZ] = resolveDeskCollision(nextX, nextZ, ownDeskSkip);
+        rig.actorRoot.position.x = safeX;
+        rig.actorRoot.position.z = safeZ;
+        rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, targetRotY, Math.min(1, dt * 5.2));
       }
 
       // Held props visibility
       rig.heldCup.visible = !isWalking && (activity === 'coffee' || activity === 'balcony');
       rig.heldRemote.visible = !isWalking && (activity === 'sofa_tv' || activity === 'gaming');
 
-      // Smooth Pose Targets (hips height/tilt, leg angles, arm angles, head)
-      const ease = Math.min(1, dt * 8);
+      // Smooth Human-Paced Pose Targets (hips height/tilt, leg angles, arm angles, head)
+      const ease = Math.min(1, dt * 5.8);
       const lerpVal = (cur: number, dst: number) => cur + (dst - cur) * ease;
 
       let hipsY = 0.74;
@@ -2122,19 +2180,20 @@ export function Office3DScene({
       let rForeY = 0;
 
       if (isWalking) {
-        // Natural standing & walking stride
+        // Natural relaxed human walking stride with gentle hip sway
         const stride = Math.sin(rig.walkPhase);
-        hipsY = 0.74 + Math.abs(stride) * 0.035;
-        bodyRotX = 0.06;
-        lHipX = stride * 0.52;
-        rHipX = -stride * 0.52;
-        lKneeX = Math.max(0, -stride) * 0.62;
-        rKneeX = Math.max(0, stride) * 0.62;
-        lShX = -stride * 0.42;
-        rShX = stride * 0.42;
-        lForeX = -0.35;
-        rForeX = -0.35;
-        headRotY = Math.sin(t * 0.8) * 0.14;
+        hipsY = 0.74 + Math.abs(stride) * 0.026;
+        hipsRotZ = stride * 0.038;
+        bodyRotX = 0.045;
+        lHipX = stride * 0.44;
+        rHipX = -stride * 0.44;
+        lKneeX = Math.max(0, -stride) * 0.52;
+        rKneeX = Math.max(0, stride) * 0.52;
+        lShX = -stride * 0.32;
+        rShX = stride * 0.32;
+        lForeX = -0.24;
+        rForeX = -0.24;
+        headRotY = Math.sin(t * 0.7) * 0.12;
       } else if (activity === 'working') {
         hipsY = 0.53;
         lHipX = -Math.PI / 2 + 0.06;
@@ -2272,15 +2331,17 @@ export function Office3DScene({
         headRotX = 0.24;
         headRotY = Math.sin(t * 1.2) * 0.1;
       } else if (activity === 'tease') {
-        // Mischievous bouncy stance, leaning in & waving/poking playfully at partner!
-        hipsY = 0.74 + Math.abs(Math.sin(t * 5.2)) * 0.055;
-        bodyRotX = 0.22 + Math.sin(t * 4.0) * 0.06;
-        rShX = -1.05 + Math.sin(t * 7.5) * 0.35;
-        lShX = -0.65 + Math.cos(t * 6.5) * 0.28;
-        rForeX = -0.45 + Math.sin(t * 9.0) * 0.25;
-        lForeX = -0.35 + Math.cos(t * 8.0) * 0.2;
-        headRotY = Math.sin(t * 4.2) * 0.28;
-        headRotX = -0.06 + Math.sin(t * 5.0) * 0.08;
+        // Natural, relaxed human banter stance: gentle weight shift, left hand casual, right hand waving/gesturing
+        hipsY = 0.74 + Math.sin(t * 2.6) * 0.012;
+        hipsRotZ = Math.sin(t * 1.4) * 0.045;
+        bodyRotX = 0.11 + Math.sin(t * 1.7) * 0.025;
+        lShX = 0.08 + Math.sin(t * 1.5) * 0.04;
+        lForeX = -0.22;
+        rShX = -0.54 + Math.sin(t * 2.6) * 0.14;
+        rForeX = -0.42 + Math.cos(t * 2.6) * 0.14;
+        rForeY = Math.sin(t * 2.1) * 0.16;
+        headRotY = Math.sin(t * 1.9) * 0.16;
+        headRotX = -0.04 + Math.sin(t * 2.2) * 0.05;
       } else if (activity === 'coffee') {
         // Standing relaxed at the Coffee Bar sipping warm espresso!
         hipsY = 0.74;
@@ -2333,15 +2394,16 @@ export function Office3DScene({
           if (relYaw < -Math.PI) relYaw += Math.PI * 2;
           const clampedYaw = Math.max(-1.05, Math.min(1.05, relYaw));
 
-          if (nearestPeer.dist < 1.8 && nearestPeer.act === 'tease' && activity !== 'tease') {
-            // Someone (e.g. XIlotlle!) walked right up to bother me — turn head directly to them & react playfully!
-            headRotY = clampedYaw + Math.sin(t * 4.5) * 0.08;
-            headRotX = -0.1;
-            bodyRotX -= 0.08;
-            rShX = -0.82 + Math.sin(t * 6.5) * 0.24;
-            rForeX = -0.42;
+          if (nearestPeer.dist < 1.9 && nearestPeer.act === 'tease' && activity !== 'tease') {
+            // Someone (e.g. XIlotlle!) walked up to tease me — natural human head turn + relaxed one-hand wave/shoo!
+            headRotY = clampedYaw + Math.sin(t * 2.2) * 0.06;
+            headRotX = -0.06;
+            bodyRotX -= 0.05;
+            rShX = -0.42 + Math.sin(t * 2.4) * 0.1;
+            rForeX = -0.32;
+            rForeY = Math.sin(t * 2.4) * 0.12;
             if (activity === 'working' || activity === 'chair_rest') {
-              rig.chairGroup.rotation.y = clampedYaw * 0.35;
+              rig.chairGroup.rotation.y = clampedYaw * 0.3;
             }
           } else if (nearestPeer.dist < 2.4 && Math.sin(t * 0.55 + phaseSeed) > 0.15) {
             // Natural eye contact & nodding when hanging out near a teammate!
@@ -2548,6 +2610,59 @@ export function Office3DScene({
   const zuttaProfile = profiles.find((p) => p.username === 'zutta');
   const rpgProfile = profiles.find((p) => p.username === 'rpgbot');
 
+  // De-overlap 2D projected speech bubbles so nearby characters never cover each other's dialogue!
+  const viewportW = mountRef.current?.clientWidth || 0;
+  const viewportH = mountRef.current?.clientHeight || 0;
+  const isPhoneView = viewportW > 0 && viewportW < 640;
+  const edgePad = isPhoneView ? 94 : 124;
+  const bubbleW = isPhoneView ? 186 : 244;
+  const bubbleH = isPhoneView ? 68 : 74;
+
+  const bubbleCoords: Record<AgentUsername, ScreenAnchor> = {
+    priz: { ...anchors.priz },
+    zutta: { ...anchors.zutta },
+    rpgbot: { ...anchors.rpgbot },
+  };
+  for (const key of ['priz', 'zutta', 'rpgbot'] as const) {
+    const b = bubbleCoords[key];
+    if (!b.visible) continue;
+    b.y = Math.max(96, b.y);
+    if (viewportW >= edgePad * 2 + 10 && b.x >= -24 && b.x <= viewportW + 24) {
+      b.x = Math.min(Math.max(edgePad, b.x), viewportW - edgePad);
+    }
+  }
+  const bubblePairs: [AgentUsername, AgentUsername][] = [
+    ['priz', 'zutta'],
+    ['priz', 'rpgbot'],
+    ['zutta', 'rpgbot'],
+  ];
+  for (let iter = 0; iter < 4; iter++) {
+    for (const [kA, kB] of bubblePairs) {
+      const a = bubbleCoords[kA];
+      const b = bubbleCoords[kB];
+      if (!a.visible || !b.visible) continue;
+      const overlapX = bubbleW - Math.abs(a.x - b.x);
+      const overlapY = bubbleH - Math.abs(a.y - b.y);
+      if (overlapX > 0 && overlapY > 0) {
+        // Push the higher bubble upward (or lower one downward if near top bar)
+        const upper = a.y <= b.y ? a : b;
+        const lower = a.y <= b.y ? b : a;
+        const pushY = Math.min(overlapY + 8, 78);
+        if (upper.y - pushY >= 92) {
+          upper.y -= pushY;
+        } else {
+          lower.y = Math.min(viewportH > 160 ? viewportH - 56 : lower.y + pushY, lower.y + pushY);
+        }
+        // Subtle horizontal separation if still very close
+        if (Math.abs(a.x - b.x) < 42 && viewportW >= edgePad * 2 + 40) {
+          const dir = a.x <= b.x ? -1 : 1;
+          a.x = Math.min(Math.max(edgePad, a.x + dir * 24), viewportW - edgePad);
+          b.x = Math.min(Math.max(edgePad, b.x - dir * 24), viewportW - edgePad);
+        }
+      }
+    }
+  }
+
   const renderFloatingAgentBubble = (
     profile: AgentProfile | undefined,
     anchor: ScreenAnchor,
@@ -2573,13 +2688,8 @@ export function Office3DScene({
         : `${actText} · Offline`;
 
     // Keep bubbles clear of top 3D toolbar and inside horizontal edges on phones
-    const clampedTop = Math.max(96, anchor.y);
-    const viewportW = mountRef.current?.clientWidth || 0;
-    const edgePad = viewportW < 640 ? 94 : 124;
-    const clampedX =
-      viewportW >= edgePad * 2 + 10 && anchor.x >= -24 && anchor.x <= viewportW + 24
-        ? Math.min(Math.max(edgePad, anchor.x), viewportW - edgePad)
-        : anchor.x;
+    const clampedTop = Math.max(88, anchor.y);
+    const clampedX = anchor.x;
 
     return (
       <button
@@ -2644,9 +2754,9 @@ export function Office3DScene({
 
       {/* 3D Projected Floating Character Speech Bubbles */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        {renderFloatingAgentBubble(prizProfile, anchors.priz, 'priz')}
-        {renderFloatingAgentBubble(zuttaProfile, anchors.zutta, 'zutta')}
-        {renderFloatingAgentBubble(rpgProfile, anchors.rpgbot, 'rpgbot')}
+        {renderFloatingAgentBubble(prizProfile, bubbleCoords.priz, 'priz')}
+        {renderFloatingAgentBubble(zuttaProfile, bubbleCoords.zutta, 'zutta')}
+        {renderFloatingAgentBubble(rpgProfile, bubbleCoords.rpgbot, 'rpgbot')}
 
         {anchors.server.visible && (
           <div
