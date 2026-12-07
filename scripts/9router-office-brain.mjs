@@ -139,9 +139,8 @@ async function runBrainTick() {
 }
 
 await keepRpgBotAlive();
-await runBrainTick();
-
 const hbTimer = setInterval(keepRpgBotAlive, 30_000);
+await runBrainTick();
 const brainTimer = setInterval(runBrainTick, intervalSec * 1000);
 
 process.on('SIGINT', () => {
