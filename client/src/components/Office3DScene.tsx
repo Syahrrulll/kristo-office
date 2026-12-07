@@ -1768,6 +1768,42 @@ export function Office3DScene({
       return [Math.max(-10.4, Math.min(10.4, rx)), Math.max(-6.5, Math.min(6.5, rz))];
     };
 
+    // Deterministic desk-corner detour: if the straight path crosses a desk AABB, route cleanly around its closer X edge (zero oscillation!)
+    const computeClearWalkTarget = (
+      curX: number,
+      curZ: number,
+      dstX: number,
+      dstZ: number,
+      skipOwner?: AgentUsername | null
+    ): [number, number] => {
+      for (const owner of ['priz', 'rpgbot', 'zutta'] as const) {
+        if (owner === skipOwner) continue;
+        const b = DESK_OBSTACLES[owner];
+        // Sample 5 points along straight segment from current pos to destination
+        let hitsDesk = false;
+        for (let i = 1; i <= 5; i++) {
+          const f = i / 6;
+          const sx = curX + (dstX - curX) * f;
+          const sz = curZ + (dstZ - curZ) * f;
+          if (sx > b.minX && sx < b.maxX && sz > b.minZ && sz < b.maxZ) {
+            hitsDesk = true;
+            break;
+          }
+        }
+        if (hitsDesk) {
+          const midX = (b.minX + b.maxX) * 0.5;
+          const detourX = curX <= midX ? b.minX - 0.35 : b.maxX + 0.35;
+          // If still inside the desk's X span, sidestep horizontally first; once clear in X, pass cleanly in Z
+          if (curX > b.minX - 0.15 && curX < b.maxX + 0.15) {
+            return [detourX, curZ];
+          }
+          const detourZ = dstZ >= curZ ? b.maxZ + 0.35 : b.minZ - 0.35;
+          return [detourX, detourZ];
+        }
+      }
+      return [dstX, dstZ];
+    };
+
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
@@ -2020,33 +2056,39 @@ export function Office3DScene({
         targetZ = rig.deskSeatPos.z;
         targetRotY = rig.deskSeatRotY;
       } else if (activity === 'sofa_tv') {
-        if (otherActivity === 'lying' && who === 'priz') {
+        if (who === 'priz') {
           targetX = -9.72;
-          targetZ = 2.85;
+          targetZ = 2.55;
           targetRotY = Math.PI / 2 - 0.1;
-        } else if (otherActivity === 'lying') {
-          targetX = -8.1;
-          targetZ = 5.45;
-          targetRotY = 2.3;
+        } else if (who === 'zutta') {
+          targetX = -9.72;
+          targetZ = 3.75;
+          targetRotY = Math.PI / 2 - 0.1;
         } else {
-          targetX = -9.72;
-          targetZ = who === 'priz' ? 2.85 : 4.05;
-          targetRotY = Math.PI / 2 - 0.1;
+          targetX = -8.1;
+          targetZ = 5.35;
+          targetRotY = 2.3;
         }
       } else if (activity === 'lying') {
-        if (usingSofaForLying) {
-          // Second agent relaxes horizontally on the Cinema Lounge daybed sofa!
+        if (who === 'zutta' || usingSofaForLying) {
           targetX = -9.72;
           targetZ = 3.45;
           targetRotY = Math.PI / 2;
+        } else if (who === 'rpgbot') {
+          targetX = -0.35;
+          targetZ = 5.85;
+          targetRotY = 0;
         } else {
-          // Primary lying spot: Plush Japanese Futon Nap Bed in Room 5!
-          targetX = -1.55;
+          targetX = -1.65;
           targetZ = 5.85;
           targetRotY = 0;
         }
       } else if (activity === 'gaming') {
-        if (who === 'zutta' && otherActivity === 'gaming') {
+        if (who === 'priz') {
+          targetX = 1.25;
+          targetZ = 5.38;
+          targetRotY = 0.25;
+        } else if (who === 'zutta') {
           targetX = 3.05;
           targetZ = 5.48;
           targetRotY = -0.32;
@@ -2056,26 +2098,48 @@ export function Office3DScene({
           targetRotY = 0;
         }
       } else if (activity === 'coffee') {
-        targetX = 9.02;
-        targetZ = who === 'priz' ? 1.7 : 2.6;
-        targetRotY = Math.PI / 2;
+        if (who === 'priz') {
+          targetX = 9.02;
+          targetZ = 1.55;
+          targetRotY = Math.PI / 2;
+        } else if (who === 'zutta') {
+          targetX = 9.02;
+          targetZ = 2.65;
+          targetRotY = Math.PI / 2;
+        } else {
+          targetX = 7.65;
+          targetZ = 2.05;
+          targetRotY = Math.PI / 2;
+        }
       } else if (activity === 'balcony') {
-        targetX = who === 'priz' ? 7.75 : 8.75;
-        targetZ = 6.55;
+        targetX = who === 'priz' ? 7.35 : who === 'zutta' ? 8.45 : 9.55;
+        targetZ = 6.45;
         targetRotY = Math.PI;
       } else if (activity === 'meeting') {
-        targetX = who === 'priz' ? -9.05 : -7.75;
-        targetZ = who === 'priz' ? -3.25 : -5.35;
-        targetRotY = who === 'priz' ? Math.PI : 0;
+        if (who === 'priz') {
+          targetX = -9.05;
+          targetZ = -3.25;
+          targetRotY = Math.PI;
+        } else if (who === 'zutta') {
+          targetX = -7.75;
+          targetZ = -5.35;
+          targetRotY = 0;
+        } else {
+          targetX = -9.05;
+          targetZ = -5.35;
+          targetRotY = 0;
+        }
       } else if (activity === 'server') {
-        targetX = who === 'priz' ? 7.95 : 9.15;
-        targetZ = -4.65;
+        targetX = who === 'priz' ? 7.65 : who === 'zutta' ? 8.85 : 9.85;
+        targetZ = who === 'rpgbot' ? -4.15 : -4.65;
         targetRotY = Math.PI;
       } else if (activity === 'cat') {
-        // Walk right beside Mochi the Cat's live position in the office!
-        const offsetX = who === 'priz' ? -0.58 : 0.58;
+        // 3 distinct spots around Mochi the Cat so nobody overlaps while petting!
+        const offsetX = who === 'priz' ? -0.78 : who === 'zutta' ? 0.78 : 0.0;
+        const offsetZ = who === 'rpgbot' ? -0.78 : 0.42;
         targetX = catRig.root.position.x + offsetX;
-        targetZ = catRig.root.position.z + 0.35;
+        targetZ = catRig.root.position.z + offsetZ;
+        [targetX, targetZ] = resolveDeskCollision(targetX, targetZ, null);
         targetRotY = Math.atan2(
           catRig.root.position.x - rig.actorRoot.position.x,
           catRig.root.position.z - rig.actorRoot.position.z
@@ -2136,44 +2200,30 @@ export function Office3DScene({
         }
       }
 
-      // Smooth Walking Interpolation toward Target Spot (with 2D desk obstacle avoidance!)
+      // Smooth Walking Interpolation with deterministic desk-corner routing & character-to-character separation!
       const dx = targetX - rig.actorRoot.position.x;
       const dz = targetZ - rig.actorRoot.position.z;
       const dist = Math.hypot(dx, dz);
-      const isWalking = dist > 0.12;
-      const ownDeskSkip = activity === 'working' || activity === 'chair_rest' ? who : null;
+      const isWalking = dist > 0.14;
+      const ownDeskSkip = (activity === 'working' || activity === 'chair_rest') && dist < 1.35 ? who : null;
 
       if (isWalking) {
         const speed = activity === 'roaming' ? 1.25 : 1.72;
         const step = Math.min(dist, speed * dt);
         const curX = rig.actorRoot.position.x;
         const curZ = rig.actorRoot.position.z;
-        const rawNextX = curX + (dx / dist) * step;
-        const rawNextZ = curZ + (dz / dist) * step;
-        let [safeX, safeZ] = resolveDeskCollision(rawNextX, rawNextZ, ownDeskSkip);
-
-        // If straight-line path hit a desk edge, smoothly steer around the desk corner instead of rubbing against it!
-        if (Math.hypot(safeX - curX, safeZ - curZ) < step * 0.55) {
-          const blockedX = Math.abs(safeX - rawNextX) > 0.005;
-          const blockedZ = Math.abs(safeZ - rawNextZ) > 0.005;
-          let steerDx = 0;
-          let steerDz = 0;
-          if (blockedZ) {
-            steerDx = (targetX >= curX ? 1 : -1) * step;
-          } else if (blockedX) {
-            steerDz = (targetZ >= curZ ? 1 : -1) * step;
-          } else {
-            steerDx = (targetX >= curX ? 1 : -1) * step * 0.7;
-            steerDz = (targetZ >= curZ ? 1 : -1) * step * 0.7;
-          }
-          [safeX, safeZ] = resolveDeskCollision(curX + steerDx, curZ + steerDz, ownDeskSkip);
-        }
-
-        const moveDx = safeX - curX;
-        const moveDz = safeZ - curZ;
+        const [wayX, wayZ] = computeClearWalkTarget(curX, curZ, targetX, targetZ, ownDeskSkip);
+        const wdx = wayX - curX;
+        const wdz = wayZ - curZ;
+        const wDist = Math.hypot(wdx, wdz) || 1;
+        const nextX = curX + (wdx / wDist) * Math.min(wDist, step);
+        const nextZ = curZ + (wdz / wDist) * Math.min(wDist, step);
+        const [safeX, safeZ] = resolveDeskCollision(nextX, nextZ, ownDeskSkip);
         rig.actorRoot.position.x = safeX;
         rig.actorRoot.position.z = safeZ;
-        const walkHeading = Math.hypot(moveDx, moveDz) > 0.002 ? Math.atan2(moveDx, moveDz) : Math.atan2(dx, dz);
+        const moveDx = safeX - curX;
+        const moveDz = safeZ - curZ;
+        const walkHeading = Math.hypot(moveDx, moveDz) > 0.002 ? Math.atan2(moveDx, moveDz) : Math.atan2(wdx, wdz);
         rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, walkHeading, Math.min(1, dt * 6.5));
         rig.walkPhase += dt * (activity === 'roaming' ? 5.6 : 7.0);
       } else {
@@ -2183,6 +2233,32 @@ export function Office3DScene({
         rig.actorRoot.position.x = safeX;
         rig.actorRoot.position.z = safeZ;
         rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, targetRotY, Math.min(1, dt * 5.2));
+      }
+
+      // Hard 3D body-to-body separation (0.85m min distance) so no two characters EVER merge into each other!
+      if (activity !== 'working' && activity !== 'chair_rest' && activity !== 'lying') {
+        const otherRigs = [
+          { id: 'priz' as const, r: prizRig },
+          { id: 'zutta' as const, r: zuttaRig },
+          { id: 'rpgbot' as const, r: rpgRig },
+        ].filter((o) => o.id !== who);
+        for (const o of otherRigs) {
+          const sx = rig.actorRoot.position.x - o.r.actorRoot.position.x;
+          const sz = rig.actorRoot.position.z - o.r.actorRoot.position.z;
+          const sd = Math.hypot(sx, sz);
+          if (sd < 0.85) {
+            const nx = sd > 0.01 ? sx / sd : who === 'rpgbot' ? 1 : -1;
+            const nz = sd > 0.01 ? sz / sd : 0;
+            const push = (0.85 - sd) * 0.55;
+            const [px, pz] = resolveDeskCollision(
+              rig.actorRoot.position.x + nx * push,
+              rig.actorRoot.position.z + nz * push,
+              ownDeskSkip
+            );
+            rig.actorRoot.position.x = px;
+            rig.actorRoot.position.z = pz;
+          }
+        }
       }
 
       // Held props visibility
