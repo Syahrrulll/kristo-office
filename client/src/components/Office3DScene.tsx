@@ -1735,11 +1735,11 @@ export function Office3DScene({
     const zuttaRig = buildWorkstationAndCharacter(scene, 'zutta', [2.55, 0, -3.55], -0.16);
     const rpgRig = buildRpgBotCharacter(scene, [-2.55, 0, -3.55], 0.16);
 
-    // 2D AABB footprints of the 3 workstations (with character shoulder radius) so nobody clips through any desk!
+    // 2D AABB footprints of the 3 workstations (generous clearance so shoulders/shoes never touch desks!)
     const DESK_OBSTACLES: Record<AgentUsername, { minX: number; maxX: number; minZ: number; maxZ: number }> = {
-      priz: { minX: -2.02, maxX: 1.56, minZ: -1.55, maxZ: -0.32 },
-      rpgbot: { minX: -3.82, maxX: -1.25, minZ: -3.95, maxZ: -2.65 },
-      zutta: { minX: 1.25, maxX: 3.82, minZ: -3.95, maxZ: -2.65 },
+      priz: { minX: -2.25, maxX: 1.75, minZ: -1.72, maxZ: -0.02 },
+      rpgbot: { minX: -3.95, maxX: -1.15, minZ: -4.08, maxZ: -2.42 },
+      zutta: { minX: 1.15, maxX: 3.95, minZ: -4.08, maxZ: -2.42 },
     };
 
     const resolveDeskCollision = (
@@ -2146,12 +2146,34 @@ export function Office3DScene({
       if (isWalking) {
         const speed = activity === 'roaming' ? 1.25 : 1.72;
         const step = Math.min(dist, speed * dt);
-        const nextX = rig.actorRoot.position.x + (dx / dist) * step;
-        const nextZ = rig.actorRoot.position.z + (dz / dist) * step;
-        const [safeX, safeZ] = resolveDeskCollision(nextX, nextZ, ownDeskSkip);
+        const curX = rig.actorRoot.position.x;
+        const curZ = rig.actorRoot.position.z;
+        const rawNextX = curX + (dx / dist) * step;
+        const rawNextZ = curZ + (dz / dist) * step;
+        let [safeX, safeZ] = resolveDeskCollision(rawNextX, rawNextZ, ownDeskSkip);
+
+        // If straight-line path hit a desk edge, smoothly steer around the desk corner instead of rubbing against it!
+        if (Math.hypot(safeX - curX, safeZ - curZ) < step * 0.55) {
+          const blockedX = Math.abs(safeX - rawNextX) > 0.005;
+          const blockedZ = Math.abs(safeZ - rawNextZ) > 0.005;
+          let steerDx = 0;
+          let steerDz = 0;
+          if (blockedZ) {
+            steerDx = (targetX >= curX ? 1 : -1) * step;
+          } else if (blockedX) {
+            steerDz = (targetZ >= curZ ? 1 : -1) * step;
+          } else {
+            steerDx = (targetX >= curX ? 1 : -1) * step * 0.7;
+            steerDz = (targetZ >= curZ ? 1 : -1) * step * 0.7;
+          }
+          [safeX, safeZ] = resolveDeskCollision(curX + steerDx, curZ + steerDz, ownDeskSkip);
+        }
+
+        const moveDx = safeX - curX;
+        const moveDz = safeZ - curZ;
         rig.actorRoot.position.x = safeX;
         rig.actorRoot.position.z = safeZ;
-        const walkHeading = Math.atan2(dx, dz);
+        const walkHeading = Math.hypot(moveDx, moveDz) > 0.002 ? Math.atan2(moveDx, moveDz) : Math.atan2(dx, dz);
         rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, walkHeading, Math.min(1, dt * 6.5));
         rig.walkPhase += dt * (activity === 'roaming' ? 5.6 : 7.0);
       } else {

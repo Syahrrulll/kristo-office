@@ -34,7 +34,7 @@ const officeToken = getArg('--token', process.env.KRISTO_OFFICE_TOKEN || '').tri
 const router9Url = getArg('--router', process.env.ROUTER9_URL || 'http://100.110.54.0:20128/v1').replace(/\/+$/, '');
 const router9Key = getArg('--key', process.env.ROUTER9_API_KEY || process.env.OPENAI_API_KEY || '').trim();
 const router9Model = getArg('--model', process.env.ROUTER9_MODEL || 'BOT_WA_Kristo').trim();
-const intervalSec = Math.max(20, Math.min(300, Number(getArg('--interval', process.env.AI_INTERVAL_SEC || '35')) || 35));
+const intervalSec = Math.max(25, Math.min(300, Number(getArg('--interval', process.env.AI_INTERVAL_SEC || '50')) || 50));
 const agents = getArg('--agents', process.env.AI_AGENTS || 'rpgbot,priz,zutta')
   .split(',')
   .map((s) => s.trim().toLowerCase())
@@ -97,14 +97,27 @@ const lastTickByAgent = new Map();
 const lastReactedThought = new Map();
 
 function findPendingSocialTarget(allAgents) {
-  for (const candidate of ['priz', 'zutta', 'rpgbot']) {
+  // Always wake XIlotlle first if its thought expired or is blank!
+  const rpg = allAgents.find((a) => a.username === 'rpgbot');
+  if (agents.includes('rpgbot') && (!rpg?.thought || rpg?.actionSource !== 'ai')) {
+    return { target: 'rpgbot', sig: `wake:${Date.now()}`, provocateurName: 'kantor' };
+  }
+
+  // Rotate candidate check order using turnIdx so Priz & Zutta never starve XIlotlle!
+  const order = ['rpgbot', 'priz', 'zutta'];
+  const offset = turnIdx % order.length;
+  for (let i = 0; i < order.length; i++) {
+    const candidate = order[(i + offset) % order.length];
     if (!agents.includes(candidate)) continue;
     const label = candidate === 'rpgbot' ? 'xilotlle' : candidate;
+    const altLabel = candidate === 'rpgbot' ? 'xil' : label;
     const provocateur = allAgents.find(
       (a) =>
         a.username !== candidate &&
         a.thought &&
-        (a.activity === 'tease' || a.thought.toLowerCase().includes(label))
+        (a.activity === 'tease' ||
+          a.thought.toLowerCase().includes(label) ||
+          a.thought.toLowerCase().includes(altLabel))
     );
     if (!provocateur) continue;
     const sig = `${provocateur.username}:${provocateur.thought}`;
@@ -123,25 +136,23 @@ async function runBrainTick() {
     const { world } = await officeGet('/api/muse/world');
     const allAgents = world?.allAgents || [];
 
-    // Prioritize whoever just got teased or mentioned so back-and-forth banter feels instant & alive!
+    // Prioritize whoever just got teased/mentioned (or XIlotlle if silent), rotating fairly!
     socialTrigger = findPendingSocialTarget(allAgents);
+    turnIdx += 1;
     if (socialTrigger) {
       target = socialTrigger.target;
-    } else {
-      turnIdx += 1;
     }
 
     const me = allAgents.find((a) => a.username === target);
     const lastLocalTick = lastTickByAgent.get(target) || 0;
     const sinceLocalSec = (Date.now() - lastLocalTick) / 1000;
 
-    // For Priz/Zutta: if not triggered by direct banter and their own Muse VM just acted < 95s ago, let them finish briefly
     if (
       target !== 'rpgbot' &&
       !socialTrigger &&
       me?.actionSource === 'ai' &&
       me?.thought &&
-      sinceLocalSec < 95 &&
+      sinceLocalSec < 110 &&
       lastLocalTick > 0
     ) {
       console.log(`[9Router Brain] Skip ${target} (baru saja berinteraksi ${Math.round(sinceLocalSec)}s lalu)`);
@@ -165,7 +176,7 @@ async function runBrainTick() {
       username: target,
       action: decision.action,
       thought: decision.thought,
-      durationMinutes: target === 'rpgbot' ? 10 : 6,
+      durationMinutes: target === 'rpgbot' ? 25 : 15,
       logToFeed: decision.logToFeed,
       clientLabel: `9Router (${decision.usedModel})`,
     });

@@ -60,13 +60,34 @@ function extractJsonObject(rawText) {
 
   const start = cleaned.indexOf('{');
   const end = cleaned.lastIndexOf('}');
-  if (start === -1 || end === -1 || end <= start) return null;
-
-  try {
-    return JSON.parse(cleaned.slice(start, end + 1));
-  } catch {
-    return null;
+  if (start !== -1 && end !== -1 && end > start) {
+    try {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    } catch {
+      // Fall through to plain-text fallback below
+    }
   }
+
+  // Tolerant fallback: if a free-tier model replies in plain Indonesian without JSON wrapper
+  const firstLine = cleaned.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length >= 6);
+  if (firstLine && !firstLine.startsWith('{') && !firstLine.startsWith('<')) {
+    const low = firstLine.toLowerCase();
+    const inferredAction = low.includes('kopi') || low.includes('pantry')
+      ? 'coffee'
+      : low.includes('mochi') || low.includes('kucing')
+      ? 'cat'
+      : low.includes('game') || low.includes('pod')
+      ? 'gaming'
+      : low.includes('balkon')
+      ? 'balcony'
+      : low.includes('server')
+      ? 'server'
+      : low.includes('kerja') || low.includes('render') || low.includes('coding')
+      ? 'working'
+      : 'tease';
+    return { action: inferredAction, thought: firstLine.replace(/^["']|["']$/g, '').slice(0, 110), logToFeed: false };
+  }
+  return null;
 }
 
 export async function request9RouterDecision({
@@ -75,7 +96,7 @@ export async function request9RouterDecision({
   model = 'BOT_WA_Kristo',
   agentUsername = 'rpgbot',
   world,
-  timeoutMs = 18_000,
+  timeoutMs = 28_000,
 }) {
   const cleanBase = String(baseUrl || '').trim().replace(/\/+$/, '');
   if (!cleanBase) {
