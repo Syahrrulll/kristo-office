@@ -92,30 +92,33 @@ export function TopBar({
           </p>
         </div>
 
-        {/* Ultra-wide 2xl+ mini presence pills */}
-        <div className="ml-1 hidden items-center gap-1.5 2xl:flex">
-          {profiles.map((p) => (
-            <div
-              key={p.username}
-              className={`flex items-center gap-1.5 rounded-full border pl-1 pr-2.5 py-0.5 font-mono text-[10px] transition ${
-                p.isConnected
-                  ? 'border-emerald-400/35 bg-emerald-500/10 text-zinc-100'
-                  : 'border-white/[0.07] bg-white/[0.02] text-zinc-500'
-              }`}
-            >
-              <AvatarBadge
-                username={p.username}
-                status={p.isConnected ? p.status : 'offline'}
-                museConnected={p.isConnected}
-                size="xs"
-                dimWhenOffline
-              />
-              <span>{p.name}</span>
-              <span className={p.isConnected ? 'text-emerald-300' : 'text-zinc-600'}>
-                · {p.isConnected ? (p.connectionMode === 'ws' ? 'LIVE WS' : 'LIVE HB') : 'OFF'}
-              </span>
-            </div>
-          ))}
+        {/* Ultra-wide 2xl+ mini presence pills (max 3 core/live agents to prevent header overflow) */}
+        <div className="ml-1 hidden min-w-0 items-center gap-1.5 overflow-hidden 2xl:flex">
+          {profiles
+            .filter((p) => p.isConnected || p.username === 'priz' || p.username === 'zutta' || p.username === 'rpgbot')
+            .slice(0, 4)
+            .map((p) => (
+              <div
+                key={p.username}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full border pl-1 pr-2.5 py-0.5 font-mono text-[10px] transition ${
+                  p.isConnected
+                    ? 'border-emerald-400/35 bg-emerald-500/10 text-zinc-100'
+                    : 'border-white/[0.07] bg-white/[0.02] text-zinc-500'
+                }`}
+              >
+                <AvatarBadge
+                  username={p.username}
+                  status={p.isConnected ? p.status : 'offline'}
+                  museConnected={p.isConnected}
+                  size="xs"
+                  dimWhenOffline
+                />
+                <span className="whitespace-nowrap">{p.name}</span>
+                <span className={`whitespace-nowrap ${p.isConnected ? 'text-emerald-300' : 'text-zinc-600'}`}>
+                  · {p.isConnected ? (p.connectionMode === 'ws' ? 'LIVE WS' : 'LIVE HB') : 'OFF'}
+                </span>
+              </div>
+            ))}
         </div>
       </div>
 
