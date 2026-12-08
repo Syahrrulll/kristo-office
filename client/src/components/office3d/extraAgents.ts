@@ -26,11 +26,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0xfbbf24,
     hairHex: 0x1c1917,
     pantsHex: 0x1f2937,
-    homePos: [-10.8, 3.8, -4.6],
-    homeRotY: Math.PI,
+    homePos: [-8.2, 4.15, -5.0],
+    homeRotY: 0,
     buildDesk: true,
-    cameraPos: [-8.0, 6.8, -0.6],
-    cameraTarget: [-10.8, 4.8, -4.6],
+    cameraPos: [-6.4, 6.7, -0.8],
+    cameraTarget: [-8.2, 5.2, -4.6],
   },
   {
     username: 'kachina',
@@ -39,11 +39,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0xf472b6,
     hairHex: 0x2e1065,
     pantsHex: 0x18181b,
-    homePos: [-3.6, 3.8, -4.6],
-    homeRotY: Math.PI,
+    homePos: [-2.6, 4.15, -5.0],
+    homeRotY: 0,
     buildDesk: true,
-    cameraPos: [-1.0, 6.8, -0.6],
-    cameraTarget: [-3.6, 4.8, -4.6],
+    cameraPos: [-1.0, 6.7, -0.8],
+    cameraTarget: [-2.6, 5.2, -4.6],
   },
   {
     username: 'astrez',
@@ -52,11 +52,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0x34d399,
     hairHex: 0x0f172a,
     pantsHex: 0x111827,
-    homePos: [11.2, 3.8, -6.2],
-    homeRotY: Math.PI,
+    homePos: [8.2, 4.15, -5.0],
+    homeRotY: 0,
     buildDesk: true,
-    cameraPos: [8.4, 6.8, -2.0],
-    cameraTarget: [11.2, 4.8, -6.2],
+    cameraPos: [6.4, 6.7, -0.8],
+    cameraTarget: [8.2, 5.2, -4.6],
   },
   {
     username: 'morry',
@@ -65,11 +65,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0x38bdf8,
     hairHex: 0x27272a,
     pantsHex: 0x1e293b,
-    homePos: [17.2, 3.8, -3.6],
-    homeRotY: Math.PI / 2,
+    homePos: [12.4, 4.15, -5.0],
+    homeRotY: 0,
     buildDesk: true,
-    cameraPos: [13.6, 6.8, 0.2],
-    cameraTarget: [17.2, 4.8, -3.6],
+    cameraPos: [10.6, 6.7, -0.8],
+    cameraTarget: [12.4, 5.2, -4.6],
   },
   {
     username: 'kenzaki',
@@ -78,11 +78,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0xa78bfa,
     hairHex: 0x18181b,
     pantsHex: 0x1e1b4b,
-    homePos: [-17.0, 3.8, -6.8],
+    homePos: [-12.6, 4.15, -5.0],
     homeRotY: 0,
     buildDesk: true,
-    cameraPos: [-13.8, 6.8, -2.6],
-    cameraTarget: [-17.0, 4.8, -6.8],
+    cameraPos: [-10.8, 6.7, -0.8],
+    cameraTarget: [-12.6, 5.2, -4.6],
   },
   {
     username: 'admin_sosmed',
@@ -91,11 +91,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0xfb923c,
     hairHex: 0x292524,
     pantsHex: 0x1c1917,
-    homePos: [7.15, 0, 2.55],
-    homeRotY: Math.PI / 2,
+    homePos: [13.9, 0, 6.8],
+    homeRotY: -Math.PI / 2,
     buildDesk: true,
-    cameraPos: [4.6, 2.6, 4.6],
-    cameraTarget: [7.4, 1.0, 2.55],
+    cameraPos: [10.4, 2.8, 9.2],
+    cameraTarget: [13.4, 1.0, 6.8],
   },
   {
     username: 'pencari_desain',
@@ -104,11 +104,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0x22d3ee,
     hairHex: 0x1e293b,
     pantsHex: 0x0f172a,
-    homePos: [2.8, 3.8, -6.6],
+    homePos: [2.6, 4.15, -5.0],
     homeRotY: 0,
     buildDesk: true,
-    cameraPos: [5.4, 6.8, -2.4],
-    cameraTarget: [2.8, 4.8, -6.6],
+    cameraPos: [4.2, 6.7, -0.8],
+    cameraTarget: [2.6, 5.2, -4.6],
   },
   {
     username: 'teknisi_kantor',
@@ -117,11 +117,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0xfacc15,
     hairHex: 0x18181b,
     pantsHex: 0x18181b,
-    homePos: [-4.45, 0, 2.25],
-    homeRotY: -Math.PI / 2,
+    homePos: [-13.9, 0, -2.5],
+    homeRotY: Math.PI / 2,
     buildDesk: true,
-    cameraPos: [-1.8, 2.5, 3.8],
-    cameraTarget: [-4.5, 1.0, 2.25],
+    cameraPos: [-10.2, 2.8, 0.2],
+    cameraTarget: [-13.4, 1.0, -2.5],
   },
 ];
 
@@ -195,13 +195,49 @@ function buildCompactWorkstation(scene: THREE.Scene, spec: ExtraAgentSpec): THRE
   frame.castShadow = true;
   hit.add(frame);
 
+  const screenCanvas = document.createElement('canvas');
+  screenCanvas.width = 256;
+  screenCanvas.height = 128;
+  const sctx = screenCanvas.getContext('2d');
+  if (sctx) {
+    sctx.fillStyle = '#0c0d12';
+    sctx.fillRect(0, 0, 256, 128);
+    const hexStr = `#${spec.accentHex.toString(16).padStart(6, '0')}`;
+    sctx.fillStyle = hexStr;
+    sctx.fillRect(0, 0, 256, 22);
+    sctx.fillStyle = '#09090b';
+    sctx.font = 'bold 12px monospace';
+    sctx.fillText(`${spec.label.toUpperCase()} · WORKSTATION`, 10, 15);
+    for (let r = 0; r < 5; r++) {
+      sctx.fillStyle = r === 0 ? hexStr : 'rgba(255,255,255,0.22)';
+      sctx.fillRect(14, 34 + r * 16, 110 + ((r * 37) % 95), 7);
+    }
+  }
+  const screenTex = new THREE.CanvasTexture(screenCanvas);
+  screenTex.colorSpace = THREE.SRGBColorSpace;
+
   const screen = new THREE.Mesh(
     new THREE.PlaneGeometry(0.7, 0.34),
-    new THREE.MeshBasicMaterial({ color: spec.accentHex, transparent: true, opacity: 0.38 })
+    new THREE.MeshBasicMaterial({ map: screenTex })
   );
   screen.position.set(0, 1.08, 0.14);
   screen.rotation.y = Math.PI;
   deskRoot.add(screen);
+
+  // Mini PC Tower + Coffee Mug on studio desk
+  const pcTower = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.36, 0.34), metalMat);
+  pcTower.position.set(0.54, 0.96, 0.08);
+  deskRoot.add(pcTower);
+  const pcLed = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.28, 0.02), accentMat);
+  pcLed.position.set(0.54, 0.96, -0.095);
+  deskRoot.add(pcLed);
+
+  const mug = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.036, 0.032, 0.08, 10),
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 })
+  );
+  mug.position.set(-0.48, 0.82, -0.1);
+  deskRoot.add(mug);
 
   // Keyboard
   const kb = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.018, 0.12), metalMat);
@@ -251,7 +287,8 @@ export function buildExtraAgents(scene: THREE.Scene): ExtraAgentRig[] {
     };
 
     const actorRoot = new THREE.Group();
-    actorRoot.position.set(spec.homePos[0], 0, spec.homePos[2]);
+    // CRITICAL: Spawn each agent at their exact floor elevation (0 for 1F, 4.15 for 2F)!
+    actorRoot.position.set(spec.homePos[0], spec.homePos[1], spec.homePos[2]);
     actorRoot.rotation.y = spec.homeRotY;
     actorRoot.userData.agent = spec.username;
     scene.add(actorRoot);
@@ -450,8 +487,11 @@ export function animateExtraAgents(
     rig.torsoMesh.scale.y = 1.0 + Math.sin(t * 2.0 + idx * 1.1) * 0.016;
 
     const [rawTargetX, rawTargetZ, targetRotY] = getActivityDestination(rig.spec, idx, act);
-    const [targetX, targetZ] =
-      act === 'working' ? [rawTargetX, rawTargetZ] : resolveWorldCollision(rawTargetX, rawTargetZ, null);
+    const targetX = rawTargetX;
+    const targetZ = rawTargetZ;
+
+    // Always lock character elevation to their assigned floor (1F = 0, 2F = 4.15)
+    rig.actorRoot.position.y = rig.spec.homePos[1];
 
     const curX = rig.actorRoot.position.x;
     const curZ = rig.actorRoot.position.z;
@@ -520,8 +560,8 @@ export function animateExtraAgents(
       rShX = stride * 0.3;
       lForeX = -0.22;
       rForeX = -0.22;
-    } else if (act === 'working' && (rig.spec.buildDesk || rig.spec.username === 'kenzaki' || rig.spec.username === 'pencari_desain')) {
-      // Seated working/typing at own studio desk or bench!
+    } else if (rig.spec.buildDesk) {
+      // Seated working/typing neatly at own workstation chair!
       hipsY = 0.5;
       lHipX = -Math.PI / 2 + 0.08;
       rHipX = -Math.PI / 2 + 0.08;

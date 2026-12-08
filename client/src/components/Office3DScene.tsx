@@ -142,8 +142,8 @@ const EXTRA_CAMERA_VIEWS = Object.fromEntries(
 ) as Record<ExtraAgentUsername, { pos: [number, number, number]; target: [number, number, number] }>;
 
 const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
-  overview: { pos: [0.5, 16.2, 25.5], target: [0.0, 1.8, -1.5] },
-  floor2: { pos: [0.5, 14.0, 18.2], target: [0.0, 4.4, -5.4] },
+  overview: { pos: [0.5, 13.8, 22.8], target: [0.0, 2.2, -0.8] },
+  floor2: { pos: [0.5, 11.4, 15.2], target: [0.0, 4.9, -4.4] },
   priz: { pos: [1.65, 2.35, 1.55], target: [0.0, 1.05, -1.25] },
   zutta: { pos: [1.1, 2.35, 0.25], target: [2.55, 1.15, -3.55] },
   rpgbot: { pos: [-1.1, 2.35, 0.25], target: [-2.55, 1.15, -3.55] },
@@ -155,7 +155,7 @@ const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target
   balcony: { pos: [4.2, 2.8, 8.8], target: [8.3, 0.85, 6.1] },
   cat: { pos: [-0.2, 1.45, 3.45], target: [-1.85, 0.28, 1.45] },
   server: { pos: [4.8, 2.75, -0.4], target: [8.5, 1.25, -5.6] },
-  top: { pos: [0.0, 34.0, 4.0], target: [0.0, 0.2, -1.0] },
+  top: { pos: [0.0, 30.0, 3.2], target: [0.0, 0.2, 0.0] },
 };
 
 function buildWorkstationAndCharacter(
@@ -1352,6 +1352,7 @@ export function Office3DScene({
   onSelectAgentRef.current = onSelectAgent;
 
   const [hoveredAgent, setHoveredAgent] = useState<AgentUsername | null>(null);
+  const [showAllBubbles, setShowAllBubbles] = useState(false);
   const [extraAnchors, setExtraAnchors] = useState<Record<string, ScreenAnchor>>({});
   const [anchors, setAnchors] = useState<{
     priz: ScreenAnchor;
@@ -1468,23 +1469,24 @@ export function Office3DScene({
     const rugTex = createRugTexture();
     const skylineTex = createSkylineTexture();
 
+    floorTex.repeat.set(6, 4);
     const floorSlab = new THREE.Mesh(
-      new THREE.BoxGeometry(23.0, 0.24, 15.6),
+      new THREE.BoxGeometry(32.0, 0.24, 17.0),
       new THREE.MeshStandardMaterial({
         map: floorTex,
         roughness: 0.36,
         metalness: 0.14,
       })
     );
-    floorSlab.position.set(0, -0.12, 0);
+    floorSlab.position.set(0, -0.12, 0.7);
     floorSlab.receiveShadow = true;
     scene.add(floorSlab);
 
     const slabEdge = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(23.04, 0.25, 15.64)),
-      new THREE.LineBasicMaterial({ color: 0xd4a359, transparent: true, opacity: 0.44 })
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(32.04, 0.25, 17.04)),
+      new THREE.LineBasicMaterial({ color: 0xd4a359, transparent: true, opacity: 0.48 })
     );
-    slabEdge.position.set(0, -0.12, 0);
+    slabEdge.position.set(0, -0.12, 0.7);
     scene.add(slabEdge);
 
     // Main Workspace Center Carpet
@@ -1497,13 +1499,13 @@ export function Office3DScene({
     scene.add(rugMesh);
 
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x1b1917, roughness: 0.62, metalness: 0.1 });
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(23.0, 4.1, 0.16), wallMat);
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(32.0, 4.1, 0.16), wallMat);
     backWall.position.set(0, 2.05, -7.72);
     backWall.receiveShadow = true;
     scene.add(backWall);
 
     const slatMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.52, metalness: 0.08 });
-    for (let sx = -11.1; sx <= 11.1; sx += 0.26) {
+    for (let sx = -15.6; sx <= 15.6; sx += 0.26) {
       // Leave clean cutouts for Meeting Whiteboard (-10.1..-6.7) and Main Live Command Screen (-2.4..+2.4)
       if ((sx > -10.1 && sx < -6.7) || (sx > -2.4 && sx < 2.4)) continue;
       const slat = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.8, 0.08), slatMat);
@@ -1514,58 +1516,59 @@ export function Office3DScene({
     }
 
     const coveLightTop = new THREE.Mesh(
-      new THREE.BoxGeometry(22.2, 0.042, 0.045),
+      new THREE.BoxGeometry(31.4, 0.042, 0.045),
       new THREE.MeshBasicMaterial({ color: 0xfde68a })
     );
     coveLightTop.position.set(0, 3.92, -7.58);
     scene.add(coveLightTop);
 
     const baseboard = new THREE.Mesh(
-      new THREE.BoxGeometry(22.9, 0.09, 0.06),
+      new THREE.BoxGeometry(31.9, 0.09, 0.06),
       new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.4, metalness: 0.5 })
     );
     baseboard.position.set(0, 0.045, -7.62);
     scene.add(baseboard);
 
     const beamMat = new THREE.MeshStandardMaterial({ color: 0x221f1d, roughness: 0.4, metalness: 0.6 });
-    const topBeamBack = new THREE.Mesh(new THREE.BoxGeometry(23.0, 0.16, 0.22), beamMat);
+    const topBeamBack = new THREE.Mesh(new THREE.BoxGeometry(32.0, 0.16, 0.22), beamMat);
     topBeamBack.position.set(0, 4.02, -7.65);
     scene.add(topBeamBack);
 
-    const topBeamLeft = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 15.6), beamMat);
-    topBeamLeft.position.set(-11.42, 4.02, 0);
+    const topBeamLeft = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 17.0), beamMat);
+    topBeamLeft.position.set(-15.92, 7.97, 0.7);
     scene.add(topBeamLeft);
 
+    // Full 2-story panoramic night-city skyline along West outer facade (X = -15.92)
     const skylinePlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(15.2, 3.8),
+      new THREE.PlaneGeometry(16.8, 7.8),
       new THREE.MeshBasicMaterial({ map: skylineTex })
     );
     skylinePlane.rotation.y = Math.PI / 2;
-    skylinePlane.position.set(-11.58, 1.98, 0);
+    skylinePlane.position.set(-16.08, 3.95, 0.7);
     scene.add(skylinePlane);
 
     const windowGlass = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 3.8, 15.3),
+      new THREE.BoxGeometry(0.05, 7.8, 16.8),
       new THREE.MeshPhysicalMaterial({
         color: 0x1e293b,
         roughness: 0.08,
         metalness: 0.12,
         transparent: true,
-        opacity: 0.24,
+        opacity: 0.2,
         clearcoat: 1.0,
       })
     );
-    windowGlass.position.set(-11.42, 1.98, 0);
+    windowGlass.position.set(-15.92, 3.95, 0.7);
     scene.add(windowGlass);
 
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.35, metalness: 0.72 });
-    for (const mz of [-7.55, -4.5, -1.5, 1.5, 4.5, 7.55]) {
-      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.11, 3.9, 0.08), frameMat);
-      mullion.position.set(-11.42, 1.98, mz);
+    for (const mz of [-7.6, -4.2, -0.8, 2.6, 6.0, 9.1]) {
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.11, 7.95, 0.09), frameMat);
+      mullion.position.set(-15.92, 3.97, mz);
       scene.add(mullion);
     }
-    const windowSill = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 15.4), frameMat);
-    windowSill.position.set(-11.4, 0.05, 0);
+    const windowSill = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 16.9), frameMat);
+    windowSill.position.set(-15.9, 0.05, 0.7);
     scene.add(windowSill);
 
     const wallCanvas = document.createElement('canvas');
@@ -2799,19 +2802,52 @@ export function Office3DScene({
         : `${actText} · Offline`;
 
     // Keep bubbles clear of top 3D toolbar and inside horizontal edges on phones
-    const clampedTop = Math.max(88, anchor.y);
+    const clampedTop = Math.max(76, anchor.y);
     const clampedX = anchor.x;
+    const isExpandedCard = showAllBubbles || isHovered || cameraPreset === who;
+
+    if (!isExpandedCard) {
+      return (
+        <button
+          type="button"
+          onClick={() => onSelectAgent(who)}
+          onMouseEnter={() => setHoveredAgent(who)}
+          onMouseLeave={() => setHoveredAgent((cur) => (cur === who ? null : cur))}
+          style={{
+            left: `${clampedX}px`,
+            top: `${clampedTop}px`,
+            transform: 'translate(-50%, -100%)',
+          }}
+          className={`pointer-events-auto absolute z-20 flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-left backdrop-blur-md transition-all duration-150 ${
+            isLive
+              ? 'border-violet-400/55 bg-[#0f0d16]/88 shadow-[0_4px_14px_rgba(124,58,237,0.28)] hover:border-amber-300'
+              : 'border-white/12 bg-[#0c0c10]/78 opacity-80 hover:opacity-100'
+          }`}
+        >
+          <AvatarBadge username={who} status={profile.status} size="xs" showDot={false} />
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor}`} />
+          <span className="text-[10.5px] font-semibold text-white">{profile.name}</span>
+          {isLive && (
+            <span className="rounded bg-emerald-500/20 px-1 font-mono text-[7.5px] font-semibold text-emerald-200">
+              {profile.actionSource === 'ai' ? 'AI' : 'LIVE'}
+            </span>
+          )}
+        </button>
+      );
+    }
 
     return (
       <button
         type="button"
         onClick={() => onSelectAgent(who)}
+        onMouseEnter={() => setHoveredAgent(who)}
+        onMouseLeave={() => setHoveredAgent((cur) => (cur === who ? null : cur))}
         style={{
           left: `${clampedX}px`,
-          top: `${clampedTop}px`,
+          top: `${Math.max(88, clampedTop)}px`,
           transform: 'translate(-50%, -100%)',
         }}
-        className={`pointer-events-auto absolute z-20 max-w-[180px] rounded-[13px] border px-2 py-1.5 text-left backdrop-blur-xl transition-all duration-150 sm:max-w-[238px] sm:px-2.5 ${
+        className={`pointer-events-auto absolute z-30 max-w-[185px] rounded-[13px] border px-2 py-1.5 text-left backdrop-blur-xl transition-all duration-150 sm:max-w-[238px] sm:px-2.5 ${
           isLive
             ? isHovered
               ? 'border-violet-300/85 bg-[#12101a]/95 shadow-[0_10px_28px_rgba(139,92,246,0.52)] scale-[1.03]'
@@ -2875,28 +2911,53 @@ export function Office3DScene({
           if (!anchor?.visible || !prof) return null;
           const isLive = prof.isConnected;
           const isHov = hoveredAgent === spec.username;
-          const isFocused = cameraPreset === spec.username || cameraPreset === 'floor2';
-          if (!isLive && !isHov && !isFocused) return null;
-          if (anchor.x < 12 || anchor.x > (mountRef.current?.clientWidth || 1200) - 12 || anchor.y < 68) {
+          const isExpandedCard = showAllBubbles || isHov || cameraPreset === spec.username;
+          if (anchor.x < 16 || anchor.x > (mountRef.current?.clientWidth || 1200) - 16 || anchor.y < 64) {
             return null;
           }
+
+          if (!isExpandedCard) {
+            return (
+              <button
+                key={spec.username}
+                type="button"
+                onClick={() => onSelectAgent(spec.username)}
+                onMouseEnter={() => setHoveredAgent(spec.username)}
+                onMouseLeave={() => setHoveredAgent((cur) => (cur === spec.username ? null : cur))}
+                style={{
+                  left: `${anchor.x}px`,
+                  top: `${Math.max(74, anchor.y)}px`,
+                  transform: 'translate(-50%, -100%)',
+                }}
+                className={`pointer-events-auto absolute z-10 flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-left backdrop-blur-md transition ${
+                  isLive
+                    ? 'border-emerald-400/45 bg-[#0e1116]/85 hover:border-amber-300'
+                    : 'border-white/10 bg-[#0b0b10]/70 opacity-75 hover:opacity-100'
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                    isLive ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-zinc-500'
+                  }`}
+                />
+                <span className="text-[10px] font-semibold text-white">{prof.name}</span>
+              </button>
+            );
+          }
+
           return (
             <button
               key={spec.username}
               type="button"
               onClick={() => onSelectAgent(spec.username)}
+              onMouseEnter={() => setHoveredAgent(spec.username)}
+              onMouseLeave={() => setHoveredAgent((cur) => (cur === spec.username ? null : cur))}
               style={{
                 left: `${anchor.x}px`,
-                top: `${Math.max(82, anchor.y)}px`,
+                top: `${Math.max(84, anchor.y)}px`,
                 transform: 'translate(-50%, -100%)',
               }}
-              className={`pointer-events-auto absolute z-10 rounded-[10px] border text-left backdrop-blur-md transition ${
-                isLive
-                  ? 'max-w-[195px] border-emerald-400/50 bg-[#0e1116]/90 px-2 py-1 shadow-lg'
-                  : isHov
-                  ? 'border-amber-400/50 bg-[#121015]/90 px-2 py-1'
-                  : 'border-white/10 bg-[#0b0b10]/72 px-1.5 py-0.5 opacity-80 hover:opacity-100'
-              }`}
+              className="pointer-events-auto absolute z-30 max-w-[205px] rounded-[11px] border border-emerald-400/60 bg-[#0e1116]/95 px-2.5 py-1.5 text-left shadow-xl backdrop-blur-xl transition"
             >
               <div className="flex items-center gap-1.5 whitespace-nowrap">
                 <span
@@ -2904,7 +2965,7 @@ export function Office3DScene({
                     isLive ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-zinc-500'
                   }`}
                 />
-                <span className="text-[10px] font-semibold text-white">{prof.name}</span>
+                <span className="text-[10.5px] font-semibold text-white">{prof.name}</span>
                 {isLive && (
                   <span className="rounded bg-emerald-500/20 px-1 py-0.2 font-mono text-[7.5px] font-semibold text-emerald-200">
                     {prof.actionSource === 'ai' ? 'AI LIVE' : 'LIVE'}
@@ -2915,14 +2976,14 @@ export function Office3DScene({
                 <p className="mt-0.5 line-clamp-2 text-[9.5px] leading-snug text-amber-200">
                   &ldquo;{prof.thought}&rdquo;
                 </p>
-              ) : isLive || isHov ? (
+              ) : (
                 <p className="truncate font-mono text-[8.5px] text-zinc-400">{prof.title}</p>
-              ) : null}
+              )}
             </button>
           );
         })}
 
-        {anchors.server.visible && (
+        {anchors.server.visible && (showAllBubbles || cameraPreset === 'server') && (
           <div
             style={{
               left: `${anchors.server.x}px`,
@@ -2995,6 +3056,19 @@ export function Office3DScene({
           <span className="text-emerald-400">Y</span>
           <span className="text-violet-400">Z</span>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setShowAllBubbles((v) => !v)}
+          title={showAllBubbles ? 'Mode Label Rapi (hover/fokus untuk baca pikiran)' : 'Tampilkan Semua Bubble Pikiran'}
+          className={`flex h-7 items-center gap-1 rounded-[10px] border px-2 font-mono text-[10px] backdrop-blur-xl transition ${
+            showAllBubbles
+              ? 'border-amber-400/60 bg-amber-500/25 text-amber-100'
+              : 'border-white/10 bg-[#0c0c10]/82 text-zinc-300 hover:border-amber-400/40 hover:text-white'
+          }`}
+        >
+          <span>{showAllBubbles ? 'Bubble: Penuh' : 'Bubble: Rapi'}</span>
+        </button>
 
         <button
           type="button"
