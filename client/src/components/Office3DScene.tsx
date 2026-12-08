@@ -2875,6 +2875,8 @@ export function Office3DScene({
           if (!anchor?.visible || !prof) return null;
           const isLive = prof.isConnected;
           const isHov = hoveredAgent === spec.username;
+          const isFocused = cameraPreset === spec.username || cameraPreset === 'floor2';
+          if (!isLive && !isHov && !isFocused) return null;
           if (anchor.x < 12 || anchor.x > (mountRef.current?.clientWidth || 1200) - 12 || anchor.y < 68) {
             return null;
           }
