@@ -52,7 +52,20 @@ const COLUMN_LABELS = {
 const VALID_COLUMNS = new Set(['antrean', 'dikerjakan', 'selesai']);
 const VALID_CATEGORIES = new Set(['jasa-web', 'pr-social', 'proyek-baru']);
 const VALID_PRIORITIES = new Set(['tinggi', 'sedang', 'rendah']);
-const VALID_OWNERS = new Set(['priz', 'zutta', 'rpgbot']);
+const VALID_OWNERS = new Set([
+  'priz',
+  'zutta',
+  'rpgbot',
+  'sinsuke',
+  'kachina',
+  'astrez',
+  'morry',
+  'kenzaki',
+  'admin_sosmed',
+  'pencari_desain',
+  'teknisi_kantor',
+]);
+const VALID_ACCOUNTS = new Set(['kristo', ...VALID_OWNERS]);
 const VALID_STATUSES = new Set(['active', 'waiting', 'offline']);
 const VALID_ACTIVITIES = new Set([
   'auto',
@@ -452,7 +465,7 @@ export function createVercelApp() {
     '/api/avatars/:username',
     asyncHandler(async (req, res) => {
       const target = String(req.params.username || '').toLowerCase();
-      if (!['kristo', 'priz', 'zutta', 'rpgbot'].includes(target)) {
+      if (!VALID_ACCOUNTS.has(target)) {
         return res.status(404).end();
       }
       const dataUrl = await getUserAvatarData(target);
@@ -1183,7 +1196,7 @@ export function createVercelApp() {
     requireAuth,
     asyncHandler(async (req, res) => {
       const target = String(req.params.username).toLowerCase();
-      if (!['kristo', 'priz', 'zutta', 'rpgbot'].includes(target)) {
+      if (!VALID_ACCOUNTS.has(target)) {
         return res.status(404).json({ error: 'Karakter tidak ditemukan.' });
       }
       if (req.auth.user.role !== 'owner' && req.auth.user.username !== target) {
@@ -1225,7 +1238,7 @@ export function createVercelApp() {
     requireAuth,
     asyncHandler(async (req, res) => {
       const target = String(req.params.username).toLowerCase();
-      if (!['kristo', 'priz', 'zutta', 'rpgbot'].includes(target)) {
+      if (!VALID_ACCOUNTS.has(target)) {
         return res.status(404).json({ error: 'Karakter tidak ditemukan.' });
       }
       if (req.auth.user.role !== 'owner' && req.auth.user.username !== target) {

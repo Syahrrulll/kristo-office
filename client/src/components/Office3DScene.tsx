@@ -20,7 +20,7 @@ import {
   Tv,
   Users,
 } from 'lucide-react';
-import type { AgentActivity, AgentProfile, AgentUsername, FinanceData, OfficeTask, ServerStatusData } from '../types';
+import type { AgentActivity, AgentProfile, Core3DAgentUsername, FinanceData, OfficeTask, ServerStatusData } from '../types';
 import { AvatarBadge } from './AvatarBadge';
 import {
   createFloorTexture,
@@ -75,8 +75,8 @@ interface Office3DSceneProps {
   expanded: boolean;
   onToggleExpand: () => void;
   onCollapse?: () => void;
-  onSelectAgent: (username: AgentUsername) => void;
-  onChangeActivity?: (username: AgentUsername, activity: AgentActivity) => void;
+  onSelectAgent: (username: Core3DAgentUsername) => void;
+  onChangeActivity?: (username: Core3DAgentUsername, activity: AgentActivity) => void;
   onPetCat?: () => void;
 }
 
@@ -145,7 +145,7 @@ const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target
 
 function buildWorkstationAndCharacter(
   scene: THREE.Scene,
-  who: AgentUsername,
+  who: Core3DAgentUsername,
   position: [number, number, number],
   rotationY: number
 ): CharacterRig {
@@ -1262,20 +1262,20 @@ export function Office3DScene({
   stateRef.current = { profiles, tasks, finance, serverStatus };
   const onPetCatRef = useRef(onPetCat);
   onPetCatRef.current = onPetCat;
-  const idleStartRef = useRef<Record<AgentUsername, number | null>>({ priz: null, zutta: null, rpgbot: null });
-  const wasWorkingRef = useRef<Record<AgentUsername, boolean>>({ priz: false, zutta: false, rpgbot: false });
+  const idleStartRef = useRef<Record<Core3DAgentUsername, number | null>>({ priz: null, zutta: null, rpgbot: null });
+  const wasWorkingRef = useRef<Record<Core3DAgentUsername, boolean>>({ priz: false, zutta: false, rpgbot: false });
 
   const [isFullscreen3D, setIsFullscreen3D] = useState(false);
   const [autoOrbit, setAutoOrbit] = useState(false);
   const autoOrbitRef = useRef(false);
   autoOrbitRef.current = autoOrbit;
-  const [activityAgent, setActivityAgent] = useState<AgentUsername>('priz');
-  const [liveActivities, setLiveActivities] = useState<Record<AgentUsername, ResolvedActivity>>({
+  const [activityAgent, setActivityAgent] = useState<Core3DAgentUsername>('priz');
+  const [liveActivities, setLiveActivities] = useState<Record<Core3DAgentUsername, ResolvedActivity>>({
     priz: 'sofa_tv',
     zutta: 'gaming',
     rpgbot: 'gaming',
   });
-  const liveActivitiesRef = useRef<Record<AgentUsername, ResolvedActivity>>({
+  const liveActivitiesRef = useRef<Record<Core3DAgentUsername, ResolvedActivity>>({
     priz: 'sofa_tv',
     zutta: 'gaming',
     rpgbot: 'gaming',
@@ -1336,7 +1336,7 @@ export function Office3DScene({
   const onSelectAgentRef = useRef(onSelectAgent);
   onSelectAgentRef.current = onSelectAgent;
 
-  const [hoveredAgent, setHoveredAgent] = useState<AgentUsername | null>(null);
+  const [hoveredAgent, setHoveredAgent] = useState<Core3DAgentUsername | null>(null);
   const [anchors, setAnchors] = useState<{
     priz: ScreenAnchor;
     zutta: ScreenAnchor;
@@ -1754,7 +1754,7 @@ export function Office3DScene({
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
 
-    const pickTarget = (clientX: number, clientY: number): AgentUsername | 'cat' | null => {
+    const pickTarget = (clientX: number, clientY: number): Core3DAgentUsername | 'cat' | null => {
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
@@ -1900,7 +1900,7 @@ export function Office3DScene({
       }
     };
 
-    const getIdleElapsed = (who: AgentUsername, profile: AgentProfile | undefined, t: number): number => {
+    const getIdleElapsed = (who: Core3DAgentUsername, profile: AgentProfile | undefined, t: number): number => {
       if (!profile || !profile.isConnected) {
         wasWorkingRef.current[who] = false;
         idleStartRef.current[who] = null;
@@ -1924,7 +1924,7 @@ export function Office3DScene({
 
     const animateCharacter = (
       rig: CharacterRig,
-      who: AgentUsername,
+      who: Core3DAgentUsername,
       profile: AgentProfile | undefined,
       otherActivity: ResolvedActivity,
       idleElapsedSec: number,
@@ -2093,7 +2093,7 @@ export function Office3DScene({
       } else if (activity === 'tease') {
         // Walk cleanly beside/behind partner's live position WITHOUT clipping into any desk!
         const thoughtLower = (profile?.thought || '').toLowerCase();
-        let victimId: AgentUsername;
+        let victimId: Core3DAgentUsername;
         if (who === 'rpgbot') {
           if (thoughtLower.includes('zutta')) victimId = 'zutta';
           else if (thoughtLower.includes('priz')) victimId = 'priz';
@@ -2413,7 +2413,7 @@ export function Office3DScene({
       rig.torsoMesh.scale.y = 1.0 + Math.sin(t * 2.1 + phaseSeed) * 0.018;
 
       if (!isWalking && activity !== 'lying') {
-        const peers: { id: AgentUsername; peerRig: CharacterRig }[] = (
+        const peers: { id: Core3DAgentUsername; peerRig: CharacterRig }[] = (
           [
             { id: 'priz', peerRig: prizRig },
             { id: 'zutta', peerRig: zuttaRig },
@@ -2421,7 +2421,7 @@ export function Office3DScene({
           ] as const
         ).filter((p) => p.id !== who);
 
-        let nearestPeer: { id: AgentUsername; peerRig: CharacterRig; dist: number; act: ResolvedActivity } | null = null;
+        let nearestPeer: { id: Core3DAgentUsername; peerRig: CharacterRig; dist: number; act: ResolvedActivity } | null = null;
         for (const p of peers) {
           const pd = Math.hypot(
             p.peerRig.actorRoot.position.x - rig.actorRoot.position.x,
@@ -2536,7 +2536,7 @@ export function Office3DScene({
       const rpgAct = animateCharacter(rpgRig, 'rpgbot', rpgProf, prizExpected, rpgIdleSec, t, dt);
 
       // Post-update 3-iteration HARD 1.15m character-to-character separation so NO two 3D bodies EVER collide or overlap!
-      const sepEntries: { id: AgentUsername; r: CharacterRig; act: ResolvedActivity; locked: boolean }[] = [
+      const sepEntries: { id: Core3DAgentUsername; r: CharacterRig; act: ResolvedActivity; locked: boolean }[] = [
         { id: 'priz', r: prizRig, act: prizAct, locked: prizAct === 'working' || prizAct === 'chair_rest' || prizAct === 'lying' },
         { id: 'zutta', r: zuttaRig, act: zuttaAct, locked: zuttaAct === 'working' || zuttaAct === 'chair_rest' || zuttaAct === 'lying' },
         { id: 'rpgbot', r: rpgRig, act: rpgAct, locked: rpgAct === 'working' || rpgAct === 'chair_rest' || rpgAct === 'lying' },
@@ -2707,7 +2707,7 @@ export function Office3DScene({
   const bubbleW = isPhoneView ? 186 : 244;
   const bubbleH = isPhoneView ? 68 : 74;
 
-  const bubbleCoords: Record<AgentUsername, ScreenAnchor> = {
+  const bubbleCoords: Record<Core3DAgentUsername, ScreenAnchor> = {
     priz: { ...anchors.priz },
     zutta: { ...anchors.zutta },
     rpgbot: { ...anchors.rpgbot },
@@ -2720,7 +2720,7 @@ export function Office3DScene({
       b.x = Math.min(Math.max(edgePad, b.x), viewportW - edgePad);
     }
   }
-  const bubblePairs: [AgentUsername, AgentUsername][] = [
+  const bubblePairs: [Core3DAgentUsername, Core3DAgentUsername][] = [
     ['priz', 'zutta'],
     ['priz', 'rpgbot'],
     ['zutta', 'rpgbot'],
@@ -2755,7 +2755,7 @@ export function Office3DScene({
   const renderFloatingAgentBubble = (
     profile: AgentProfile | undefined,
     anchor: ScreenAnchor,
-    who: AgentUsername
+    who: Core3DAgentUsername
   ) => {
     if (!profile || !anchor.visible) return null;
     const isLive = profile.isConnected;

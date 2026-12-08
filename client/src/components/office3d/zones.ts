@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AgentActivity, AgentProfile, AgentUsername } from '../../types';
+import type { AgentActivity, AgentProfile, Core3DAgentUsername } from '../../types';
 
 export type ResolvedActivity = Exclude<AgentActivity, 'auto'> | 'chair_rest';
 
@@ -32,7 +32,7 @@ export const ACTIVITY_OPTIONS: {
 const IDLE_TASK_REGEX =
   /^\s*$|menunggu|standby|idle|kosong|belum ada|santai|istirahat|rehat|rest\s*phase|tidak ada tugas|waiting/i;
 
-const CHILL_CYCLES: Record<AgentUsername, Exclude<AgentActivity, 'auto'>[]> = {
+const CHILL_CYCLES: Record<Core3DAgentUsername, Exclude<AgentActivity, 'auto'>[]> = {
   priz: ['sofa_tv', 'balcony', 'coffee', 'lying', 'gaming', 'meeting', 'roaming'],
   zutta: ['gaming', 'coffee', 'sofa_tv', 'roaming', 'balcony', 'lying', 'meeting'],
   rpgbot: ['tease', 'working', 'gaming', 'tease', 'coffee', 'cat', 'working', 'balcony', 'roaming'],
@@ -43,7 +43,7 @@ const CHILL_CYCLES: Record<AgentUsername, Exclude<AgentActivity, 'auto'>[]> = {
  * check strategy whiteboard for references, grab espresso, lean back thinking, or get fresh air,
  * then head straight back to the desk!
  */
-const WORK_MICRO_BREAKS: Record<AgentUsername, ResolvedActivity[]> = {
+const WORK_MICRO_BREAKS: Record<Core3DAgentUsername, ResolvedActivity[]> = {
   priz: ['meeting', 'coffee', 'balcony', 'chair_rest'],
   zutta: ['coffee', 'meeting', 'chair_rest', 'balcony'],
   rpgbot: ['tease', 'gaming', 'coffee', 'cat'],
@@ -59,7 +59,7 @@ export function isActivelyWorkingTask(profile: AgentProfile | undefined): boolea
 
 export function resolveEffectiveActivity(
   profile: AgentProfile | undefined,
-  who: AgentUsername,
+  who: Core3DAgentUsername,
   timeSec = 0,
   idleElapsedSec = 0
 ): ResolvedActivity {
@@ -142,7 +142,7 @@ export function getActivityBadgeText(activity: ResolvedActivity, isWorkingBreak 
   }
 }
 
-export const ROAMING_WAYPOINTS: Record<AgentUsername, [number, number][]> = {
+export const ROAMING_WAYPOINTS: Record<Core3DAgentUsername, [number, number][]> = {
   priz: [
     [-0.4, 0.3],
     [-6.3, -1.4],

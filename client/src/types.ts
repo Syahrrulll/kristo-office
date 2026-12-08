@@ -1,5 +1,15 @@
 export type UserRole = 'owner' | 'bos' | 'karyawan' | 'rpg';
-export type AgentUsername = 'priz' | 'zutta' | 'rpgbot';
+export type Core3DAgentUsername = 'priz' | 'zutta' | 'rpgbot';
+export type AgentUsername =
+  | Core3DAgentUsername
+  | 'sinsuke'
+  | 'kachina'
+  | 'astrez'
+  | 'morry'
+  | 'kenzaki'
+  | 'admin_sosmed'
+  | 'pencari_desain'
+  | 'teknisi_kantor';
 export type AgentStatus = 'active' | 'waiting' | 'offline';
 export type AgentActivity =
   | 'auto'

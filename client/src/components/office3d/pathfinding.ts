@@ -1,4 +1,4 @@
-import type { AgentUsername } from '../../types';
+import type { Core3DAgentUsername } from '../../types';
 
 export interface ObstacleBox {
   id: string;
@@ -6,7 +6,7 @@ export interface ObstacleBox {
   maxX: number;
   minZ: number;
   maxZ: number;
-  deskOwner?: AgentUsername;
+  deskOwner?: Core3DAgentUsername;
 }
 
 export const FLOOR_MIN_X = -10.5;
@@ -45,7 +45,7 @@ export const OFFICE_OBSTACLES: ObstacleBox[] = [
   { id: 'furn-pantry-bar', minX: 9.45, maxX: 11.4, minZ: 0.75, maxZ: 3.45 },
 ];
 
-export function isPointBlocked(x: number, z: number, skipDeskOwner?: AgentUsername | null): boolean {
+export function isPointBlocked(x: number, z: number, skipDeskOwner?: Core3DAgentUsername | null): boolean {
   if (x < FLOOR_MIN_X || x > FLOOR_MAX_X || z < FLOOR_MIN_Z || z > FLOOR_MAX_Z) return true;
   for (const b of OFFICE_OBSTACLES) {
     if (skipDeskOwner && b.deskOwner === skipDeskOwner) continue;
@@ -57,7 +57,7 @@ export function isPointBlocked(x: number, z: number, skipDeskOwner?: AgentUserna
 export function resolveWorldCollision(
   x: number,
   z: number,
-  skipDeskOwner?: AgentUsername | null
+  skipDeskOwner?: Core3DAgentUsername | null
 ): [number, number] {
   let rx = Math.max(FLOOR_MIN_X, Math.min(FLOOR_MAX_X, x));
   let rz = Math.max(FLOOR_MIN_Z, Math.min(FLOOR_MAX_Z, z));
@@ -88,7 +88,7 @@ function hasLineOfSight(
   z1: number,
   x2: number,
   z2: number,
-  skipDeskOwner?: AgentUsername | null
+  skipDeskOwner?: Core3DAgentUsername | null
 ): boolean {
   const dist = Math.hypot(x2 - x1, z2 - z1);
   const steps = Math.max(2, Math.ceil(dist / 0.25));
@@ -155,7 +155,7 @@ export function findOfficePath(
   startZ: number,
   goalX: number,
   goalZ: number,
-  skipDeskOwner?: AgentUsername | null
+  skipDeskOwner?: Core3DAgentUsername | null
 ): [number, number][] {
   const [sx, sz] = resolveWorldCollision(startX, startZ, skipDeskOwner);
   const [gx, gz] = resolveWorldCollision(goalX, goalZ, skipDeskOwner);

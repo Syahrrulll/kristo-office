@@ -15,6 +15,14 @@ const CHARACTERS = [
   { username: 'priz', name: 'Priz', role: 'Bos' },
   { username: 'zutta', name: 'Zutta', role: 'Karyawan' },
   { username: 'rpgbot', name: 'XIlotlle', role: 'AI · 9Router' },
+  { username: 'sinsuke', name: 'Sinsuke', role: 'Penulis Naskah' },
+  { username: 'kachina', name: 'Kachina', role: 'Desainer Thumbnail' },
+  { username: 'astrez', name: 'Astrez', role: 'Penjaga Tunnel & Server' },
+  { username: 'morry', name: 'Morry', role: 'Pengelola Aset' },
+  { username: 'kenzaki', name: 'Kenzaki', role: 'Riset AI & Skill' },
+  { username: 'admin_sosmed', name: 'Admin Sosmed', role: 'Admin Sosmed' },
+  { username: 'pencari_desain', name: 'Pencari Desain', role: 'Pencari Desain' },
+  { username: 'teknisi_kantor', name: 'Teknisi Kantor', role: 'Teknisi Kantor' },
   { username: 'kristo', name: 'Kristo', role: 'Pemilik · Monitor' },
 ] as const;
 

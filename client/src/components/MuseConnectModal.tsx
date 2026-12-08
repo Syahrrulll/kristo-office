@@ -72,10 +72,10 @@ export function MuseConnectModal({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [customTasks, setCustomTasks] = useState<Record<AgentUsername, string>>({
+  const [customTasks, setCustomTasks] = useState<Record<string, string>>({
     priz: 'Memantau prioritas & arah tim secara live',
     zutta: 'Mengeksekusi batch harian PR.SOCIAL',
-    rpgbot: 'Nongkrong di Gaming Pod & ngobrolin guild RPG',
+    rpgbot: 'Nongkrong di Gaming Pod & keliling kantor',
   });
 
   // Password Change state
@@ -709,7 +709,7 @@ export function MuseConnectModal({
 
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {tokens
-                    .filter((t) => t.username === 'priz' || t.username === 'zutta')
+                    .filter((t) => t.username !== 'kristo' && t.username !== 'rpgbot')
                     .map((t) => {
                       const revealed = Boolean(revealedTokens[t.username]);
                       const masked = `${t.museToken.slice(0, 14)}••••••••••••••••`;

@@ -16,6 +16,17 @@ const STATUS_DOT_CLASS: Record<AgentStatus, string> = {
   offline: 'bg-zinc-500',
 };
 
+const FALLBACK_GRADIENT: Record<string, string> = {
+  sinsuke: 'from-amber-500/35 to-orange-600/35 text-amber-200',
+  kachina: 'from-rose-500/35 to-pink-600/35 text-rose-200',
+  astrez: 'from-emerald-500/35 to-teal-600/35 text-emerald-200',
+  morry: 'from-sky-500/35 to-blue-600/35 text-sky-200',
+  kenzaki: 'from-violet-500/35 to-indigo-600/35 text-violet-200',
+  admin_sosmed: 'from-orange-500/35 to-amber-600/35 text-orange-200',
+  pencari_desain: 'from-cyan-500/35 to-sky-600/35 text-cyan-200',
+  teknisi_kantor: 'from-zinc-500/40 to-slate-600/40 text-zinc-200',
+};
+
 export function getCharacterImage(username: string): string | null {
   return hasDefaultCharacter(username) ? `/characters/${username.toLowerCase()}.jpg` : null;
 }
@@ -67,9 +78,18 @@ export function AvatarBadge({
             loading="eager"
           />
         ) : (
-          <span className="text-xs font-semibold text-violet-200">
-            {username.slice(0, 1).toUpperCase()}
-          </span>
+          <div
+            className={`flex h-full w-full items-center justify-center bg-gradient-to-br font-mono text-xs font-bold uppercase ${
+              FALLBACK_GRADIENT[username.toLowerCase()] || 'from-violet-500/30 to-indigo-600/30 text-violet-200'
+            }`}
+          >
+            {username
+              .split('_')
+              .map((w) => w[0] || '')
+              .join('')
+              .slice(0, 2)
+              .toUpperCase()}
+          </div>
         )}
       </div>
 

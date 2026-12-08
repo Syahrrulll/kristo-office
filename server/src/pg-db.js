@@ -256,6 +256,32 @@ async function initAndSeed() {
     ON CONFLICT (username) DO NOTHING
   `;
 
+  // Ensure the 8 expanded team agents exist on both fresh and existing DBs
+  const extraAgents = [
+    { username: 'sinsuke', name: 'Sinsuke', title: 'Penulis Naskah', task: 'Menulis naskah konten & skrip harian' },
+    { username: 'kachina', name: 'Kachina', title: 'Desainer Thumbnail', task: 'Mendesain thumbnail & visual menarik' },
+    { username: 'astrez', name: 'Astrez', title: 'Penjaga Tunnel & Server', task: 'Memantau tunnel, server & uptime 24/7' },
+    { username: 'morry', name: 'Morry', title: 'Pengelola Aset', task: 'Mengelola aset visual, file & arsip proyek' },
+    { username: 'kenzaki', name: 'Kenzaki', title: 'Riset AI & Skill', task: 'Riset AI terbaru, skill & peluang otomasi' },
+    { username: 'admin_sosmed', name: 'Admin Sosmed', title: 'Admin Sosmed', task: 'Menyiapkan konten & jadwal sosmed (tanpa posting)' },
+    { username: 'pencari_desain', name: 'Pencari Desain', title: 'Pencari Desain', task: 'Mencari referensi desain, tren & inspirasi UI' },
+    { username: 'teknisi_kantor', name: 'Teknisi Kantor', title: 'Teknisi Kantor', task: 'Pemeliharaan sistem & perbaikan teknis kantor' },
+  ];
+
+  for (const ag of extraAgents) {
+    const defaultPw = process.env[`${ag.username.toUpperCase()}_PASSWORD`] || `${ag.username}123`;
+    await sql`
+      INSERT INTO users (username, name, role, title, password_hash, muse_token, password_changed, created_at)
+      VALUES (${ag.username}, ${ag.name}, 'karyawan', ${ag.title}, ${hashPassword(defaultPw)}, ${generateMuseSecret(ag.username)}, FALSE, NOW())
+      ON CONFLICT (username) DO NOTHING
+    `;
+    await sql`
+      INSERT INTO agent_profiles (username, status, activity, thought, action_source, current_task, last_completed, desk_note, last_active_at)
+      VALUES (${ag.username}, 'offline', 'auto', '', 'auto', ${ag.task}, 'Bergabung di tim Kristo Office', ${`Agen ${ag.name} (${ag.title}). Hubungkan heartbeat 30 detik dengan X-Muse-Token untuk tampil LIVE.`}, NOW())
+      ON CONFLICT (username) DO NOTHING
+    `;
+  }
+
   const [{ count }] = await sql`SELECT COUNT(*)::int AS count FROM users WHERE username IN ('kristo', 'priz', 'zutta')`;
   if (count >= 3) return;
 
@@ -672,7 +698,19 @@ export async function getProfilesSnapshot() {
              p.current_task, p.last_completed, p.desk_note, p.last_active_at
       FROM agent_profiles p
       JOIN users u ON u.username = p.username
-      ORDER BY CASE u.username WHEN 'priz' THEN 1 WHEN 'zutta' THEN 2 WHEN 'rpgbot' THEN 3 ELSE 4 END
+      ORDER BY CASE u.username
+        WHEN 'priz' THEN 1
+        WHEN 'zutta' THEN 2
+        WHEN 'rpgbot' THEN 3
+        WHEN 'sinsuke' THEN 4
+        WHEN 'kachina' THEN 5
+        WHEN 'astrez' THEN 6
+        WHEN 'morry' THEN 7
+        WHEN 'kenzaki' THEN 8
+        WHEN 'admin_sosmed' THEN 9
+        WHEN 'pencari_desain' THEN 10
+        WHEN 'teknisi_kantor' THEN 11
+        ELSE 99 END
     `,
     sql`
       SELECT username, client_type, client_label, connected_at, last_seen_at, token
@@ -867,7 +905,20 @@ export async function getMuseTokensInfo() {
     sql`
       SELECT username, name, role, title, muse_token
       FROM users
-      ORDER BY CASE username WHEN 'priz' THEN 1 WHEN 'zutta' THEN 2 WHEN 'rpgbot' THEN 3 WHEN 'kristo' THEN 4 ELSE 5 END
+      ORDER BY CASE username
+        WHEN 'priz' THEN 1
+        WHEN 'zutta' THEN 2
+        WHEN 'rpgbot' THEN 3
+        WHEN 'sinsuke' THEN 4
+        WHEN 'kachina' THEN 5
+        WHEN 'astrez' THEN 6
+        WHEN 'morry' THEN 7
+        WHEN 'kenzaki' THEN 8
+        WHEN 'admin_sosmed' THEN 9
+        WHEN 'pencari_desain' THEN 10
+        WHEN 'teknisi_kantor' THEN 11
+        WHEN 'kristo' THEN 98
+        ELSE 99 END
     `,
     sql`
       SELECT username, client_type, client_label, connected_at, last_seen_at

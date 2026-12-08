@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Box, ChevronDown, Maximize2, Radio } from 'lucide-react';
+import { Box, ChevronDown, Maximize2, MessageSquare, Radio, SlidersHorizontal } from 'lucide-react';
 import { ActivityFeed } from './components/ActivityFeed';
 import { AgentChatModal, type ChatTarget } from './components/AgentChatModal';
+import { AvatarBadge } from './components/AvatarBadge';
 import { CustomAvatarModal } from './components/CustomAvatarModal';
 import { DeskDrawer } from './components/DeskDrawer';
 import { IncomePanel } from './components/IncomePanel';
@@ -361,25 +362,86 @@ export function App() {
           />
         </div>
 
-        {/* Baris 1: KARTU PROFIL TIM (Priz, Zutta, Bot RPG) — Desktop selalu tampil, Mobile tampil pada tab Tim */}
+        {/* Baris 1: KARTU PROFIL TIM UTAMA (Priz, Zutta, XIlotlle) + Strip 8 Agen Baru */}
         <section
           className={`${
-            mobileTab === 'team' ? 'grid' : 'hidden lg:grid'
-          } shrink-0 grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3`}
+            mobileTab === 'team' ? 'flex flex-col' : 'hidden lg:flex lg:flex-col'
+          } shrink-0 gap-2`}
           aria-label="Profil Tim"
         >
-          {state.profiles.map((profile) => (
-            <ProfileCard
-              key={profile.username}
-              profile={profile}
-              currentUser={user}
-              isCameraFocused={studio3DMode !== 'collapsed' && cameraPreset === profile.username}
-              onFocus3D={(who) => focusCameraOn(who)}
-              onOpenChat={(who) => setChatTarget(who)}
-              onOpenDesk={(p) => setDeskUsername(p.username)}
-              onQuickStatus={handleQuickStatus}
-            />
-          ))}
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+            {state.profiles
+              .filter((p) => ['priz', 'zutta', 'rpgbot'].includes(p.username))
+              .map((profile) => (
+                <ProfileCard
+                  key={profile.username}
+                  profile={profile}
+                  currentUser={user}
+                  isCameraFocused={studio3DMode !== 'collapsed' && cameraPreset === profile.username}
+                  onFocus3D={(who) => focusCameraOn(who as CameraPreset)}
+                  onOpenChat={(who) => setChatTarget(who)}
+                  onOpenDesk={(p) => setDeskUsername(p.username)}
+                  onQuickStatus={handleQuickStatus}
+                />
+              ))}
+          </div>
+
+          {state.profiles.some((p) => !['priz', 'zutta', 'rpgbot'].includes(p.username)) && (
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
+              {state.profiles
+                .filter((p) => !['priz', 'zutta', 'rpgbot'].includes(p.username))
+                .map((profile) => {
+                  const isLive = profile.isConnected;
+                  return (
+                    <div
+                      key={profile.username}
+                      className="glass-card flex items-center justify-between gap-2 px-2.5 py-1.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <AvatarBadge
+                          username={profile.username}
+                          status={isLive ? profile.status : 'offline'}
+                          museConnected={profile.museConnected}
+                          size="sm"
+                          dimWhenOffline
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-xs font-semibold text-white">{profile.name}</span>
+                            <span
+                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                isLive ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-zinc-600'
+                              }`}
+                            />
+                          </div>
+                          <div className="truncate font-mono text-[9.5px] text-zinc-400">{profile.title}</div>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setChatTarget(profile.username)}
+                          className="btn-glass flex h-6 w-6 items-center justify-center rounded-[8px] border-amber-400/30 bg-amber-500/10 text-amber-200 hover:border-amber-400/60"
+                          title={`Chat dengan ${profile.name}`}
+                          aria-label={`Chat dengan ${profile.name}`}
+                        >
+                          <MessageSquare className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeskUsername(profile.username)}
+                          className="btn-glass flex h-6 w-6 items-center justify-center rounded-[8px] text-zinc-300"
+                          title={`Detail & tugas ${profile.name}`}
+                          aria-label={`Detail ${profile.name}`}
+                        >
+                          <SlidersHorizontal className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
         </section>
 
         {/* Baris 2 (Tengah, Area Terbesar): Collapsible 3D Studio + Papan Tugas 3 Kolom + Feed Aktivitas */}
