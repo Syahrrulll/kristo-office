@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createFloorTexture, createSkylineTexture } from './materials';
+import { buildRichInteriorProps } from './interiorProps';
 
 export const SECOND_FLOOR_Y = 4.15;
 
@@ -501,6 +502,9 @@ export function buildSecondFloor(scene: THREE.Scene) {
   addArchitecturalPlant(group, 15.1, SECOND_FLOOR_Y, -7.0, 1.1);
   addArchitecturalPlant(group, -15.0, 0, 8.2, 1.15);
   addArchitecturalPlant(group, 15.0, 0, 8.2, 1.15);
+
+  // Rich modern studio interior details across all 2F suites & 1F wings
+  buildRichInteriorProps(group, SECOND_FLOOR_Y);
 
   scene.add(group);
   return group;

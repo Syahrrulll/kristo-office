@@ -44,6 +44,12 @@ import {
 } from './office3d/extraAgents';
 import { buildSecondFloor } from './office3d/secondFloor';
 import {
+  solveLabelOverlap2D,
+  solveOfficePhysics,
+  type Label2DItem,
+  type PhysicsBody,
+} from './office3d/physics';
+import {
   ACTIVITY_OPTIONS,
   CAT_WAYPOINTS,
   CHAIR_REST_GRACE_SEC,
@@ -2554,48 +2560,65 @@ export function Office3DScene({
       const zuttaAct = animateCharacter(zuttaRig, 'zutta', zuttaProf, prizExpected, zuttaIdleSec, t, dt);
       const rpgAct = animateCharacter(rpgRig, 'rpgbot', rpgProf, prizExpected, rpgIdleSec, t, dt);
 
-      // Post-update 3-iteration HARD 1.15m character-to-character separation so NO two 3D bodies EVER collide or overlap!
-      const sepEntries: { id: Core3DAgentUsername; r: CharacterRig; act: ResolvedActivity; locked: boolean }[] = [
-        { id: 'priz', r: prizRig, act: prizAct, locked: prizAct === 'working' || prizAct === 'chair_rest' || prizAct === 'lying' },
-        { id: 'zutta', r: zuttaRig, act: zuttaAct, locked: zuttaAct === 'working' || zuttaAct === 'chair_rest' || zuttaAct === 'lying' },
-        { id: 'rpgbot', r: rpgRig, act: rpgAct, locked: rpgAct === 'working' || rpgAct === 'chair_rest' || rpgAct === 'lying' },
+      animateExtraAgents(extraRigs, curProfiles, t, dt);
+
+      // Unified 6-iteration floor-aware rigid-body capsule physics across ALL 11 office agents
+      // (weighted invMass: seated characters stay locked in chairs, walking agents steer & slide smoothly)
+      const physicsBodies: PhysicsBody[] = [
+        {
+          id: 'priz',
+          x: prizRig.actorRoot.position.x,
+          y: prizRig.actorRoot.position.y,
+          z: prizRig.actorRoot.position.z,
+          locked: prizAct === 'working' || prizAct === 'chair_rest' || prizAct === 'lying',
+          skipDeskOwner: prizAct === 'working' || prizAct === 'chair_rest' ? 'priz' : null,
+        },
+        {
+          id: 'zutta',
+          x: zuttaRig.actorRoot.position.x,
+          y: zuttaRig.actorRoot.position.y,
+          z: zuttaRig.actorRoot.position.z,
+          locked: zuttaAct === 'working' || zuttaAct === 'chair_rest' || zuttaAct === 'lying',
+          skipDeskOwner: zuttaAct === 'working' || zuttaAct === 'chair_rest' ? 'zutta' : null,
+        },
+        {
+          id: 'rpgbot',
+          x: rpgRig.actorRoot.position.x,
+          y: rpgRig.actorRoot.position.y,
+          z: rpgRig.actorRoot.position.z,
+          locked: rpgAct === 'working' || rpgAct === 'chair_rest' || rpgAct === 'lying',
+          skipDeskOwner: rpgAct === 'working' || rpgAct === 'chair_rest' ? 'rpgbot' : null,
+        },
+        ...extraRigs.map((er) => ({
+          id: er.spec.username as AgentUsername,
+          x: er.actorRoot.position.x,
+          y: er.actorRoot.position.y,
+          z: er.actorRoot.position.z,
+          locked: true, // Seated at dedicated studio workstations
+          skipDeskOwner: er.spec.username,
+        })),
       ];
-      const MIN_CHAR_DIST = 1.15;
-      for (let iter = 0; iter < 3; iter++) {
-        for (let i = 0; i < sepEntries.length; i++) {
-          for (let j = i + 1; j < sepEntries.length; j++) {
-            const a = sepEntries[i];
-            const b = sepEntries[j];
-            const dx = b.r.actorRoot.position.x - a.r.actorRoot.position.x;
-            const dz = b.r.actorRoot.position.z - a.r.actorRoot.position.z;
-            const d = Math.hypot(dx, dz);
-            if (d < MIN_CHAR_DIST) {
-              const overlap = MIN_CHAR_DIST - d;
-              const nx = d > 0.005 ? dx / d : i === 0 ? 1 : -0.7;
-              const nz = d > 0.005 ? dz / d : i === 0 ? 0.3 : -0.7;
-              if (a.locked && !b.locked) {
-                const [bx, bz] = resolveDeskCollision(b.r.actorRoot.position.x + nx * overlap, b.r.actorRoot.position.z + nz * overlap, null);
-                b.r.actorRoot.position.x = bx;
-                b.r.actorRoot.position.z = bz;
-              } else if (b.locked && !a.locked) {
-                const [ax, az] = resolveDeskCollision(a.r.actorRoot.position.x - nx * overlap, a.r.actorRoot.position.z - nz * overlap, null);
-                a.r.actorRoot.position.x = ax;
-                a.r.actorRoot.position.z = az;
-              } else if (!a.locked && !b.locked) {
-                const half = overlap * 0.52;
-                const [ax, az] = resolveDeskCollision(a.r.actorRoot.position.x - nx * half, a.r.actorRoot.position.z - nz * half, null);
-                const [bx, bz] = resolveDeskCollision(b.r.actorRoot.position.x + nx * half, b.r.actorRoot.position.z + nz * half, null);
-                a.r.actorRoot.position.x = ax;
-                a.r.actorRoot.position.z = az;
-                b.r.actorRoot.position.x = bx;
-                b.r.actorRoot.position.z = bz;
-              }
-            }
-          }
-        }
+
+      solveOfficePhysics(physicsBodies);
+
+      // Commit post-physics coordinates back to Three.js rigs & sync head anchor positions
+      const coreRigs: CharacterRig[] = [prizRig, zuttaRig, rpgRig];
+      for (let ci = 0; ci < 3; ci++) {
+        coreRigs[ci].actorRoot.position.x = physicsBodies[ci].x;
+        coreRigs[ci].actorRoot.position.z = physicsBodies[ci].z;
+        coreRigs[ci].anchorWorldPos.set(
+          physicsBodies[ci].x,
+          coreRigs[ci].actorRoot.position.y + 1.72,
+          physicsBodies[ci].z
+        );
+      }
+      for (let ei = 0; ei < extraRigs.length; ei++) {
+        const b = physicsBodies[3 + ei];
+        extraRigs[ei].actorRoot.position.x = b.x;
+        extraRigs[ei].actorRoot.position.z = b.z;
+        extraRigs[ei].anchorWorldPos.set(b.x, extraRigs[ei].actorRoot.position.y + 1.68, b.z);
       }
 
-      animateExtraAgents(extraRigs, curProfiles, t, dt);
       animateCat(catRig, t, dt);
 
       if (
@@ -2724,58 +2747,64 @@ export function Office3DScene({
   const zuttaProfile = profiles.find((p) => p.username === 'zutta');
   const rpgProfile = profiles.find((p) => p.username === 'rpgbot');
 
-  // De-overlap 2D projected speech bubbles so nearby characters never cover each other's dialogue!
-  const viewportW = mountRef.current?.clientWidth || 0;
-  const viewportH = mountRef.current?.clientHeight || 0;
+  // Unified 12-iteration 2D AABB repulsion solver across ALL 11 floating agent labels/bubbles!
+  const viewportW = mountRef.current?.clientWidth || 1200;
+  const viewportH = mountRef.current?.clientHeight || 680;
   const isPhoneView = viewportW > 0 && viewportW < 640;
-  const edgePad = isPhoneView ? 94 : 124;
-  const bubbleW = isPhoneView ? 186 : 244;
-  const bubbleH = isPhoneView ? 68 : 74;
+
+  const allLabelInputs: Label2DItem[] = [];
+  for (const who of ['priz', 'zutta', 'rpgbot'] as const) {
+    const a = anchors[who];
+    const expanded = showAllBubbles || hoveredAgent === who || cameraPreset === who;
+    allLabelInputs.push({
+      id: who,
+      x: a.x,
+      y: a.y,
+      w: expanded ? (isPhoneView ? 186 : 242) : 112,
+      h: expanded ? (isPhoneView ? 68 : 76) : 28,
+      visible: a.visible,
+      priority: hoveredAgent === who || cameraPreset === who ? 3 : 2,
+    });
+  }
+  for (const spec of EXTRA_AGENT_SPECS) {
+    const a = extraAnchors[spec.username];
+    const prof = profiles.find((p) => p.username === spec.username);
+    const expanded = showAllBubbles || hoveredAgent === spec.username || cameraPreset === spec.username;
+    const inBounds =
+      Boolean(a?.visible && prof) &&
+      a.x >= 12 &&
+      a.x <= viewportW - 12 &&
+      a.y >= 60;
+    allLabelInputs.push({
+      id: spec.username,
+      x: a?.x ?? 0,
+      y: a?.y ?? 0,
+      w: expanded ? 212 : 106,
+      h: expanded ? 72 : 28,
+      visible: inBounds,
+      priority: hoveredAgent === spec.username || cameraPreset === spec.username ? 3 : 1,
+    });
+  }
+
+  const resolvedLabels = solveLabelOverlap2D(allLabelInputs, viewportW, viewportH);
 
   const bubbleCoords: Record<Core3DAgentUsername, ScreenAnchor> = {
-    priz: { ...anchors.priz },
-    zutta: { ...anchors.zutta },
-    rpgbot: { ...anchors.rpgbot },
+    priz: {
+      x: resolvedLabels.priz?.x ?? anchors.priz.x,
+      y: resolvedLabels.priz?.y ?? anchors.priz.y,
+      visible: anchors.priz.visible,
+    },
+    zutta: {
+      x: resolvedLabels.zutta?.x ?? anchors.zutta.x,
+      y: resolvedLabels.zutta?.y ?? anchors.zutta.y,
+      visible: anchors.zutta.visible,
+    },
+    rpgbot: {
+      x: resolvedLabels.rpgbot?.x ?? anchors.rpgbot.x,
+      y: resolvedLabels.rpgbot?.y ?? anchors.rpgbot.y,
+      visible: anchors.rpgbot.visible,
+    },
   };
-  for (const key of ['priz', 'zutta', 'rpgbot'] as const) {
-    const b = bubbleCoords[key];
-    if (!b.visible) continue;
-    b.y = Math.max(96, b.y);
-    if (viewportW >= edgePad * 2 + 10 && b.x >= -24 && b.x <= viewportW + 24) {
-      b.x = Math.min(Math.max(edgePad, b.x), viewportW - edgePad);
-    }
-  }
-  const bubblePairs: [Core3DAgentUsername, Core3DAgentUsername][] = [
-    ['priz', 'zutta'],
-    ['priz', 'rpgbot'],
-    ['zutta', 'rpgbot'],
-  ];
-  for (let iter = 0; iter < 4; iter++) {
-    for (const [kA, kB] of bubblePairs) {
-      const a = bubbleCoords[kA];
-      const b = bubbleCoords[kB];
-      if (!a.visible || !b.visible) continue;
-      const overlapX = bubbleW - Math.abs(a.x - b.x);
-      const overlapY = bubbleH - Math.abs(a.y - b.y);
-      if (overlapX > 0 && overlapY > 0) {
-        // Push the higher bubble upward (or lower one downward if near top bar)
-        const upper = a.y <= b.y ? a : b;
-        const lower = a.y <= b.y ? b : a;
-        const pushY = Math.min(overlapY + 8, 78);
-        if (upper.y - pushY >= 92) {
-          upper.y -= pushY;
-        } else {
-          lower.y = Math.min(viewportH > 160 ? viewportH - 56 : lower.y + pushY, lower.y + pushY);
-        }
-        // Subtle horizontal separation if still very close
-        if (Math.abs(a.x - b.x) < 42 && viewportW >= edgePad * 2 + 40) {
-          const dir = a.x <= b.x ? -1 : 1;
-          a.x = Math.min(Math.max(edgePad, a.x + dir * 24), viewportW - edgePad);
-          b.x = Math.min(Math.max(edgePad, b.x - dir * 24), viewportW - edgePad);
-        }
-      }
-    }
-  }
 
   const renderFloatingAgentBubble = (
     profile: AgentProfile | undefined,
@@ -2908,13 +2937,11 @@ export function Office3DScene({
         {EXTRA_AGENT_SPECS.map((spec) => {
           const anchor = extraAnchors[spec.username];
           const prof = profiles.find((p) => p.username === spec.username);
-          if (!anchor?.visible || !prof) return null;
+          const pos = resolvedLabels[spec.username];
+          if (!anchor?.visible || !prof || !pos) return null;
           const isLive = prof.isConnected;
           const isHov = hoveredAgent === spec.username;
           const isExpandedCard = showAllBubbles || isHov || cameraPreset === spec.username;
-          if (anchor.x < 16 || anchor.x > (mountRef.current?.clientWidth || 1200) - 16 || anchor.y < 64) {
-            return null;
-          }
 
           if (!isExpandedCard) {
             return (
@@ -2925,16 +2952,17 @@ export function Office3DScene({
                 onMouseEnter={() => setHoveredAgent(spec.username)}
                 onMouseLeave={() => setHoveredAgent((cur) => (cur === spec.username ? null : cur))}
                 style={{
-                  left: `${anchor.x}px`,
-                  top: `${Math.max(74, anchor.y)}px`,
+                  left: `${pos.x}px`,
+                  top: `${pos.y}px`,
                   transform: 'translate(-50%, -100%)',
                 }}
-                className={`pointer-events-auto absolute z-10 flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-left backdrop-blur-md transition ${
+                className={`pointer-events-auto absolute z-10 flex items-center gap-1.5 whitespace-nowrap rounded-full border pl-1 pr-2 py-0.5 text-left backdrop-blur-md transition ${
                   isLive
-                    ? 'border-emerald-400/45 bg-[#0e1116]/85 hover:border-amber-300'
-                    : 'border-white/10 bg-[#0b0b10]/70 opacity-75 hover:opacity-100'
+                    ? 'border-emerald-400/50 bg-[#0e1116]/88 shadow-md hover:border-amber-300'
+                    : 'border-white/10 bg-[#0b0b10]/72 opacity-75 hover:opacity-100'
                 }`}
               >
+                <AvatarBadge username={spec.username} status={prof.status} size="xs" showDot={false} />
                 <span
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                     isLive ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-zinc-500'
@@ -2953,13 +2981,14 @@ export function Office3DScene({
               onMouseEnter={() => setHoveredAgent(spec.username)}
               onMouseLeave={() => setHoveredAgent((cur) => (cur === spec.username ? null : cur))}
               style={{
-                left: `${anchor.x}px`,
-                top: `${Math.max(84, anchor.y)}px`,
+                left: `${pos.x}px`,
+                top: `${pos.y}px`,
                 transform: 'translate(-50%, -100%)',
               }}
-              className="pointer-events-auto absolute z-30 max-w-[205px] rounded-[11px] border border-emerald-400/60 bg-[#0e1116]/95 px-2.5 py-1.5 text-left shadow-xl backdrop-blur-xl transition"
+              className="pointer-events-auto absolute z-30 max-w-[210px] rounded-[11px] border border-emerald-400/60 bg-[#0e1116]/95 px-2.5 py-1.5 text-left shadow-xl backdrop-blur-xl transition"
             >
               <div className="flex items-center gap-1.5 whitespace-nowrap">
+                <AvatarBadge username={spec.username} status={prof.status} size="xs" showDot={false} />
                 <span
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                     isLive ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-zinc-500'

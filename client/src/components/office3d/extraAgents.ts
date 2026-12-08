@@ -239,6 +239,36 @@ function buildCompactWorkstation(scene: THREE.Scene, spec: ExtraAgentSpec): THRE
   mug.position.set(-0.48, 0.82, -0.1);
   deskRoot.add(mug);
 
+  // 3D Desk Portrait Stand displaying the agent's uploaded profile avatar from /api/avatars/:username
+  const photoFrame = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.024), metalMat);
+  photoFrame.position.set(-0.5, 0.91, 0.14);
+  photoFrame.rotation.y = 0.25;
+  deskRoot.add(photoFrame);
+
+  const portraitMat = new THREE.MeshBasicMaterial({ color: spec.accentHex });
+  const loader = new THREE.TextureLoader();
+  loader.setCrossOrigin('anonymous');
+  loader.load(
+    `/api/avatars/${spec.username}`,
+    (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      portraitMat.color.setHex(0xffffff);
+      portraitMat.map = tex;
+      portraitMat.needsUpdate = true;
+    },
+    undefined,
+    () => {
+      // Keep accent color fallback if avatar has not been uploaded yet
+    }
+  );
+  const portraitFront = new THREE.Mesh(new THREE.PlaneGeometry(0.185, 0.225), portraitMat);
+  portraitFront.position.set(0, 0, 0.015);
+  photoFrame.add(portraitFront);
+  const portraitBack = new THREE.Mesh(new THREE.PlaneGeometry(0.185, 0.225), portraitMat);
+  portraitBack.position.set(0, 0, -0.015);
+  portraitBack.rotation.y = Math.PI;
+  photoFrame.add(portraitBack);
+
   // Keyboard
   const kb = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.018, 0.12), metalMat);
   kb.position.set(0, 0.79, -0.14);
