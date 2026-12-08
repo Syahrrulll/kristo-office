@@ -26,11 +26,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0xfbbf24,
     hairHex: 0x1c1917,
     pantsHex: 0x1f2937,
-    homePos: [-7.2, 0, -1.85],
+    homePos: [-6.8, 3.6, -2.5],
     homeRotY: Math.PI,
     buildDesk: true,
-    cameraPos: [-5.1, 2.6, 0.9],
-    cameraTarget: [-7.2, 1.0, -2.2],
+    cameraPos: [-4.6, 6.2, 0.8],
+    cameraTarget: [-6.8, 4.6, -2.5],
   },
   {
     username: 'kachina',
@@ -39,11 +39,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0xf472b6,
     hairHex: 0x2e1065,
     pantsHex: 0x18181b,
-    homePos: [-6.15, 0, 5.1],
-    homeRotY: -Math.PI / 2,
+    homePos: [-1.4, 3.6, -2.5],
+    homeRotY: Math.PI,
     buildDesk: true,
-    cameraPos: [-3.4, 2.5, 6.2],
-    cameraTarget: [-6.3, 1.0, 5.1],
+    cameraPos: [0.8, 6.2, 0.8],
+    cameraTarget: [-1.4, 4.6, -2.5],
   },
   {
     username: 'astrez',
@@ -52,11 +52,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0x34d399,
     hairHex: 0x0f172a,
     pantsHex: 0x111827,
-    homePos: [7.85, 0, -4.55],
+    homePos: [7.2, 3.6, -4.6],
     homeRotY: Math.PI,
-    buildDesk: false, // Uses Server Lab Tech Diagnostic Bench!
-    cameraPos: [5.4, 2.7, -1.8],
-    cameraTarget: [8.1, 1.1, -4.8],
+    buildDesk: true,
+    cameraPos: [5.0, 6.2, -1.2],
+    cameraTarget: [7.2, 4.6, -4.6],
   },
   {
     username: 'morry',
@@ -65,11 +65,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0x38bdf8,
     hairHex: 0x27272a,
     pantsHex: 0x1e293b,
-    homePos: [9.45, 0, -2.15],
+    homePos: [9.4, 3.6, -2.4],
     homeRotY: Math.PI / 2,
     buildDesk: true,
-    cameraPos: [6.4, 2.6, -0.4],
-    cameraTarget: [9.5, 1.0, -2.15],
+    cameraPos: [6.4, 6.2, 0.4],
+    cameraTarget: [9.4, 4.6, -2.4],
   },
   {
     username: 'kenzaki',
@@ -78,11 +78,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0xa78bfa,
     hairHex: 0x18181b,
     pantsHex: 0x1e1b4b,
-    homePos: [-9.25, 0, -5.45],
+    homePos: [-9.2, 3.6, -4.8],
     homeRotY: 0,
-    buildDesk: false, // Seated at Glass War Room Conference Table!
-    cameraPos: [-6.5, 2.8, -2.2],
-    cameraTarget: [-9.1, 1.0, -5.2],
+    buildDesk: true,
+    cameraPos: [-6.6, 6.2, -1.4],
+    cameraTarget: [-9.2, 4.6, -4.8],
   },
   {
     username: 'admin_sosmed',
@@ -104,11 +104,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0x22d3ee,
     hairHex: 0x1e293b,
     pantsHex: 0x0f172a,
-    homePos: [8.55, 0, 6.15],
-    homeRotY: Math.PI,
-    buildDesk: false, // Rooftop Balcony Inspiration Bench!
-    cameraPos: [5.4, 2.7, 8.2],
-    cameraTarget: [8.55, 1.0, 6.15],
+    homePos: [1.5, 3.6, -4.8],
+    homeRotY: 0,
+    buildDesk: true,
+    cameraPos: [3.6, 6.2, -1.4],
+    cameraTarget: [1.5, 4.6, -4.8],
   },
   {
     username: 'teknisi_kantor',
@@ -155,7 +155,7 @@ export interface ExtraAgentRig {
 function buildCompactWorkstation(scene: THREE.Scene, spec: ExtraAgentSpec): THREE.Group {
   const deskRoot = new THREE.Group();
   const dir = new THREE.Vector3(0, 0, 0.72).applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.homeRotY);
-  deskRoot.position.set(spec.homePos[0] + dir.x, 0, spec.homePos[2] + dir.z);
+  deskRoot.position.set(spec.homePos[0] + dir.x, spec.homePos[1], spec.homePos[2] + dir.z);
   deskRoot.rotation.y = spec.homeRotY;
   scene.add(deskRoot);
 

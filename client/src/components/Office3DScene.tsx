@@ -42,6 +42,7 @@ import {
   buildExtraAgents,
   type ExtraAgentUsername,
 } from './office3d/extraAgents';
+import { buildSecondFloor } from './office3d/secondFloor';
 import {
   ACTIVITY_OPTIONS,
   CAT_WAYPOINTS,
@@ -59,6 +60,7 @@ import {
 
 export type CameraPreset =
   | 'overview'
+  | 'floor2'
   | 'priz'
   | 'zutta'
   | 'rpgbot'
@@ -141,6 +143,7 @@ const EXTRA_CAMERA_VIEWS = Object.fromEntries(
 
 const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
   overview: { pos: [0.5, 8.6, 13.8], target: [0.0, 0.8, -0.4] },
+  floor2: { pos: [0.5, 8.8, 8.8], target: [0.0, 4.1, -3.5] },
   priz: { pos: [1.65, 2.35, 1.55], target: [0.0, 1.05, -1.25] },
   zutta: { pos: [1.1, 2.35, 0.25], target: [2.55, 1.15, -3.55] },
   rpgbot: { pos: [-1.1, 2.35, 0.25], target: [-2.55, 1.15, -3.55] },
@@ -1680,6 +1683,7 @@ export function Office3DScene({
     const loungeHandles = buildLoungeAndTvZone(scene);
     const coffeeHandles = buildCoffeeBarZone(scene);
     const extraRooms = buildExpandedRooms(scene);
+    buildSecondFloor(scene);
     const catRig: OfficeCatRig = buildOfficeCat(scene);
 
     const serverGroup = new THREE.Group();
@@ -2951,6 +2955,7 @@ export function Office3DScene({
           {(
             [
               { id: 'overview', label: 'Overview' },
+              { id: 'floor2', label: 'Lantai 2' },
               { id: 'priz', label: 'Priz' },
               { id: 'zutta', label: 'Zutta' },
               { id: 'rpgbot', label: 'XIlotlle' },
