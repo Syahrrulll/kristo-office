@@ -408,30 +408,14 @@ const lerpAngle = (a: number, b: number, alpha: number) => {
 
 function getActivityDestination(
   spec: ExtraAgentSpec,
-  idx: number,
+  _idx: number,
   act: AgentActivity
 ): [number, number, number] {
-  const spread = ((idx % 4) - 1.5) * 0.95;
-  switch (act) {
-    case 'meeting':
-      return [-8.35 + (idx % 2 === 0 ? -0.9 : 0.9), -3.25 - (idx % 3) * 0.85, idx % 2 === 0 ? Math.PI : 0];
-    case 'server':
-      return [7.6 + (idx % 3) * 1.0, -4.65 + Math.floor(idx / 3) * 1.1, Math.PI];
-    case 'sofa_tv':
-      return [-9.65, 2.2 + (idx % 3) * 1.1, Math.PI / 2 - 0.1];
-    case 'coffee':
-      return [8.75 - (idx % 2) * 1.35, 1.3 + (idx % 3) * 0.9, Math.PI / 2];
-    case 'balcony':
-      return [7.1 + (idx % 3) * 1.25, 6.25, Math.PI];
-    case 'gaming':
-      return [1.6 + (idx % 3) * 0.95, 5.45, 0];
-    case 'cat':
-      return [-1.85 + spread * 0.7, 1.45 + (idx % 2 === 0 ? 0.8 : -0.8), 0];
-    case 'roaming':
-      return [spread * 2.2, 0.8 + ((idx * 1.3) % 2.4), 0];
-    default:
-      return [spec.homePos[0], spec.homePos[2], spec.homeRotY];
+  // Keep extra agents anchored at their dedicated room workstations so corridors stay clear for Priz, Zutta, and XIlotlle.
+  if (act === 'roaming') {
+    return [spec.homePos[0], spec.homePos[2], spec.homeRotY];
   }
+  return [spec.homePos[0], spec.homePos[2], spec.homeRotY];
 }
 
 export function animateExtraAgents(
