@@ -20,7 +20,7 @@ import {
   Tv,
   Users,
 } from 'lucide-react';
-import type { AgentActivity, AgentProfile, Core3DAgentUsername, FinanceData, OfficeTask, ServerStatusData } from '../types';
+import type { AgentActivity, AgentProfile, AgentUsername, Core3DAgentUsername, FinanceData, OfficeTask, ServerStatusData } from '../types';
 import { AvatarBadge } from './AvatarBadge';
 import {
   createFloorTexture,
@@ -36,6 +36,12 @@ import {
   drawGamingScreenCanvas,
 } from './office3d/rooms';
 import { findOfficePath, resolveWorldCollision } from './office3d/pathfinding';
+import {
+  EXTRA_AGENT_SPECS,
+  animateExtraAgents,
+  buildExtraAgents,
+  type ExtraAgentUsername,
+} from './office3d/extraAgents';
 import {
   ACTIVITY_OPTIONS,
   CAT_WAYPOINTS,
@@ -56,6 +62,7 @@ export type CameraPreset =
   | 'priz'
   | 'zutta'
   | 'rpgbot'
+  | ExtraAgentUsername
   | 'meeting'
   | 'lounge'
   | 'rest'
@@ -75,7 +82,7 @@ interface Office3DSceneProps {
   expanded: boolean;
   onToggleExpand: () => void;
   onCollapse?: () => void;
-  onSelectAgent: (username: Core3DAgentUsername) => void;
+  onSelectAgent: (username: AgentUsername) => void;
   onChangeActivity?: (username: Core3DAgentUsername, activity: AgentActivity) => void;
   onPetCat?: () => void;
 }
@@ -128,11 +135,16 @@ interface CharacterRig {
   pathReplanTimer: number;
 }
 
+const EXTRA_CAMERA_VIEWS = Object.fromEntries(
+  EXTRA_AGENT_SPECS.map((s) => [s.username, { pos: s.cameraPos, target: s.cameraTarget }])
+) as Record<ExtraAgentUsername, { pos: [number, number, number]; target: [number, number, number] }>;
+
 const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
   overview: { pos: [0.5, 8.6, 13.8], target: [0.0, 0.8, -0.4] },
   priz: { pos: [1.65, 2.35, 1.55], target: [0.0, 1.05, -1.25] },
   zutta: { pos: [1.1, 2.35, 0.25], target: [2.55, 1.15, -3.55] },
   rpgbot: { pos: [-1.1, 2.35, 0.25], target: [-2.55, 1.15, -3.55] },
+  ...EXTRA_CAMERA_VIEWS,
   meeting: { pos: [-4.4, 3.0, -0.6], target: [-8.4, 1.05, -4.3] },
   lounge: { pos: [-4.2, 2.65, 7.2], target: [-8.6, 0.8, 3.55] },
   rest: { pos: [0.6, 3.1, 1.6], target: [0.3, 0.65, 5.85] },
@@ -1336,7 +1348,8 @@ export function Office3DScene({
   const onSelectAgentRef = useRef(onSelectAgent);
   onSelectAgentRef.current = onSelectAgent;
 
-  const [hoveredAgent, setHoveredAgent] = useState<Core3DAgentUsername | null>(null);
+  const [hoveredAgent, setHoveredAgent] = useState<AgentUsername | null>(null);
+  const [extraAnchors, setExtraAnchors] = useState<Record<string, ScreenAnchor>>({});
   const [anchors, setAnchors] = useState<{
     priz: ScreenAnchor;
     zutta: ScreenAnchor;
@@ -1747,6 +1760,8 @@ export function Office3DScene({
     const prizRig = buildWorkstationAndCharacter(scene, 'priz', [0.0, 0, -1.25], 0);
     const zuttaRig = buildWorkstationAndCharacter(scene, 'zutta', [2.55, 0, -3.55], -0.16);
     const rpgRig = buildRpgBotCharacter(scene, [-2.55, 0, -3.55], 0.16);
+    const extraRigs = buildExtraAgents(scene);
+    const extraPickables = extraRigs.flatMap((r) => [r.hitGroup, r.actorRoot]);
 
     const resolveDeskCollision = resolveWorldCollision;
 
@@ -1754,7 +1769,7 @@ export function Office3DScene({
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
 
-    const pickTarget = (clientX: number, clientY: number): Core3DAgentUsername | 'cat' | null => {
+    const pickTarget = (clientX: number, clientY: number): AgentUsername | 'cat' | null => {
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
@@ -1767,6 +1782,7 @@ export function Office3DScene({
           prizRig.actorRoot,
           zuttaRig.actorRoot,
           rpgRig.actorRoot,
+          ...extraPickables,
           catRig.hitGroup,
         ],
         true
@@ -1774,12 +1790,8 @@ export function Office3DScene({
       if (hits.length === 0) return null;
       let curr: THREE.Object3D | null = hits[0].object;
       while (curr) {
-        if (
-          curr.userData?.agent === 'priz' ||
-          curr.userData?.agent === 'zutta' ||
-          curr.userData?.agent === 'rpgbot'
-        ) {
-          return curr.userData.agent;
+        if (typeof curr.userData?.agent === 'string') {
+          return curr.userData.agent as AgentUsername;
         }
         if (curr.userData?.cat === 'mochi') {
           return 'cat';
@@ -1791,7 +1803,7 @@ export function Office3DScene({
 
     const handlePointerMove = (e: PointerEvent) => {
       const picked = pickTarget(e.clientX, e.clientY);
-      setHoveredAgent(picked === 'priz' || picked === 'zutta' || picked === 'rpgbot' ? picked : null);
+      setHoveredAgent(picked && picked !== 'cat' ? picked : null);
       renderer.domElement.style.cursor = picked ? 'pointer' : 'grab';
     };
 
@@ -2576,6 +2588,7 @@ export function Office3DScene({
         }
       }
 
+      animateExtraAgents(extraRigs, curProfiles, t, dt);
       animateCat(catRig, t, dt);
 
       if (
@@ -2663,6 +2676,11 @@ export function Office3DScene({
           rpgbot: projectToScreen(rpgRig.anchorWorldPos),
           server: projectToScreen(serverWorldPos),
         });
+        const nextExtra: Record<string, ScreenAnchor> = {};
+        for (const er of extraRigs) {
+          nextExtra[er.spec.username] = projectToScreen(er.anchorWorldPos);
+        }
+        setExtraAnchors(nextExtra);
       }
     };
 
@@ -2846,6 +2864,57 @@ export function Office3DScene({
         {renderFloatingAgentBubble(prizProfile, bubbleCoords.priz, 'priz')}
         {renderFloatingAgentBubble(zuttaProfile, bubbleCoords.zutta, 'zutta')}
         {renderFloatingAgentBubble(rpgProfile, bubbleCoords.rpgbot, 'rpgbot')}
+
+        {EXTRA_AGENT_SPECS.map((spec) => {
+          const anchor = extraAnchors[spec.username];
+          const prof = profiles.find((p) => p.username === spec.username);
+          if (!anchor?.visible || !prof) return null;
+          const isLive = prof.isConnected;
+          const isHov = hoveredAgent === spec.username;
+          if (anchor.x < 12 || anchor.x > (mountRef.current?.clientWidth || 1200) - 12 || anchor.y < 68) {
+            return null;
+          }
+          return (
+            <button
+              key={spec.username}
+              type="button"
+              onClick={() => onSelectAgent(spec.username)}
+              style={{
+                left: `${anchor.x}px`,
+                top: `${Math.max(82, anchor.y)}px`,
+                transform: 'translate(-50%, -100%)',
+              }}
+              className={`pointer-events-auto absolute z-10 rounded-[10px] border text-left backdrop-blur-md transition ${
+                isLive
+                  ? 'max-w-[195px] border-emerald-400/50 bg-[#0e1116]/90 px-2 py-1 shadow-lg'
+                  : isHov
+                  ? 'border-amber-400/50 bg-[#121015]/90 px-2 py-1'
+                  : 'border-white/10 bg-[#0b0b10]/72 px-1.5 py-0.5 opacity-80 hover:opacity-100'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 whitespace-nowrap">
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                    isLive ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-zinc-500'
+                  }`}
+                />
+                <span className="text-[10px] font-semibold text-white">{prof.name}</span>
+                {isLive && (
+                  <span className="rounded bg-emerald-500/20 px-1 py-0.2 font-mono text-[7.5px] font-semibold text-emerald-200">
+                    {prof.actionSource === 'ai' ? 'AI LIVE' : 'LIVE'}
+                  </span>
+                )}
+              </div>
+              {isLive && prof.thought ? (
+                <p className="mt-0.5 line-clamp-2 text-[9.5px] leading-snug text-amber-200">
+                  &ldquo;{prof.thought}&rdquo;
+                </p>
+              ) : isLive || isHov ? (
+                <p className="truncate font-mono text-[8.5px] text-zinc-400">{prof.title}</p>
+              ) : null}
+            </button>
+          );
+        })}
 
         {anchors.server.visible && (
           <div

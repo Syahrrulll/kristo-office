@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Box, ChevronDown, Maximize2, MessageSquare, Radio, SlidersHorizontal } from 'lucide-react';
+import { Box, ChevronDown, Focus, Maximize2, MessageSquare, Radio, SlidersHorizontal } from 'lucide-react';
 import { ActivityFeed } from './components/ActivityFeed';
 import { AgentChatModal, type ChatTarget } from './components/AgentChatModal';
 import { AvatarBadge } from './components/AvatarBadge';
@@ -418,6 +418,15 @@ export function App() {
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => focusCameraOn(profile.username as CameraPreset)}
+                          className="btn-glass flex h-6 w-6 items-center justify-center rounded-[8px] text-zinc-300 hover:text-white"
+                          title={`Lihat ${profile.name} di 3D Studio`}
+                          aria-label={`Fokus 3D ke ${profile.name}`}
+                        >
+                          <Focus className="h-3 w-3" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => setChatTarget(profile.username)}
