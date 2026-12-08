@@ -20,9 +20,9 @@ const CHARACTERS = [
   { username: 'astrez', name: 'Astrez', role: 'Penjaga Tunnel & Server' },
   { username: 'morry', name: 'Morry', role: 'Pengelola Aset' },
   { username: 'kenzaki', name: 'Kenzaki', role: 'Riset AI & Skill' },
-  { username: 'admin_sosmed', name: 'Admin Sosmed', role: 'Admin Sosmed' },
-  { username: 'pencari_desain', name: 'Pencari Desain', role: 'Pencari Desain' },
-  { username: 'teknisi_kantor', name: 'Teknisi Kantor', role: 'Teknisi Kantor' },
+  { username: 'admin_sosmed', name: 'Amane', role: 'Admin Sosmed' },
+  { username: 'pencari_desain', name: 'Sayu', role: 'Pencari Desain' },
+  { username: 'teknisi_kantor', name: 'Sumire', role: 'Teknisi Kantor' },
   { username: 'kristo', name: 'Kristo', role: 'Pemilik · Monitor' },
 ] as const;
 

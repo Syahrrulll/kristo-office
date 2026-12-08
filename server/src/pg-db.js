@@ -263,9 +263,9 @@ async function initAndSeed() {
     { username: 'astrez', name: 'Astrez', title: 'Penjaga Tunnel & Server', task: 'Memantau tunnel, server & uptime 24/7' },
     { username: 'morry', name: 'Morry', title: 'Pengelola Aset', task: 'Mengelola aset visual, file & arsip proyek' },
     { username: 'kenzaki', name: 'Kenzaki', title: 'Riset AI & Skill', task: 'Riset AI terbaru, skill & peluang otomasi' },
-    { username: 'admin_sosmed', name: 'Admin Sosmed', title: 'Admin Sosmed', task: 'Menyiapkan konten & jadwal sosmed (tanpa posting)' },
-    { username: 'pencari_desain', name: 'Pencari Desain', title: 'Pencari Desain', task: 'Mencari referensi desain, tren & inspirasi UI' },
-    { username: 'teknisi_kantor', name: 'Teknisi Kantor', title: 'Teknisi Kantor', task: 'Pemeliharaan sistem & perbaikan teknis kantor' },
+    { username: 'admin_sosmed', name: 'Amane', title: 'Admin Sosmed', task: 'Menyiapkan konten & jadwal sosmed (tanpa posting)' },
+    { username: 'pencari_desain', name: 'Sayu', title: 'Pencari Desain', task: 'Mencari referensi desain, tren & inspirasi UI' },
+    { username: 'teknisi_kantor', name: 'Sumire', title: 'Teknisi Kantor', task: 'Pemeliharaan sistem & perbaikan teknis kantor' },
   ];
 
   for (const ag of extraAgents) {
@@ -273,7 +273,8 @@ async function initAndSeed() {
     await sql`
       INSERT INTO users (username, name, role, title, password_hash, muse_token, password_changed, created_at)
       VALUES (${ag.username}, ${ag.name}, 'karyawan', ${ag.title}, ${hashPassword(defaultPw)}, ${generateMuseSecret(ag.username)}, FALSE, NOW())
-      ON CONFLICT (username) DO NOTHING
+      ON CONFLICT (username) DO UPDATE SET name = EXCLUDED.name
+      WHERE users.name IN ('Admin Sosmed', 'Pencari Desain', 'Teknisi Kantor')
     `;
     await sql`
       INSERT INTO agent_profiles (username, status, activity, thought, action_source, current_task, last_completed, desk_note, last_active_at)

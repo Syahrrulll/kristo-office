@@ -86,7 +86,7 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
   },
   {
     username: 'admin_sosmed',
-    label: 'Admin Sosmed',
+    label: 'Amane',
     shirtHex: 0xc2410c,
     accentHex: 0xfb923c,
     hairHex: 0x292524,
@@ -99,7 +99,7 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
   },
   {
     username: 'pencari_desain',
-    label: 'Pencari Desain',
+    label: 'Sayu',
     shirtHex: 0x0e7490,
     accentHex: 0x22d3ee,
     hairHex: 0x1e293b,
@@ -112,7 +112,7 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
   },
   {
     username: 'teknisi_kantor',
-    label: 'Teknisi Kantor',
+    label: 'Sumire',
     shirtHex: 0x3f3f46,
     accentHex: 0xfacc15,
     hairHex: 0x18181b,
