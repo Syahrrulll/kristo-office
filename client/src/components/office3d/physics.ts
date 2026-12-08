@@ -116,6 +116,12 @@ function clampAndSlideBox(
  * - Seated/locked characters have infinite mass (invMass = 0) so walking agents slide around them.
  * - Dynamic characters resolve overlaps smoothly and slide along solid walls/furniture AABBs.
  */
+// Solid obstacles on 3rd floor rooftop (X: -15.5..+15.5, Z: -7.1..+2.3)
+export const OBSTACLES_3F: ObstacleBox[] = [
+  { id: 'furn-3f-sofa', minX: -2.2, maxX: 2.6, minZ: -1.3, maxZ: 1.3 },
+  { id: 'furn-3f-studio-wall', minX: 6.2, maxX: 13.8, minZ: -7.6, maxZ: -6.8 },
+];
+
 export function solveOfficePhysics(
   bodies: PhysicsBody[],
   minDist = MIN_CHARACTER_SEPARATION
@@ -123,13 +129,21 @@ export function solveOfficePhysics(
   const obs1F = [...OFFICE_OBSTACLES, ...EXTRA_OBSTACLES_1F];
   const bounds1F = { minX: -15.3, maxX: 15.3, minZ: -7.1, maxZ: 8.6 };
   const bounds2F = { minX: -15.3, maxX: 15.3, minZ: -7.1, maxZ: 0.3 };
+  const bounds3F = { minX: -15.3, maxX: 15.3, minZ: -7.1, maxZ: 2.3 };
+
+  const getFloorConfig = (y: number) =>
+    y > 6.5
+      ? { obs: OBSTACLES_3F, bounds: bounds3F }
+      : y > 2.0
+      ? { obs: OBSTACLES_2F, bounds: bounds2F }
+      : { obs: obs1F, bounds: bounds1F };
 
   for (let iter = 0; iter < 6; iter++) {
     for (let i = 0; i < bodies.length; i++) {
       for (let j = i + 1; j < bodies.length; j++) {
         const a = bodies[i];
         const b = bodies[j];
-        // Floor isolation: 1st floor (y=0) and 2nd floor (y=4.15) never collide
+        // Floor isolation: 1F (y=0), 2F (y=4.15), 3F (y=8.6) never collide across floors
         if (Math.abs(a.y - b.y) > 1.5) continue;
         // Two locked seated agents at fixed workstations do not push each other
         if (a.locked && b.locked) continue;
@@ -150,24 +164,24 @@ export function solveOfficePhysics(
         const wSum = wA + wB || 1;
 
         if (wA > 0) {
-          const is2F = a.y > 2.0;
+          const cfg = getFloorConfig(a.y);
           const [ax, az] = clampAndSlideBox(
             a.x - nx * overlap * (wA / wSum),
             a.z - nz * overlap * (wA / wSum),
-            is2F ? OBSTACLES_2F : obs1F,
-            is2F ? bounds2F : bounds1F,
+            cfg.obs,
+            cfg.bounds,
             a.skipDeskOwner
           );
           a.x = ax;
           a.z = az;
         }
         if (wB > 0) {
-          const is2F = b.y > 2.0;
+          const cfg = getFloorConfig(b.y);
           const [bx, bz] = clampAndSlideBox(
             b.x + nx * overlap * (wB / wSum),
             b.z + nz * overlap * (wB / wSum),
-            is2F ? OBSTACLES_2F : obs1F,
-            is2F ? bounds2F : bounds1F,
+            cfg.obs,
+            cfg.bounds,
             b.skipDeskOwner
           );
           b.x = bx;

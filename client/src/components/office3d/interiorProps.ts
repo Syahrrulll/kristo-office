@@ -252,6 +252,52 @@ export function buildRichInteriorProps(parent: THREE.Group, floor2Y: number) {
   }
   parent.add(vault);
 
+  // 3 Acoustic Focus Pods + 4 Colorful Beanbags in 2F Center-Right Zone (signature HQ focus area!)
+  for (let pi = 0; pi < 3; pi++) {
+    const px = 1.6 + pi * 1.18;
+    const pod = new THREE.Group();
+    pod.position.set(px, floor2Y, -6.75);
+    const podBack = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.85, 0.08), darkMetal);
+    podBack.position.set(0, 0.925, -0.45);
+    pod.add(podBack);
+    for (const sx of [-0.5, 0.5]) {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.85, 0.95), darkMetal);
+      side.position.set(sx, 0.925, 0);
+      pod.add(side);
+    }
+    const podTop = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.08, 0.98), darkMetal);
+    podTop.position.set(0, 1.88, 0);
+    pod.add(podTop);
+    const podDesk = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.04, 0.44), walnutMat);
+    podDesk.position.set(0, 0.74, -0.18);
+    pod.add(podDesk);
+    const podLed = new THREE.Mesh(
+      new THREE.BoxGeometry(0.72, 0.02, 0.02),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    podLed.position.set(0, 1.78, -0.36);
+    pod.add(podLed);
+    parent.add(pod);
+  }
+
+  // 4 Colorful Lounge Beanbags on 2F Focus Rug
+  const beanColors = [0x3b82f6, 0x10b981, 0xf59e0b, 0xec4899];
+  const beanPos: Array<[number, number]> = [
+    [1.8, -3.2],
+    [2.75, -2.55],
+    [3.55, -3.3],
+    [2.65, -3.95],
+  ];
+  beanPos.forEach(([bx, bz], bi) => {
+    const bag = new THREE.Mesh(
+      new THREE.SphereGeometry(0.36, 14, 10),
+      new THREE.MeshStandardMaterial({ color: beanColors[bi], roughness: 0.85 })
+    );
+    bag.scale.set(1.15, 0.58, 1.15);
+    bag.position.set(bx, floor2Y + 0.19, bz);
+    parent.add(bag);
+  });
+
   // Minimalist Corridor Benches overlooking Atrium
   for (const bx of [-8.2, 8.2]) {
     const bench = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.08, 0.46), walnutMat);

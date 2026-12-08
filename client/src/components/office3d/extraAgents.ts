@@ -91,11 +91,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0xfb923c,
     hairHex: 0x292524,
     pantsHex: 0x1c1917,
-    homePos: [13.9, 0, 6.8],
-    homeRotY: -Math.PI / 2,
+    homePos: [10.0, 8.6, -3.5],
+    homeRotY: 0,
     buildDesk: true,
-    cameraPos: [10.4, 2.8, 9.2],
-    cameraTarget: [13.4, 1.0, 6.8],
+    cameraPos: [7.6, 11.4, 1.6],
+    cameraTarget: [10.0, 9.6, -3.5],
   },
   {
     username: 'pencari_desain',
@@ -104,11 +104,11 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
     accentHex: 0x22d3ee,
     hairHex: 0x1e293b,
     pantsHex: 0x0f172a,
-    homePos: [2.6, 4.15, -5.0],
+    homePos: [-0.8, 8.6, -4.2],
     homeRotY: 0,
     buildDesk: true,
-    cameraPos: [4.2, 6.7, -0.8],
-    cameraTarget: [2.6, 5.2, -4.6],
+    cameraPos: [2.2, 11.4, 1.4],
+    cameraTarget: [-0.8, 9.6, -4.2],
   },
   {
     username: 'teknisi_kantor',
@@ -127,6 +127,8 @@ export const EXTRA_AGENT_SPECS: ExtraAgentSpec[] = [
 
 export interface ExtraAgentRig {
   spec: ExtraAgentSpec;
+  floor: 1 | 2 | 3;
+  deskRoot: THREE.Group;
   actorRoot: THREE.Group;
   hitGroup: THREE.Group;
   hipsGroup: THREE.Group;
@@ -152,7 +154,7 @@ export interface ExtraAgentRig {
   pathReplanTimer: number;
 }
 
-function buildCompactWorkstation(scene: THREE.Scene, spec: ExtraAgentSpec): THREE.Group {
+function buildCompactWorkstation(scene: THREE.Scene, spec: ExtraAgentSpec): { deskRoot: THREE.Group; hit: THREE.Group } {
   const deskRoot = new THREE.Group();
   const dir = new THREE.Vector3(0, 0, 0.72).applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.homeRotY);
   deskRoot.position.set(spec.homePos[0] + dir.x, spec.homePos[1], spec.homePos[2] + dir.z);
@@ -294,7 +296,7 @@ function buildCompactWorkstation(scene: THREE.Scene, spec: ExtraAgentSpec): THRE
   cBack.position.set(0, 0.74, -0.18);
   chair.add(cBack);
 
-  return hit;
+  return { deskRoot, hit };
 }
 
 export function buildExtraAgents(scene: THREE.Scene): ExtraAgentRig[] {
@@ -302,12 +304,17 @@ export function buildExtraAgents(scene: THREE.Scene): ExtraAgentRig[] {
 
   for (const spec of EXTRA_AGENT_SPECS) {
     let hitGroup: THREE.Group;
+    let deskRoot: THREE.Group;
     if (spec.buildDesk) {
-      hitGroup = buildCompactWorkstation(scene, spec);
+      const built = buildCompactWorkstation(scene, spec);
+      hitGroup = built.hit;
+      deskRoot = built.deskRoot;
     } else {
+      deskRoot = new THREE.Group();
       hitGroup = new THREE.Group();
       hitGroup.userData.agent = spec.username;
-      scene.add(hitGroup);
+      deskRoot.add(hitGroup);
+      scene.add(deskRoot);
     }
 
     const solidMaterials: THREE.MeshStandardMaterial[] = [];
@@ -436,8 +443,11 @@ export function buildExtraAgents(scene: THREE.Scene): ExtraAgentRig[] {
     const leftArm = buildArm(-1);
     const rightArm = buildArm(1);
 
+    const floor: 1 | 2 | 3 = spec.homePos[1] > 6.5 ? 3 : spec.homePos[1] > 2.0 ? 2 : 1;
     rigs.push({
       spec,
+      floor,
+      deskRoot,
       actorRoot,
       hitGroup,
       hipsGroup,

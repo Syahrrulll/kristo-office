@@ -43,6 +43,7 @@ import {
   type ExtraAgentUsername,
 } from './office3d/extraAgents';
 import { buildSecondFloor } from './office3d/secondFloor';
+import { buildThirdFloorAndStreet } from './office3d/thirdFloorAndStreet';
 import {
   estimateBubbleDimensions,
   solveLabelOverlap2D,
@@ -67,7 +68,9 @@ import {
 
 export type CameraPreset =
   | 'overview'
+  | 'floor1'
   | 'floor2'
+  | 'floor3'
   | 'priz'
   | 'zutta'
   | 'rpgbot'
@@ -149,8 +152,10 @@ const EXTRA_CAMERA_VIEWS = Object.fromEntries(
 ) as Record<ExtraAgentUsername, { pos: [number, number, number]; target: [number, number, number] }>;
 
 const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
-  overview: { pos: [0.5, 13.8, 22.8], target: [0.0, 2.2, -0.8] },
-  floor2: { pos: [0.5, 11.4, 15.2], target: [0.0, 4.9, -4.4] },
+  overview: { pos: [11.5, 16.2, 31.5], target: [0.0, 4.4, 0.4] },
+  floor1: { pos: [4.0, 9.5, 19.5], target: [0.0, 1.2, 0.2] },
+  floor2: { pos: [3.5, 11.4, 16.5], target: [0.0, 5.2, -3.5] },
+  floor3: { pos: [3.5, 16.2, 16.5], target: [0.0, 9.8, -2.5] },
   priz: { pos: [1.65, 2.35, 1.55], target: [0.0, 1.05, -1.25] },
   zutta: { pos: [1.1, 2.35, 0.25], target: [2.55, 1.15, -3.55] },
   rpgbot: { pos: [-1.1, 2.35, 0.25], target: [-2.55, 1.15, -3.55] },
@@ -1360,6 +1365,9 @@ export function Office3DScene({
 
   const [hoveredAgent, setHoveredAgent] = useState<AgentUsername | null>(null);
   const [showAllBubbles, setShowAllBubbles] = useState(true);
+  const [activeFloor, setActiveFloor] = useState<'all' | 1 | 2 | 3>('all');
+  const activeFloorRef = useRef<'all' | 1 | 2 | 3>('all');
+  activeFloorRef.current = activeFloor;
   const [extraAnchors, setExtraAnchors] = useState<Record<string, ScreenAnchor>>({});
   const [anchors, setAnchors] = useState<{
     priz: ScreenAnchor;
@@ -1374,6 +1382,19 @@ export function Office3DScene({
   });
 
   useEffect(() => {
+    // Auto-reveal upper floors when user focuses an upstairs agent or rooftop preset
+    if (cameraPreset === 'floor3' || cameraPreset === 'admin_sosmed' || cameraPreset === 'pencari_desain') {
+      setActiveFloor((cur) => (cur === 1 || cur === 2 ? 'all' : cur));
+    } else if (
+      cameraPreset === 'floor2' ||
+      cameraPreset === 'sinsuke' ||
+      cameraPreset === 'kachina' ||
+      cameraPreset === 'astrez' ||
+      cameraPreset === 'morry' ||
+      cameraPreset === 'kenzaki'
+    ) {
+      setActiveFloor((cur) => (cur === 1 ? 2 : cur));
+    }
     const view = CAMERA_VIEWS[cameraPreset];
     targetCameraRef.current.pos.set(...view.pos);
     targetCameraRef.current.target.set(...view.target);
@@ -1385,8 +1406,8 @@ export function Office3DScene({
     if (!container) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b0b10);
-    scene.fog = new THREE.FogExp2(0x0b0b10, 0.017);
+    scene.background = new THREE.Color(0x050812);
+    scene.fog = new THREE.FogExp2(0x050812, 0.0042);
 
     const computeCameraFov = (w: number, h: number) => {
       const aspect = Math.max(0.35, w / Math.max(1, h));
@@ -1399,7 +1420,7 @@ export function Office3DScene({
       computeCameraFov(initW, initH),
       initW / initH,
       0.1,
-      85
+      180
     );
     camera.position.set(...CAMERA_VIEWS.overview.pos);
 
@@ -1429,7 +1450,7 @@ export function Office3DScene({
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
     controls.minDistance = 2.6;
-    controls.maxDistance = 58.0;
+    controls.maxDistance = 85.0;
     controls.maxPolarAngle = Math.PI / 2 - 0.05;
     controls.minPolarAngle = 0.18;
     controls.autoRotateSpeed = 0.78;
@@ -1444,15 +1465,15 @@ export function Office3DScene({
     scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(0xfffbf2, 1.9);
-    keyLight.position.set(8.5, 16.5, 11.5);
+    keyLight.position.set(12.5, 24.5, 16.5);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 48;
-    keyLight.shadow.camera.left = -15.5;
-    keyLight.shadow.camera.right = 15.5;
-    keyLight.shadow.camera.top = 15.5;
-    keyLight.shadow.camera.bottom = -15.5;
+    keyLight.shadow.camera.far = 75;
+    keyLight.shadow.camera.left = -26;
+    keyLight.shadow.camera.right = 26;
+    keyLight.shadow.camera.top = 26;
+    keyLight.shadow.camera.bottom = -26;
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
@@ -1468,8 +1489,8 @@ export function Office3DScene({
     frontFill.position.set(-3, 7, 13);
     scene.add(frontFill);
 
-    const blenderGrid = new THREE.GridHelper(60, 60, 0x3b352f, 0x171513);
-    blenderGrid.position.y = -0.25;
+    const blenderGrid = new THREE.GridHelper(90, 90, 0x1e293b, 0x0c111f);
+    blenderGrid.position.y = -0.27;
     scene.add(blenderGrid);
 
     const floorTex = createFloorTexture();
@@ -1693,7 +1714,8 @@ export function Office3DScene({
     const loungeHandles = buildLoungeAndTvZone(scene);
     const coffeeHandles = buildCoffeeBarZone(scene);
     const extraRooms = buildExpandedRooms(scene);
-    buildSecondFloor(scene);
+    const floor2Group = buildSecondFloor(scene);
+    const thirdFloorHandles = buildThirdFloorAndStreet(scene);
     const catRig: OfficeCatRig = buildOfficeCat(scene);
 
     const serverGroup = new THREE.Group();
@@ -2684,6 +2706,22 @@ export function Office3DScene({
         extraRooms.gamingTex.needsUpdate = true;
       }
 
+      // Apply interactive 3-story dollhouse cutaway visibility (L1 / L2 / L3 / Semua)
+      const curFloorFilter = activeFloorRef.current;
+      floor2Group.visible = curFloorFilter === 'all' || curFloorFilter >= 2;
+      thirdFloorHandles.floor3Group.visible = curFloorFilter === 'all' || curFloorFilter === 3;
+      for (const er of extraRigs) {
+        const showRig = curFloorFilter === 'all' || er.floor <= curFloorFilter;
+        er.actorRoot.visible = showRig;
+        er.deskRoot.visible = showRig;
+      }
+
+      // Warm twinkling fairy lights on 3rd-floor Rooftop Sky Garden pergola
+      thirdFloorHandles.fairyBulbs.forEach((bMat, bi) => {
+        const pulse = 0.72 + 0.28 * Math.sin(t * 2.2 + bi * 0.9);
+        bMat.color.setRGB(1.0 * pulse, 0.92 * pulse, 0.56 * pulse);
+      });
+
       renderer.render(scene, camera);
 
       if (t - lastAnchorUpdate > 0.033) {
@@ -2785,10 +2823,13 @@ export function Office3DScene({
   for (const spec of EXTRA_AGENT_SPECS) {
     const a = extraAnchors[spec.username];
     const prof = profiles.find((p) => p.username === spec.username);
+    const agentFloor = spec.homePos[1] > 6.5 ? 3 : spec.homePos[1] > 2.0 ? 2 : 1;
+    const floorVisible = activeFloor === 'all' || agentFloor <= activeFloor;
     const expanded = showAllBubbles || hoveredAgent === spec.username || cameraPreset === spec.username;
     const txt = prof?.isConnected && prof.thought ? `“${prof.thought}”` : prof?.title || '';
     const dim = estimateBubbleDimensions(txt, expanded, isNarrowView);
     const inBounds =
+      floorVisible &&
       Boolean(a?.visible && prof) &&
       a.x >= 8 &&
       a.x <= viewportW - 8 &&
@@ -3057,7 +3098,7 @@ export function Office3DScene({
           );
         })}
 
-        {anchors.server.visible && (showAllBubbles || cameraPreset === 'server') && (
+        {anchors.server.visible && cameraPreset === 'server' && (
           <div
             style={{
               left: `${anchors.server.x}px`,
@@ -3088,10 +3129,39 @@ export function Office3DScene({
           </span>
         </div>
 
+        {/* Cutaway 3-Floor Selector (L1 / L2 / L3 / Semua) */}
+        <div className="flex shrink-0 items-center rounded-[12px] border border-cyan-400/25 bg-[#080d18]/90 p-0.5 font-mono text-[10px] backdrop-blur-xl">
+          {(
+            [
+              { id: 1, label: 'L1', cam: 'floor1' },
+              { id: 2, label: 'L2', cam: 'floor2' },
+              { id: 3, label: 'L3', cam: 'floor3' },
+              { id: 'all', label: 'Semua', cam: 'overview' },
+            ] as const
+          ).map((fl) => (
+            <button
+              key={String(fl.id)}
+              type="button"
+              onClick={() => {
+                setActiveFloor(fl.id);
+                onCameraPresetChange(fl.cam);
+              }}
+              className={`rounded-[9px] px-2 py-1 font-semibold transition ${
+                activeFloor === fl.id
+                  ? 'bg-sky-500 text-white shadow-[0_0_12px_rgba(56,189,248,0.55)]'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              {fl.label}
+            </button>
+          ))}
+        </div>
+
         <div className="no-scrollbar flex min-w-0 items-center overflow-x-auto rounded-[12px] border border-white/10 bg-[#0c0c10]/82 p-0.5 font-mono text-[10px] backdrop-blur-xl">
           {(
             [
               { id: 'overview', label: 'Overview' },
+              { id: 'floor3', label: 'Rooftop' },
               { id: 'floor2', label: 'Lantai 2' },
               { id: 'priz', label: 'Priz' },
               { id: 'zutta', label: 'Zutta' },
