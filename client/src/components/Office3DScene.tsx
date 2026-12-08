@@ -142,8 +142,8 @@ const EXTRA_CAMERA_VIEWS = Object.fromEntries(
 ) as Record<ExtraAgentUsername, { pos: [number, number, number]; target: [number, number, number] }>;
 
 const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
-  overview: { pos: [0.5, 8.6, 13.8], target: [0.0, 0.8, -0.4] },
-  floor2: { pos: [0.5, 8.8, 8.8], target: [0.0, 4.1, -3.5] },
+  overview: { pos: [0.5, 11.4, 17.8], target: [0.0, 1.4, -1.0] },
+  floor2: { pos: [0.5, 10.6, 12.2], target: [0.0, 4.2, -4.2] },
   priz: { pos: [1.65, 2.35, 1.55], target: [0.0, 1.05, -1.25] },
   zutta: { pos: [1.1, 2.35, 0.25], target: [2.55, 1.15, -3.55] },
   rpgbot: { pos: [-1.1, 2.35, 0.25], target: [-2.55, 1.15, -3.55] },
