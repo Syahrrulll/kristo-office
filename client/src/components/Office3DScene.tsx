@@ -44,6 +44,7 @@ import {
 } from './office3d/extraAgents';
 import { buildSecondFloor } from './office3d/secondFloor';
 import {
+  estimateBubbleDimensions,
   solveLabelOverlap2D,
   solveOfficePhysics,
   type Label2DItem,
@@ -1358,7 +1359,7 @@ export function Office3DScene({
   onSelectAgentRef.current = onSelectAgent;
 
   const [hoveredAgent, setHoveredAgent] = useState<AgentUsername | null>(null);
-  const [showAllBubbles, setShowAllBubbles] = useState(false);
+  const [showAllBubbles, setShowAllBubbles] = useState(true);
   const [extraAnchors, setExtraAnchors] = useState<Record<string, ScreenAnchor>>({});
   const [anchors, setAnchors] = useState<{
     priz: ScreenAnchor;
@@ -2747,22 +2748,37 @@ export function Office3DScene({
   const zuttaProfile = profiles.find((p) => p.username === 'zutta');
   const rpgProfile = profiles.find((p) => p.username === 'rpgbot');
 
-  // Unified 12-iteration 2D AABB repulsion solver across ALL 11 floating agent labels/bubbles!
+  // Unified 64-iteration 2D AABB repulsion solver across ALL 11 full-text agent bubbles!
   const viewportW = mountRef.current?.clientWidth || 1200;
   const viewportH = mountRef.current?.clientHeight || 680;
-  const isPhoneView = viewportW > 0 && viewportW < 640;
+  const isNarrowView = viewportW > 0 && viewportW < 1024;
+
+  const getCoreDisplayText = (prof: AgentProfile | undefined, who: Core3DAgentUsername): string => {
+    if (!prof) return '';
+    if (prof.isConnected && prof.thought) return `“${prof.thought}”`;
+    const effectiveAct = liveActivities[who] || resolveEffectiveActivity(prof, who);
+    const isWorkingBreak = isActivelyWorkingTask(prof) && effectiveAct !== 'working';
+    const actText = getActivityBadgeText(effectiveAct, isWorkingBreak);
+    return effectiveAct === 'working' && prof.isConnected
+      ? prof.currentTask || (who === 'priz' ? 'Memantau tim' : 'Aktif bekerja')
+      : prof.isConnected
+      ? `${actText}${prof.currentTask ? ` · ${prof.currentTask}` : ''}`
+      : `${actText} · Offline`;
+  };
 
   const allLabelInputs: Label2DItem[] = [];
   for (const who of ['priz', 'zutta', 'rpgbot'] as const) {
     const a = anchors[who];
+    const prof = profiles.find((p) => p.username === who);
     const expanded = showAllBubbles || hoveredAgent === who || cameraPreset === who;
+    const dim = estimateBubbleDimensions(getCoreDisplayText(prof, who), expanded, isNarrowView);
     allLabelInputs.push({
       id: who,
       x: a.x,
       y: a.y,
-      w: expanded ? (isPhoneView ? 186 : 242) : 112,
-      h: expanded ? (isPhoneView ? 68 : 76) : 28,
-      visible: a.visible,
+      w: dim.w,
+      h: dim.h,
+      visible: Boolean(a.visible && prof),
       priority: hoveredAgent === who || cameraPreset === who ? 3 : 2,
     });
   }
@@ -2770,17 +2786,19 @@ export function Office3DScene({
     const a = extraAnchors[spec.username];
     const prof = profiles.find((p) => p.username === spec.username);
     const expanded = showAllBubbles || hoveredAgent === spec.username || cameraPreset === spec.username;
+    const txt = prof?.isConnected && prof.thought ? `“${prof.thought}”` : prof?.title || '';
+    const dim = estimateBubbleDimensions(txt, expanded, isNarrowView);
     const inBounds =
       Boolean(a?.visible && prof) &&
-      a.x >= 12 &&
-      a.x <= viewportW - 12 &&
-      a.y >= 60;
+      a.x >= 8 &&
+      a.x <= viewportW - 8 &&
+      a.y >= 48;
     allLabelInputs.push({
       id: spec.username,
       x: a?.x ?? 0,
       y: a?.y ?? 0,
-      w: expanded ? 212 : 106,
-      h: expanded ? 72 : 28,
+      w: dim.w,
+      h: dim.h,
       visible: inBounds,
       priority: hoveredAgent === spec.username || cameraPreset === spec.username ? 3 : 1,
     });
@@ -2865,6 +2883,9 @@ export function Office3DScene({
       );
     }
 
+    const resolved = resolvedLabels[who];
+    const boxW = resolved?.w ?? (isNarrowView ? 164 : 196);
+
     return (
       <button
         type="button"
@@ -2873,43 +2894,39 @@ export function Office3DScene({
         onMouseLeave={() => setHoveredAgent((cur) => (cur === who ? null : cur))}
         style={{
           left: `${clampedX}px`,
-          top: `${Math.max(88, clampedTop)}px`,
+          top: `${clampedTop}px`,
+          width: `${boxW}px`,
           transform: 'translate(-50%, -100%)',
         }}
-        className={`pointer-events-auto absolute z-30 max-w-[185px] rounded-[13px] border px-2 py-1.5 text-left backdrop-blur-xl transition-all duration-150 sm:max-w-[238px] sm:px-2.5 ${
+        className={`pointer-events-auto absolute z-20 rounded-[11px] border px-2 py-1.5 text-left backdrop-blur-xl transition-colors duration-150 ${
           isLive
             ? isHovered
-              ? 'border-violet-300/85 bg-[#12101a]/95 shadow-[0_10px_28px_rgba(139,92,246,0.52)] scale-[1.03]'
-              : 'border-violet-400/55 bg-[#0f0d15]/92 shadow-[0_8px_24px_rgba(124,58,237,0.34)]'
+              ? 'z-40 border-violet-300/90 bg-[#12101a]/96 shadow-[0_10px_28px_rgba(139,92,246,0.52)]'
+              : 'border-violet-400/55 bg-[#0f0d15]/92 shadow-[0_6px_18px_rgba(124,58,237,0.28)]'
             : 'border-white/15 bg-[#0c0c10]/88 hover:border-violet-400/40'
         }`}
       >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5">
             <AvatarBadge username={who} status={profile.status} size="xs" showDot={false} />
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor}`} />
-            <span className="text-[11px] font-semibold text-white">{profile.name}</span>
-            <span className="font-mono text-[9px] uppercase text-violet-300">{profile.title}</span>
+            <span className="truncate text-[10.5px] font-semibold text-white">{profile.name}</span>
           </div>
           {isLive ? (
-            <span className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[8px] font-semibold text-emerald-200">
-              <Radio className="h-2.5 w-2.5 animate-pulse" />
-              {profile.actionSource === 'ai'
-                ? 'AI LIVE'
-                : profile.connectionMode === 'ws'
-                ? 'LIVE WS'
-                : 'LIVE HB'}
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/20 px-1 py-0.5 font-mono text-[7.5px] font-semibold text-emerald-200">
+              <Radio className="h-2 w-2 animate-pulse" />
+              {profile.actionSource === 'ai' ? 'AI' : 'LIVE'}
             </span>
           ) : (
-            <span className="font-mono text-[8px] uppercase text-zinc-500">OFFLINE</span>
+            <span className="shrink-0 font-mono text-[7.5px] uppercase text-zinc-500">OFF</span>
           )}
         </div>
         {isLive && profile.thought ? (
-          <p className="mt-0.5 line-clamp-2 text-[10.5px] leading-snug text-amber-200">
+          <p className="mt-1 whitespace-normal break-words text-[9.5px] leading-[1.32] text-amber-200">
             &ldquo;{profile.thought}&rdquo;
           </p>
         ) : (
-          <p className="mt-0.5 truncate text-[10.5px] leading-tight text-zinc-300">{actionText}</p>
+          <p className="mt-1 whitespace-normal break-words text-[9.5px] leading-[1.3] text-zinc-300">{actionText}</p>
         )}
       </button>
     );
@@ -2928,8 +2945,27 @@ export function Office3DScene({
       {/* 3D WebGL Canvas Mount (touch-none so phone touch-orbit never conflicts with page scroll) */}
       <div ref={mountRef} className="relative h-full w-full flex-1 select-none touch-none" />
 
-      {/* 3D Projected Floating Character Speech Bubbles */}
+      {/* 3D Projected Floating Character Speech Bubbles + SVG Callout Leader Lines */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <svg className="pointer-events-none absolute inset-0 z-[5] h-full w-full">
+          {Object.entries(resolvedLabels).map(([id, item]) => {
+            if (!item.displaced) return null;
+            return (
+              <g key={`line-${id}`}>
+                <line
+                  x1={item.x}
+                  y1={item.y}
+                  x2={item.anchorX}
+                  y2={item.anchorY}
+                  stroke="rgba(251, 191, 36, 0.42)"
+                  strokeWidth="1.2"
+                  strokeDasharray="3 3"
+                />
+                <circle cx={item.anchorX} cy={item.anchorY} r="2.8" fill="rgba(52, 211, 153, 0.85)" />
+              </g>
+            );
+          })}
+        </svg>
         {renderFloatingAgentBubble(prizProfile, bubbleCoords.priz, 'priz')}
         {renderFloatingAgentBubble(zuttaProfile, bubbleCoords.zutta, 'zutta')}
         {renderFloatingAgentBubble(rpgProfile, bubbleCoords.rpgbot, 'rpgbot')}
@@ -2983,30 +3019,39 @@ export function Office3DScene({
               style={{
                 left: `${pos.x}px`,
                 top: `${pos.y}px`,
+                width: `${pos.w}px`,
                 transform: 'translate(-50%, -100%)',
               }}
-              className="pointer-events-auto absolute z-30 max-w-[210px] rounded-[11px] border border-emerald-400/60 bg-[#0e1116]/95 px-2.5 py-1.5 text-left shadow-xl backdrop-blur-xl transition"
+              className={`pointer-events-auto absolute rounded-[11px] border px-2 py-1.5 text-left shadow-lg backdrop-blur-xl transition-colors ${
+                isHov
+                  ? 'z-40 border-amber-300/80 bg-[#12101a]/96 shadow-xl'
+                  : 'z-10 border-emerald-400/50 bg-[#0e1116]/92 hover:border-amber-300/70'
+              }`}
             >
-              <div className="flex items-center gap-1.5 whitespace-nowrap">
-                <AvatarBadge username={spec.username} status={prof.status} size="xs" showDot={false} />
-                <span
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                    isLive ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-zinc-500'
-                  }`}
-                />
-                <span className="text-[10.5px] font-semibold text-white">{prof.name}</span>
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <AvatarBadge username={spec.username} status={prof.status} size="xs" showDot={false} />
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                      isLive ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-zinc-500'
+                    }`}
+                  />
+                  <span className="truncate text-[10px] font-semibold text-white">{prof.name}</span>
+                </div>
                 {isLive && (
-                  <span className="rounded bg-emerald-500/20 px-1 py-0.2 font-mono text-[7.5px] font-semibold text-emerald-200">
-                    {prof.actionSource === 'ai' ? 'AI LIVE' : 'LIVE'}
+                  <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.2 font-mono text-[7.5px] font-semibold text-emerald-200">
+                    {prof.actionSource === 'ai' ? 'AI' : 'LIVE'}
                   </span>
                 )}
               </div>
               {isLive && prof.thought ? (
-                <p className="mt-0.5 line-clamp-2 text-[9.5px] leading-snug text-amber-200">
+                <p className="mt-1 whitespace-normal break-words text-[9.5px] leading-[1.32] text-amber-200">
                   &ldquo;{prof.thought}&rdquo;
                 </p>
               ) : (
-                <p className="truncate font-mono text-[8.5px] text-zinc-400">{prof.title}</p>
+                <p className="mt-0.5 whitespace-normal break-words font-mono text-[8.5px] leading-snug text-zinc-400">
+                  {prof.title}
+                </p>
               )}
             </button>
           );

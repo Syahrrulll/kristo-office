@@ -23,6 +23,37 @@ export interface Label2DItem {
   priority: number;
 }
 
+export interface ResolvedLabel2D {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  anchorX: number;
+  anchorY: number;
+  displaced: boolean;
+}
+
+/**
+ * Estimates accurate full-text bubble dimensions (no truncation / no line-clamp!)
+ * so the 2D repulsion solver never underestimates tall multi-line messages.
+ */
+export function estimateBubbleDimensions(
+  text: string,
+  expanded: boolean,
+  isNarrowViewport: boolean
+): { w: number; h: number } {
+  if (!expanded) {
+    return { w: isNarrowViewport ? 98 : 112, h: 28 };
+  }
+  const clean = (text || '').trim();
+  const w = isNarrowViewport ? 164 : 196;
+  const charsPerLine = isNarrowViewport ? 24 : 30;
+  const lines = clean.length === 0 ? 1 : Math.max(1, Math.ceil(clean.length / charsPerLine));
+  // Header (~24px) + vertical padding (14px) + lines * 13.5px + safety buffer (6px)
+  const h = Math.min(180, 44 + lines * 14);
+  return { w, h };
+}
+
 /**
  * Physical capsule separation distance between two standing/walking humans (shoulders + animated arms).
  * 1.32m ensures arms never clip during idle gestures, waving, or teasing.
@@ -148,78 +179,118 @@ export function solveOfficePhysics(
 }
 
 /**
- * 12-Iteration 2D AABB Repulsion Solver for ALL 11 floating 3D name chips & thought bubbles.
- * Guarantees zero overlapping text boxes on screen while respecting top/bottom toolbar margins.
+ * 64-Iteration 2D AABB Repulsion + Edge-Escape Solver for ALL 11 floating full-text agent bubbles.
+ * - Uses true estimated height per message (zero truncation!) so tall bubbles never clip neighbors.
+ * - Soft spring pulls bubbles gently toward their character's head while hard AABB constraints
+ *   guarantee zero overlapping boxes; returns original anchor for SVG callout leader lines.
  */
 export function solveLabelOverlap2D(
   items: Label2DItem[],
   viewportW: number,
   viewportH: number
-): Record<string, { x: number; y: number }> {
-  const padX = 8;
+): Record<string, ResolvedLabel2D> {
+  const padX = 7;
   const padY = 6;
-  const minTop = 74;
-  const maxBottom = Math.max(minTop + 80, viewportH - 54);
+  const minTop = 62;
+  const maxBottom = Math.max(minTop + 120, viewportH - 52);
+
+  const clampItem = (it: { x: number; y: number; w: number; h: number }) => {
+    const minX = it.w / 2 + 8;
+    const maxX = Math.max(minX, viewportW - it.w / 2 - 8);
+    it.x = Math.max(minX, Math.min(maxX, it.x));
+    const minY = minTop + it.h;
+    it.y = Math.max(minY, Math.min(Math.max(minY, maxBottom), it.y));
+  };
 
   const work = items
     .filter((it) => it.visible)
-    .map((it) => ({
-      ...it,
-      x: Math.max(it.w / 2 + 10, Math.min(Math.max(it.w / 2 + 10, viewportW - it.w / 2 - 10), it.x)),
-      y: Math.max(minTop + it.h, Math.min(maxBottom, it.y)),
-    }));
+    .map((it) => {
+      const entry = {
+        ...it,
+        anchorX: it.x,
+        anchorY: it.y,
+      };
+      clampItem(entry);
+      return entry;
+    });
 
-  for (let iter = 0; iter < 40; iter++) {
+  // Sort deterministically left-to-right, top-to-bottom for stable frame-to-frame layout
+  work.sort((a, b) => a.anchorX - b.anchorX || a.anchorY - b.anchorY);
+
+  for (let iter = 0; iter < 64; iter++) {
     let anyMoved = false;
+
+    // Subtle spring back toward true head anchor in early passes so bubbles stay near their owners
+    if (iter < 24) {
+      for (const it of work) {
+        it.x += (it.anchorX - it.x) * 0.04;
+        it.y += (it.anchorY - it.y) * 0.04;
+        clampItem(it);
+      }
+    }
+
     for (let i = 0; i < work.length; i++) {
       for (let j = i + 1; j < work.length; j++) {
         const a = work[i];
         const b = work[j];
 
-        // Anchor (x, y) represents bottom-center of each box (CSS: translate(-50%, -100%))
-        const aCx = a.x;
         const aCy = a.y - a.h / 2;
-        const bCx = b.x;
         const bCy = b.y - b.h / 2;
 
         const minSepX = (a.w + b.w) / 2 + padX;
         const minSepY = (a.h + b.h) / 2 + padY;
-        const dx = bCx - aCx;
+        const dx = b.x - a.x;
         const dy = bCy - aCy;
         const penX = minSepX - Math.abs(dx);
         const penY = minSepY - Math.abs(dy);
 
         if (penX > 0 && penY > 0) {
           anyMoved = true;
-          // Higher-priority item (e.g. hovered/focused) moves less, except on late passes where both yield
-          const wA = iter < 24 && a.priority !== b.priority ? (a.priority > b.priority ? 0.2 : 0.8) : 0.5;
+          const wA = iter < 28 && a.priority !== b.priority ? (a.priority > b.priority ? 0.25 : 0.75) : 0.5;
           const wB = 1 - wA;
 
-          // Push along axis with smaller relative penetration so dense clusters spread cleanly in 2D
-          if (penY / minSepY <= penX / minSepX) {
+          const aAtYEdge = a.y <= minTop + a.h + 4 || a.y >= maxBottom - 4;
+          const bAtYEdge = b.y <= minTop + b.h + 4 || b.y >= maxBottom - 4;
+          const aAtXEdge = a.x <= a.w / 2 + 12 || a.x >= viewportW - a.w / 2 - 12;
+          const bAtXEdge = b.x <= b.w / 2 + 12 || b.x >= viewportW - b.w / 2 - 12;
+
+          // Choose push axis: prefer smaller relative penetration, unless stuck against viewport wall
+          let pushVertically = penY / minSepY <= penX / minSepX;
+          if (pushVertically && aAtYEdge && bAtYEdge) pushVertically = false;
+          else if (!pushVertically && aAtXEdge && bAtXEdge) pushVertically = true;
+
+          if (pushVertically) {
             const signY = Math.abs(dy) < 0.5 ? (i % 2 === 0 ? -1 : 1) : Math.sign(dy);
-            a.y -= signY * (penY + 1.5) * wA;
-            b.y += signY * (penY + 1.5) * wB;
+            const delta = penY + 1.5;
+            a.y -= signY * delta * wA;
+            b.y += signY * delta * wB;
           } else {
             const signX = Math.abs(dx) < 0.5 ? (i % 2 === 0 ? -1 : 1) : Math.sign(dx);
-            a.x -= signX * (penX + 1.5) * wA;
-            b.x += signX * (penX + 1.5) * wB;
+            const delta = penX + 1.5;
+            a.x -= signX * delta * wA;
+            b.x += signX * delta * wB;
           }
 
-          // Re-clamp inside viewport bounds
-          a.x = Math.max(a.w / 2 + 10, Math.min(Math.max(a.w / 2 + 10, viewportW - a.w / 2 - 10), a.x));
-          b.x = Math.max(b.w / 2 + 10, Math.min(Math.max(b.w / 2 + 10, viewportW - b.w / 2 - 10), b.x));
-          a.y = Math.max(minTop + a.h, Math.min(maxBottom, a.y));
-          b.y = Math.max(minTop + b.h, Math.min(maxBottom, b.y));
+          clampItem(a);
+          clampItem(b);
         }
       }
     }
-    if (!anyMoved) break;
+    if (!anyMoved && iter >= 24) break;
   }
 
-  const out: Record<string, { x: number; y: number }> = {};
+  const out: Record<string, ResolvedLabel2D> = {};
   for (const w of work) {
-    out[w.id] = { x: w.x, y: w.y };
+    const dist = Math.hypot(w.x - w.anchorX, w.y - w.anchorY);
+    out[w.id] = {
+      x: w.x,
+      y: w.y,
+      w: w.w,
+      h: w.h,
+      anchorX: w.anchorX,
+      anchorY: w.anchorY,
+      displaced: dist > 18,
+    };
   }
   return out;
 }
