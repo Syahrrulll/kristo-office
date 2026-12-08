@@ -142,8 +142,8 @@ const EXTRA_CAMERA_VIEWS = Object.fromEntries(
 ) as Record<ExtraAgentUsername, { pos: [number, number, number]; target: [number, number, number] }>;
 
 const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
-  overview: { pos: [0.5, 11.4, 17.8], target: [0.0, 1.4, -1.0] },
-  floor2: { pos: [0.5, 10.6, 12.2], target: [0.0, 4.2, -4.2] },
+  overview: { pos: [0.5, 16.2, 25.5], target: [0.0, 1.8, -1.5] },
+  floor2: { pos: [0.5, 14.0, 18.2], target: [0.0, 4.4, -5.4] },
   priz: { pos: [1.65, 2.35, 1.55], target: [0.0, 1.05, -1.25] },
   zutta: { pos: [1.1, 2.35, 0.25], target: [2.55, 1.15, -3.55] },
   rpgbot: { pos: [-1.1, 2.35, 0.25], target: [-2.55, 1.15, -3.55] },
@@ -155,7 +155,7 @@ const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target
   balcony: { pos: [4.2, 2.8, 8.8], target: [8.3, 0.85, 6.1] },
   cat: { pos: [-0.2, 1.45, 3.45], target: [-1.85, 0.28, 1.45] },
   server: { pos: [4.8, 2.75, -0.4], target: [8.5, 1.25, -5.6] },
-  top: { pos: [0.0, 21.5, 3.2], target: [0.0, 0.2, 0.0] },
+  top: { pos: [0.0, 34.0, 4.0], target: [0.0, 0.2, -1.0] },
 };
 
 function buildWorkstationAndCharacter(
@@ -1421,7 +1421,7 @@ export function Office3DScene({
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
     controls.minDistance = 2.6;
-    controls.maxDistance = 30.0;
+    controls.maxDistance = 58.0;
     controls.maxPolarAngle = Math.PI / 2 - 0.05;
     controls.minPolarAngle = 0.18;
     controls.autoRotateSpeed = 0.78;
