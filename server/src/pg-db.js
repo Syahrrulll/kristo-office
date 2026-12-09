@@ -1,16 +1,43 @@
 import crypto from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
+import pg from 'pg';
 
 export const HEARTBEAT_TTL_MS = 65_000; // 65s honest presence TTL
 
 let cachedSql = null;
+let cachedPool = null;
 function getSql() {
   if (cachedSql) return cachedSql;
   const conn = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL;
   if (!conn) {
     throw new Error('DATABASE_URL belum dikonfigurasi pada environment Vercel.');
   }
-  cachedSql = neon(conn);
+
+  const isNeonHttp = /\.neon\.tech/i.test(conn) && process.env.USE_PG_POOL !== '1';
+  if (isNeonHttp) {
+    cachedSql = neon(conn);
+    return cachedSql;
+  }
+
+  // Universal Postgres TCP Pool adapter (supports Supabase, Aiven, Railway, Render, self-hosted Postgres)
+  const isLocal = /localhost|127\.0\.0\.1/i.test(conn);
+  cachedPool = new pg.Pool({
+    connectionString: conn,
+    max: 3,
+    idleTimeoutMillis: 15_000,
+    connectionTimeoutMillis: 10_000,
+    ssl: isLocal ? false : { rejectUnauthorized: false },
+  });
+
+  cachedSql = async (strings, ...values) => {
+    let text = '';
+    for (let i = 0; i < strings.length; i++) {
+      text += strings[i];
+      if (i < values.length) text += `$${i + 1}`;
+    }
+    const result = await cachedPool.query(text, values);
+    return result.rows;
+  };
   return cachedSql;
 }
 
@@ -811,58 +838,77 @@ export async function getPreviewSnapshot() {
   };
 }
 
-export async function getFullState() {
-  const sql = getSql();
-  const [profiles, avatars, tasksRows, timelineRows, feedRows, [fin], [srv]] = await Promise.all([
-    getProfilesSnapshot(),
-    getAllAvatarsMap(),
-    sql`SELECT * FROM tasks ORDER BY position ASC, updated_at DESC, id DESC`,
-    sql`SELECT * FROM task_timeline ORDER BY created_at DESC, id DESC`,
-    sql`SELECT * FROM activity_feed ORDER BY created_at DESC, id DESC LIMIT 60`,
-    sql`SELECT * FROM finance WHERE id = 1 LIMIT 1`,
-    sql`SELECT * FROM server_status WHERE id = 1 LIMIT 1`,
-  ]);
+let fullStateCache = null;
+let fullStateCacheAt = 0;
+let fullStateInFlight = null;
+const FULL_STATE_CACHE_TTL_MS = 4_000;
 
-  const byTask = new Map();
-  for (const ev of timelineRows) {
-    if (!byTask.has(ev.task_id)) byTask.set(ev.task_id, []);
-    byTask.get(ev.task_id).push({
-      id: ev.id,
-      taskId: ev.task_id,
-      actor: ev.actor,
-      action: ev.action,
-      createdAt: toIso(ev.created_at),
-    });
+export function invalidateStateCache() {
+  fullStateCache = null;
+  fullStateCacheAt = 0;
+}
+
+export async function getFullState({ fresh = false } = {}) {
+  const now = Date.now();
+  if (!fresh && fullStateCache && now - fullStateCacheAt < FULL_STATE_CACHE_TTL_MS) {
+    return fullStateCache;
+  }
+  if (!fresh && fullStateInFlight) {
+    return fullStateInFlight;
   }
 
-  return {
-    profiles,
-    avatars,
-    tasks: tasksRows.map((t) => ({
-      id: t.id,
-      title: t.title,
-      description: t.description,
-      owner: t.owner,
-      category: t.category,
-      priority: t.priority || 'sedang',
-      columnStatus: t.column_status,
-      dueDate: t.due_date,
-      resultSummary: t.result_summary,
-      position: t.position,
-      createdAt: toIso(t.created_at),
-      updatedAt: toIso(t.updated_at),
-      timeline: byTask.get(t.id) || [],
-    })),
-    activities: feedRows.map((r) => ({
-      id: r.id,
-      actor: r.actor,
-      actorRole: r.actor_role,
-      message: r.message,
-      eventType: r.event_type,
-      createdAt: toIso(r.created_at),
-    })),
-    finance: fin
-      ? {
+  const run = (async () => {
+    const sql = getSql();
+    const [profiles, avatars, tasksRows, timelineRows, feedRows, [fin], [srv]] = await Promise.all([
+      getProfilesSnapshot(),
+      getAllAvatarsMap(),
+      sql`SELECT * FROM tasks ORDER BY position ASC, updated_at DESC, id DESC`,
+      sql`SELECT * FROM task_timeline ORDER BY created_at DESC, id DESC`,
+      sql`SELECT * FROM activity_feed ORDER BY created_at DESC, id DESC LIMIT 60`,
+      sql`SELECT * FROM finance WHERE id = 1 LIMIT 1`,
+      sql`SELECT * FROM server_status WHERE id = 1 LIMIT 1`,
+    ]);
+
+    const byTask = new Map();
+    for (const ev of timelineRows) {
+      if (!byTask.has(ev.task_id)) byTask.set(ev.task_id, []);
+      byTask.get(ev.task_id).push({
+        id: ev.id,
+        taskId: ev.task_id,
+        actor: ev.actor,
+        action: ev.action,
+        createdAt: toIso(ev.created_at),
+      });
+    }
+
+    const built = {
+      profiles,
+      avatars,
+      tasks: tasksRows.map((t) => ({
+        id: t.id,
+        title: t.title,
+        description: t.description,
+        owner: t.owner,
+        category: t.category,
+        priority: t.priority || 'sedang',
+        columnStatus: t.column_status,
+        dueDate: t.due_date,
+        resultSummary: t.result_summary,
+        position: t.position,
+        createdAt: toIso(t.created_at),
+        updatedAt: toIso(t.updated_at),
+        timeline: byTask.get(t.id) || [],
+      })),
+      activities: feedRows.map((r) => ({
+        id: r.id,
+        actor: r.actor,
+        actorRole: r.actor_role,
+        message: r.message,
+        eventType: r.event_type,
+        createdAt: toIso(r.created_at),
+      })),
+      finance: fin
+        ? {
           balance: Number(fin.balance),
           currency: fin.currency,
           completedToday: Number(fin.completed_today),
@@ -893,10 +939,21 @@ export async function getFullState() {
           lastHeartbeat: nowIso(),
           note: 'Worker aktif · antrean stabil',
         },
-    tunnel: null,
-    discord: null,
-    serverTime: nowIso(),
-  };
+      tunnel: null,
+      discord: null,
+      serverTime: nowIso(),
+    };
+    fullStateCache = built;
+    fullStateCacheAt = Date.now();
+    return built;
+  })();
+
+  fullStateInFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (fullStateInFlight === run) fullStateInFlight = null;
+  }
 }
 
 export async function getMuseTokensInfo() {
