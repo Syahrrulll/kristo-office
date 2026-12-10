@@ -3,7 +3,7 @@ import { formatCurrency } from '../../lib/time';
 import type { AgentProfile, AgentUsername, FinanceData, OfficeTask, ServerStatusData } from '../../types';
 
 /**
- * Procedural warm dark walnut architectural hardwood plank floor texture
+ * Procedural light architectural concrete / stone-tile floor texture (Ref 1 & Ref 3 high-contrast studio floor)
  */
 export function createFloorTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -11,7 +11,61 @@ export function createFloorTexture(): THREE.CanvasTexture {
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#1b1714';
+  ctx.fillStyle = '#c5ccd6';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const tile = 128;
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      const v = ((row * 7 + col * 13) % 9) - 4;
+      const r = 198 + v;
+      const g = 204 + v;
+      const b = 214 + v;
+      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+      ctx.fillRect(col * tile + 1, row * tile + 1, tile - 2, tile - 2);
+
+      // Subtle architectural concrete micro-grain
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.032)';
+      for (let s = 0; s < 14; s++) {
+        const sx = col * tile + ((s * 37 + row * 19) % (tile - 8)) + 4;
+        const sy = row * tile + ((s * 23 + col * 31) % (tile - 8)) + 4;
+        ctx.fillRect(sx, sy, 4, 2);
+      }
+    }
+  }
+
+  // Crisp subtle expansion joint seams
+  ctx.strokeStyle = 'rgba(51, 65, 85, 0.24)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i <= 512; i += tile) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, 512);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(512, i);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 4.5);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Procedural warm blonde-oak architectural hardwood plank texture (Ref 2 L2 floor & Ref 3 central walkway corridor)
+ */
+export function createOakWoodTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#b48a5a';
   ctx.fillRect(0, 0, 512, 512);
 
   const plankH = 64;
@@ -20,38 +74,37 @@ export function createFloorTexture(): THREE.CanvasTexture {
     const offset = (row % 2) * 128;
     for (let col = -1; col < 3; col++) {
       const x = col * 256 + offset;
-      const v = (row * 7 + col * 13 + 20) % 10;
-      const r = 34 + v;
-      const g = 27 + Math.round(v * 0.8);
-      const b = 22 + Math.round(v * 0.6);
+      const v = (row * 11 + col * 17 + 16) % 14;
+      const r = 176 + v;
+      const g = 136 + Math.round(v * 0.85);
+      const b = 94 + Math.round(v * 0.65);
       ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
       ctx.fillRect(x + 2, y + 2, 252, plankH - 4);
 
-      // Subtle natural wood grain lines
-      ctx.strokeStyle = 'rgba(255, 224, 185, 0.032)';
+      ctx.strokeStyle = 'rgba(92, 58, 28, 0.14)';
       ctx.lineWidth = 1;
-      for (let gr = 0; gr < 6; gr++) {
-        const gy = y + 8 + gr * 9;
+      for (let gr = 0; gr < 5; gr++) {
+        const gy = y + 10 + gr * 10;
         ctx.beginPath();
         ctx.moveTo(x + 4, gy);
-        ctx.lineTo(x + 250, gy + ((row + gr) % 3) - 1);
+        ctx.lineTo(x + 248, gy + ((row + gr) % 3) - 1);
         ctx.stroke();
       }
     }
-    ctx.fillStyle = 'rgba(10, 8, 6, 0.78)';
+    ctx.fillStyle = 'rgba(72, 48, 24, 0.34)';
     ctx.fillRect(0, y, 512, 2);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4.4, 3.1);
+  tex.repeat.set(6, 3);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
 /**
- * Procedural warm woven charcoal-sand studio rug with refined champagne-gold trim
+ * Procedural sleek slate-blue architectural zone carpet with crisp neon edge border (Ref 1 & Ref 3)
  */
 export function createRugTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -59,26 +112,22 @@ export function createRugTexture(): THREE.CanvasTexture {
   canvas.height = 320;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#1d1c1a';
+  ctx.fillStyle = '#364152';
   ctx.fillRect(0, 0, 512, 320);
 
   for (let y = 0; y < 320; y += 4) {
-    ctx.fillStyle = y % 8 === 0 ? 'rgba(255,244,224,0.032)' : 'rgba(0,0,0,0.08)';
+    ctx.fillStyle = y % 8 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(15,23,42,0.08)';
     ctx.fillRect(0, y, 512, 2);
   }
   for (let x = 0; x < 512; x += 6) {
-    ctx.fillStyle = 'rgba(245, 198, 120, 0.025)';
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.03)';
     ctx.fillRect(x, 0, 2, 320);
   }
 
-  // Refined warm champagne-amber woven border
-  ctx.strokeStyle = 'rgba(217, 165, 86, 0.48)';
-  ctx.lineWidth = 4;
+  // Refined architectural slate-cyan inset border
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.38)';
+  ctx.lineWidth = 3;
   ctx.strokeRect(14, 14, 484, 292);
-
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(26, 26, 460, 268);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

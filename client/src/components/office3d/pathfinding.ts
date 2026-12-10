@@ -43,10 +43,13 @@ export const OFFICE_OBSTACLES: ObstacleBox[] = [
   { id: 'furn-meeting-table', minX: -9.55, maxX: -7.25, minZ: -4.85, maxZ: -3.75 },
   // 11. Pantry Espresso Counter (east wall x > 9.45)
   { id: 'furn-pantry-bar', minX: 9.45, maxX: 11.4, minZ: 0.75, maxZ: 3.45 },
-  // 12. 1F West Wing (Sumire desk, reading sofa) & East Wing (Grand Staircase)
+  // 12. 1F West Wing (Sumire desk, reading sofa), Reception, Atrium Tree, Ping-Pong & East Amphitheater Stairs
   { id: 'desk-sumire', deskOwner: 'teknisi_kantor', minX: -14.6, maxX: -12.6, minZ: -3.45, maxZ: -1.55 },
   { id: 'furn-west-sofa', minX: -14.5, maxX: -13.0, minZ: 2.8, maxZ: 5.6 },
-  { id: 'furn-east-stair', minX: 13.4, maxX: 15.8, minZ: 2.1, maxZ: 6.7 },
+  { id: 'furn-atrium-tree', minX: -5.0, maxX: -3.4, minZ: 1.15, maxZ: 2.75 },
+  { id: 'furn-pingpong', minX: 3.35, maxX: 5.45, minZ: 1.4, maxZ: 2.8 },
+  { id: 'furn-reception', minX: -7.1, maxX: -3.7, minZ: 7.2, maxZ: 8.8 },
+  { id: 'furn-east-stair', minX: 12.0, maxX: 16.4, minZ: 2.1, maxZ: 6.7 },
 ];
 
 export function isPointBlocked(x: number, z: number, skipDeskOwner?: AgentUsername | null): boolean {

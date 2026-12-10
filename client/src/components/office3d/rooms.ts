@@ -151,23 +151,23 @@ export function drawGamingScreenCanvas(canvas: HTMLCanvasElement, active: boolea
  * into 7 distinct rooms while preserving generous open walkways & camera sightlines.
  */
 export function buildArchitecturalPartitions(scene: THREE.Scene, lowPower = false) {
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x262321, roughness: 0.35, metalness: 0.72 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, roughness: 0.3, metalness: 0.82 });
-  const slatMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.5, metalness: 0.1 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.3, metalness: 0.78 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0x13aff0, roughness: 0.28, metalness: 0.65 });
+  const slatMat = new THREE.MeshStandardMaterial({ color: 0xb08454, roughness: 0.48, metalness: 0.08 });
   const glassMat = lowPower
     ? new THREE.MeshStandardMaterial({
-        color: 0x1e293b,
-        roughness: 0.18,
+        color: 0xdbeafe,
+        roughness: 0.14,
         metalness: 0.12,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.18,
       })
     : new THREE.MeshPhysicalMaterial({
-        color: 0x1e2530,
-        roughness: 0.08,
-        metalness: 0.1,
+        color: 0xdbeafe,
+        roughness: 0.06,
+        metalness: 0.08,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.18,
         clearcoat: 1.0,
       });
 
@@ -221,13 +221,13 @@ export function buildArchitecturalPartitions(scene: THREE.Scene, lowPower = fals
   };
 
   // 1. West Glass Partition (Meeting Room <-> Main Workspace), x = -5.6, z: -7.55 .. -2.35 (open doorway south!)
-  addGlassWall(-5.6, -4.95, 5.2, 3.65, true, 0xf5c372);
+  addGlassWall(-5.6, -4.95, 5.2, 3.65, true, 0xff453a);
 
   // 2. West-South Partition (Meeting Room <-> Cinema Lounge), z = -0.55, x: -11.3 .. -7.5 (open walkway x=-7.5..-5.6)
-  addGlassWall(-9.4, -0.55, 3.8, 3.65, false, 0xf5c372);
+  addGlassWall(-9.4, -0.55, 3.8, 3.65, false, 0xff453a);
 
   // 3. East Glass Partition (Main Workspace <-> Server & Tech Lab), x = +5.6, z: -7.55 .. -2.35 (open doorway south!)
-  addGlassWall(5.6, -4.95, 5.2, 3.65, true, 0x34d399);
+  addGlassWall(5.6, -4.95, 5.2, 3.65, true, 0x13aff0);
 
   // 4. East-South Warm Slat Screen (Server Lab <-> Pantry Café), z = -0.55, x: +7.6 .. +11.3
   const slatDivider = new THREE.Group();
@@ -274,13 +274,13 @@ export function buildArchitecturalPartitions(scene: THREE.Scene, lowPower = fals
  */
 export function buildExpandedRooms(scene: THREE.Scene, lowPower = false): ExtraRoomsHandles {
   const interactiveObjects: THREE.Object3D[] = [];
-  const walnutMat = new THREE.MeshStandardMaterial({ color: 0x332821, roughness: 0.44, metalness: 0.12 });
-  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.34, metalness: 0.75 });
+  const walnutMat = new THREE.MeshStandardMaterial({ color: 0xb88b5a, roughness: 0.44, metalness: 0.08 });
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x181c24, roughness: 0.3, metalness: 0.76 });
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, roughness: 0.28, metalness: 0.82 });
-  const chairFabric = new THREE.MeshStandardMaterial({ color: 0x2d2a28, roughness: 0.72 });
-  const creamFabric = new THREE.MeshStandardMaterial({ color: 0xe7dfd3, roughness: 0.88 });
-  const terraFabric = new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.84 });
-  const amberFabric = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.8 });
+  const chairFabric = new THREE.MeshStandardMaterial({ color: 0x262d3a, roughness: 0.72 });
+  const creamFabric = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.86 });
+  const terraFabric = new THREE.MeshStandardMaterial({ color: 0xb85537, roughness: 0.82 });
+  const amberFabric = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.8 });
 
   // =========================================================================
   // ROOM 2: GLASS MEETING & WAR ROOM ([-8.4, 0, -4.3])
@@ -291,12 +291,12 @@ export function buildExpandedRooms(scene: THREE.Scene, lowPower = false): ExtraR
   scene.add(meetGroup);
   interactiveObjects.push(meetGroup);
 
-  // Woven Meeting Rug
+  // Woven Meeting Rug (Ref 3 Crisp Slate-Blue Carpet Tile Zone)
   const meetRug = new THREE.Mesh(
-    new THREE.BoxGeometry(4.4, 0.018, 4.9),
-    new THREE.MeshStandardMaterial({ color: 0x211e1b, roughness: 0.94 })
+    new THREE.BoxGeometry(4.4, 0.02, 4.9),
+    new THREE.MeshStandardMaterial({ color: 0x38465a, roughness: 0.92 })
   );
-  meetRug.position.y = 0.009;
+  meetRug.position.y = 0.01;
   meetRug.receiveShadow = true;
   meetGroup.add(meetRug);
 
@@ -771,6 +771,219 @@ export function buildExpandedRooms(scene: THREE.Scene, lowPower = false): ExtraR
   );
   diagMon.position.set(0, 1.18, -0.14);
   labBench.add(diagMon);
+
+  // =========================================================================
+  // ARCHITECTURAL SHOWCASE LANDMARKS (FUSING REF 1, REF 2 & REF 3!)
+  // =========================================================================
+
+  // A. REF 1: CENTRAL INDOOR ATRIUM FEATURE TREE WITH GLOWING CRIMSON-CORAL LED PLANTER ([-4.2, 0, 1.95])
+  const atriumTree = new THREE.Group();
+  atriumTree.position.set(-4.2, 0, 1.95);
+  scene.add(atriumTree);
+
+  const planterGlowRing = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.84, 0.88, 0.045, 8),
+    new THREE.MeshBasicMaterial({ color: 0xff453a })
+  );
+  planterGlowRing.position.y = 0.025;
+  atriumTree.add(planterGlowRing);
+
+  const planterBox = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.72, 0.44, 8), darkMetal);
+  planterBox.position.y = 0.25;
+  planterBox.castShadow = !lowPower;
+  planterBox.receiveShadow = true;
+  atriumTree.add(planterBox);
+
+  const planterSoil = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.66, 0.66, 0.05, 8),
+    new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.95 })
+  );
+  planterSoil.position.y = 0.46;
+  atriumTree.add(planterSoil);
+
+  const barkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.88 });
+  const atriumTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.12, 1.65, 8), barkMat);
+  atriumTrunk.position.y = 1.25;
+  atriumTrunk.castShadow = !lowPower;
+  atriumTree.add(atriumTrunk);
+
+  const branchSpecs: Array<[number, number, number, number, number]> = [
+    [0.24, 1.85, 0.14, 0.35, -0.45],
+    [-0.28, 1.95, -0.1, -0.25, 0.52],
+    [0.06, 2.08, -0.24, -0.48, 0.12],
+    [-0.14, 1.78, 0.24, 0.44, 0.34],
+  ];
+  const oliveLeafA = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.55 });
+  const oliveLeafB = new THREE.MeshStandardMaterial({ color: 0x40916c, roughness: 0.52 });
+  branchSpecs.forEach(([bx, by, bz, rx, rz], idx) => {
+    const br = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.048, 0.72, 6), barkMat);
+    br.position.set(bx * 0.6, by - 0.14, bz * 0.6);
+    br.rotation.set(rx, 0, rz);
+    atriumTree.add(br);
+
+    const canopy = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.46 + (idx % 2) * 0.1, 1),
+      idx % 2 === 0 ? oliveLeafA : oliveLeafB
+    );
+    canopy.position.set(bx * 1.4, by + 0.28, bz * 1.4);
+    canopy.scale.set(1.22, 0.68, 1.15);
+    canopy.castShadow = !lowPower;
+    atriumTree.add(canopy);
+  });
+  const topCanopy = new THREE.Mesh(new THREE.IcosahedronGeometry(0.58, 1), oliveLeafB);
+  topCanopy.position.set(0, 2.48, 0);
+  topCanopy.scale.set(1.3, 0.65, 1.25);
+  atriumTree.add(topCanopy);
+
+  // B. REF 2: REGULATION PING-PONG / TABLE TENNIS TABLE ([4.4, 0, 2.1])
+  const pingPong = new THREE.Group();
+  pingPong.position.set(4.4, 0, 2.1);
+  pingPong.userData.prop = 'start_gaming';
+  scene.add(pingPong);
+  interactiveObjects.push(pingPong);
+
+  const ppTop = new THREE.Mesh(
+    new THREE.BoxGeometry(1.95, 0.055, 1.12),
+    new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.35, metalness: 0.12 })
+  );
+  ppTop.position.y = 0.76;
+  ppTop.castShadow = !lowPower;
+  ppTop.receiveShadow = true;
+  pingPong.add(ppTop);
+
+  const whiteLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const ppCenterLine = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.008, 0.02), whiteLineMat);
+  ppCenterLine.position.y = 0.792;
+  pingPong.add(ppCenterLine);
+  const ppBorderN = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.008, 0.025), whiteLineMat);
+  ppBorderN.position.set(0, 0.792, -0.53);
+  pingPong.add(ppBorderN);
+  const ppBorderS = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.008, 0.025), whiteLineMat);
+  ppBorderS.position.set(0, 0.792, 0.53);
+  pingPong.add(ppBorderS);
+
+  const ppNet = new THREE.Mesh(
+    new THREE.BoxGeometry(0.02, 0.15, 1.18),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.68, roughness: 0.7 })
+  );
+  ppNet.position.y = 0.86;
+  pingPong.add(ppNet);
+
+  for (const lx of [-0.72, 0.72]) {
+    for (const lz of [-0.42, 0.42]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.74, 0.055), darkMetal);
+      leg.position.set(lx, 0.37, lz);
+      pingPong.add(leg);
+    }
+  }
+  // Two paddles & ball resting on the table
+  const paddleA = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.085, 0.085, 0.014, 12),
+    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
+  );
+  paddleA.position.set(-0.68, 0.8, 0.18);
+  pingPong.add(paddleA);
+  const paddleB = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.085, 0.085, 0.014, 12),
+    new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.4 })
+  );
+  paddleB.position.set(0.65, 0.8, -0.22);
+  pingPong.add(paddleB);
+  const ppBall = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), whiteLineMat);
+  ppBall.position.set(0.18, 0.815, 0.08);
+  pingPong.add(ppBall);
+
+  // C. REF 2: SLEEK RECEPTION LOBBY, "KRISTO OFFICE" BACKDROP, "WELCOME" DESK & TURNSTILES ([-5.4, 0, 8.0])
+  const reception = new THREE.Group();
+  reception.position.set(-5.4, 0, 8.0);
+  scene.add(reception);
+
+  // Matte-black architectural reception feature wall with luminous "KRISTO OFFICE" text
+  const recWall = new THREE.Mesh(new THREE.BoxGeometry(2.55, 2.35, 0.14), darkMetal);
+  recWall.position.set(-0.2, 1.175, -0.68);
+  recWall.castShadow = !lowPower;
+  reception.add(recWall);
+
+  const recCanvas = document.createElement('canvas');
+  recCanvas.width = 512;
+  recCanvas.height = 256;
+  const rCtx = recCanvas.getContext('2d');
+  if (rCtx) {
+    rCtx.fillStyle = '#11151d';
+    rCtx.fillRect(0, 0, 512, 256);
+    rCtx.fillStyle = '#13aff0';
+    rCtx.fillRect(36, 42, 44, 6);
+    rCtx.fillStyle = '#ffffff';
+    rCtx.font = '800 54px Inter, system-ui, sans-serif';
+    rCtx.textAlign = 'center';
+    rCtx.fillText('KRISTO', 256, 118);
+    rCtx.fillStyle = '#cbd5e1';
+    rCtx.font = '600 44px Inter, system-ui, sans-serif';
+    rCtx.fillText('OFFICE', 256, 174);
+    rCtx.fillStyle = '#38d2ff';
+    rCtx.font = '600 18px monospace';
+    rCtx.fillText('GRAND HQ · WELCOME', 256, 218);
+  }
+  const recTex = new THREE.CanvasTexture(recCanvas);
+  recTex.colorSpace = THREE.SRGBColorSpace;
+  const recLogoMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.3, 1.18),
+    new THREE.MeshBasicMaterial({ map: recTex })
+  );
+  recLogoMesh.position.set(-0.2, 1.55, -0.595);
+  reception.add(recLogoMesh);
+
+  // Curved Warm-Oak Reception Desk ("WELCOME" counter)
+  const recDeskBody = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.92, 0.56), walnutMat);
+  recDeskBody.position.set(-0.2, 0.46, 0.18);
+  recDeskBody.castShadow = !lowPower;
+  reception.add(recDeskBody);
+
+  const recDeskTop = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.05, 0.62), creamFabric);
+  recDeskTop.position.set(-0.2, 0.94, 0.18);
+  reception.add(recDeskTop);
+
+  const recDeskLed = new THREE.Mesh(
+    new THREE.BoxGeometry(1.66, 0.025, 0.02),
+    new THREE.MeshBasicMaterial({ color: 0xff453a })
+  );
+  recDeskLed.position.set(-0.2, 0.04, 0.47);
+  reception.add(recDeskLed);
+
+  // 4 Sleek Matte-Black Entrance Turnstile Gates beside Reception
+  for (let gi = 0; gi < 4; gi++) {
+    const gate = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.78, 0.46), darkMetal);
+    gate.position.set(1.0 + gi * 0.46, 0.39, 0.35);
+    reception.add(gate);
+    const gateLed = new THREE.Mesh(
+      new THREE.BoxGeometry(0.15, 0.025, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0x34d399 })
+    );
+    gateLed.position.set(1.0 + gi * 0.46, 0.79, 0.44);
+    reception.add(gateLed);
+  }
+
+  // D. REF 3: CRISP WHITE-AND-OAK OFFICE CREDENZA & LASER PRINTER STATION ([4.55, 0, -1.25])
+  const credenza = new THREE.Group();
+  credenza.position.set(4.55, 0, -1.25);
+  scene.add(credenza);
+
+  const credBody = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.84, 0.54), creamFabric);
+  credBody.position.y = 0.42;
+  credBody.castShadow = !lowPower;
+  credenza.add(credBody);
+  const credDoors = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.68, 0.03), walnutMat);
+  credDoors.position.set(0, 0.42, 0.275);
+  credenza.add(credDoors);
+
+  // Multifunction Office Printer beside Credenza
+  const printer = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.96, 0.52), creamFabric);
+  printer.position.set(-1.16, 0.48, 0);
+  printer.castShadow = !lowPower;
+  credenza.add(printer);
+  const printerTop = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.06, 0.44), darkMetal);
+  printerTop.position.set(-1.16, 0.99, 0);
+  credenza.add(printerTop);
 
   return {
     whiteboardCanvas,

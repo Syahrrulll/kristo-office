@@ -36,8 +36,8 @@ import { AvatarBadge } from './AvatarBadge';
 import {
   TV_CHANNEL_NAMES,
   createFloorTexture,
+  createOakWoodTexture,
   createRugTexture,
-  createSkylineTexture,
   drawDeskMonitorCanvas,
   drawSmartTvCanvas,
   drawWallBoardCanvas,
@@ -334,28 +334,24 @@ function buildWorkstationAndCharacter(
   spawnBeam.position.set(0, 1.22, -0.58);
   root.add(spawnBeam);
 
-  // --- Materials (Warm Walnut, Smoked Glass, Brushed Gunmetal & Champagne Brass) ---
+  // --- Materials (Ref 1 & Ref 3: Warm Blonde Oak, Matte Architectural White Top & Obsidian Frame) ---
   const darkWalnutMat = new THREE.MeshStandardMaterial({
-    color: 0x352921,
+    color: 0xb88b5a,
     roughness: 0.44,
-    metalness: 0.1,
+    metalness: 0.08,
   });
   const glassTopMat = lowPower
     ? new THREE.MeshStandardMaterial({
-        color: 0x201d1a,
-        roughness: 0.2,
-        metalness: 0.16,
-        transparent: true,
-        opacity: 0.9,
+        color: 0xe8edf3,
+        roughness: 0.24,
+        metalness: 0.08,
       })
     : new THREE.MeshPhysicalMaterial({
-        color: 0x201d1a,
-        roughness: 0.09,
-        metalness: 0.16,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.08,
-        transparent: true,
-        opacity: 0.88,
+        color: 0xe8edf3,
+        roughness: 0.14,
+        metalness: 0.06,
+        clearcoat: 0.7,
+        clearcoatRoughness: 0.12,
       });
   const metalMat = new THREE.MeshStandardMaterial({
     color: 0x4b4845,
@@ -1843,31 +1839,31 @@ export function Office3DScene({
     }
 
     const floorTex = createFloorTexture();
+    const oakTex = createOakWoodTexture();
     const rugTex = createRugTexture();
-    const skylineTex = createSkylineTexture();
 
-    // --- GRAND 2-STORY ARCHITECTURAL BASE PLINTH (ZERO STREET / ZERO CARS / ZERO CLUTTER!) ---
+    // --- GRAND 2-STORY ARCHITECTURAL BASE PLINTH + REF 1 NEON CRIMSON-CORAL UNDER-GLOW ---
     const plinth = new THREE.Mesh(
       new THREE.BoxGeometry(35.6, 0.56, 19.6),
-      new THREE.MeshStandardMaterial({ color: 0x0e1017, roughness: 0.58, metalness: 0.25 })
+      new THREE.MeshStandardMaterial({ color: 0x151922, roughness: 0.52, metalness: 0.28 })
     );
     plinth.position.set(0, -0.52, 1.0);
     scene.add(plinth);
 
     const plinthEdge = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(35.66, 0.58, 19.66)),
-      new THREE.LineBasicMaterial({ color: 0xd4a359, transparent: true, opacity: 0.32 })
+      new THREE.LineBasicMaterial({ color: 0xff453a, transparent: true, opacity: 0.65 })
     );
     plinthEdge.position.set(0, -0.52, 1.0);
     scene.add(plinthEdge);
 
-    floorTex.repeat.set(7, 4);
+    floorTex.repeat.set(9, 5);
     const floorSlab = new THREE.Mesh(
       new THREE.BoxGeometry(34.0, 0.24, 18.0),
       new THREE.MeshStandardMaterial({
         map: floorTex,
-        roughness: 0.36,
-        metalness: 0.14,
+        roughness: 0.44,
+        metalness: 0.06,
       })
     );
     floorSlab.position.set(0, -0.12, 1.0);
@@ -1876,28 +1872,55 @@ export function Office3DScene({
 
     const slabEdge = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(34.06, 0.25, 18.06)),
-      new THREE.LineBasicMaterial({ color: 0xd4a359, transparent: true, opacity: 0.52 })
+      new THREE.LineBasicMaterial({ color: 0x13aff0, transparent: true, opacity: 0.5 })
     );
     slabEdge.position.set(0, -0.12, 1.0);
     scene.add(slabEdge);
 
-    // Main Workspace Center Carpet
+    // Ref 3 Signature: Wide Warm Blonde-Oak Central Walkway Boulevard across L1 (East-West + Front Spine!)
+    oakTex.repeat.set(8, 1.2);
+    const oakBoulevardMat = new THREE.MeshStandardMaterial({
+      map: oakTex,
+      roughness: 0.42,
+      metalness: 0.06,
+    });
+    const oakBoulevardEW = new THREE.Mesh(new THREE.BoxGeometry(33.4, 0.014, 2.75), oakBoulevardMat);
+    oakBoulevardEW.position.set(0, 0.007, 1.65);
+    oakBoulevardEW.receiveShadow = !isMobileGpu;
+    scene.add(oakBoulevardEW);
+
+    const oakSpineNS = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.015, 7.6), oakBoulevardMat);
+    oakSpineNS.position.set(0, 0.008, 6.1);
+    oakSpineNS.receiveShadow = !isMobileGpu;
+    scene.add(oakSpineNS);
+
+    // Ref 1 Signature: Glowing Crimson-Coral LED Platform Rim framing the Main Workspace Zone!
     const rugMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(9.6, 0.02, 5.2),
-      new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.92, metalness: 0.02 })
+      new THREE.BoxGeometry(9.6, 0.025, 5.2),
+      new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.88, metalness: 0.04 })
     );
-    rugMesh.position.set(0, 0.01, -3.5);
+    rugMesh.position.set(0, 0.012, -3.5);
     rugMesh.receiveShadow = !isMobileGpu;
     scene.add(rugMesh);
 
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1b1917, roughness: 0.62, metalness: 0.1 });
+    const rugNeonLedMat = new THREE.MeshBasicMaterial({ color: 0xff453a });
+    const rugLedFront = new THREE.Mesh(new THREE.BoxGeometry(9.66, 0.032, 0.045), rugNeonLedMat);
+    rugLedFront.position.set(0, 0.02, -0.89);
+    scene.add(rugLedFront);
+    for (const rx of [-4.81, 4.81]) {
+      const rugLedSide = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.032, 5.24), rugNeonLedMat);
+      rugLedSide.position.set(rx, 0.02, -3.5);
+      scene.add(rugLedSide);
+    }
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e2532, roughness: 0.56, metalness: 0.08 });
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(34.0, 4.25, 0.16), wallMat);
     backWall.position.set(0, 2.125, -7.92);
     backWall.receiveShadow = !isMobileGpu;
     scene.add(backWall);
 
-    // Instanced 1F Acoustic Walnut Slats (1 draw call instead of 120!)
-    const slatMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.52, metalness: 0.08 });
+    // Instanced 1F Warm Oak Architectural Acoustic Slats
+    const slatMat = new THREE.MeshStandardMaterial({ color: 0xa67c52, roughness: 0.48, metalness: 0.06 });
     const slat1FXs: number[] = [];
     for (let sx = -16.6; sx <= 16.6; sx += 0.28) {
       if ((sx > -10.1 && sx < -6.7) || (sx > -2.4 && sx < 2.4)) continue;
@@ -1914,20 +1937,20 @@ export function Office3DScene({
     scene.add(slat1FInst);
 
     const coveLightTop = new THREE.Mesh(
-      new THREE.BoxGeometry(33.4, 0.042, 0.045),
-      new THREE.MeshBasicMaterial({ color: 0xfde68a })
+      new THREE.BoxGeometry(33.4, 0.045, 0.045),
+      new THREE.MeshBasicMaterial({ color: 0xff453a })
     );
     coveLightTop.position.set(0, 4.02, -7.78);
     scene.add(coveLightTop);
 
     const baseboard = new THREE.Mesh(
       new THREE.BoxGeometry(33.9, 0.09, 0.06),
-      new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.4, metalness: 0.5 })
+      new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.36, metalness: 0.65 })
     );
     baseboard.position.set(0, 0.045, -7.82);
     scene.add(baseboard);
 
-    const beamMat = new THREE.MeshStandardMaterial({ color: 0x221f1d, roughness: 0.4, metalness: 0.6 });
+    const beamMat = new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.34, metalness: 0.72 });
     const topBeamBack = new THREE.Mesh(new THREE.BoxGeometry(34.0, 0.16, 0.22), beamMat);
     topBeamBack.position.set(0, 4.18, -7.85);
     scene.add(topBeamBack);
@@ -1936,44 +1959,40 @@ export function Office3DScene({
     topBeamLeft.position.set(-16.92, 8.27, 1.0);
     scene.add(topBeamLeft);
 
-    // Full 2-story panoramic night-city skyline along West outer facade (X = -16.92)
-    const skylinePlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(17.8, 8.2),
-      new THREE.MeshBasicMaterial({ map: skylineTex })
-    );
-    skylinePlane.rotation.y = Math.PI / 2;
-    skylinePlane.position.set(-17.08, 4.1, 1.0);
-    scene.add(skylinePlane);
-
+    // Ref 3 Signature: REAL Transparent Floor-to-Ceiling Black-Mullion Panoramic West Curtain Wall (reveals live sky/park/city!)
     const windowGlass = new THREE.Mesh(
       new THREE.BoxGeometry(0.05, 8.2, 17.8),
       isMobileGpu
         ? new THREE.MeshStandardMaterial({
-            color: 0x1e293b,
-            roughness: 0.16,
+            color: 0xdbeafe,
+            roughness: 0.14,
             transparent: true,
-            opacity: 0.18,
+            opacity: 0.16,
           })
         : new THREE.MeshPhysicalMaterial({
-            color: 0x1e293b,
-            roughness: 0.08,
-            metalness: 0.12,
+            color: 0xdbeafe,
+            roughness: 0.06,
+            metalness: 0.08,
             transparent: true,
-            opacity: 0.2,
+            opacity: 0.16,
             clearcoat: 1.0,
           })
     );
     windowGlass.position.set(-16.92, 4.1, 1.0);
     scene.add(windowGlass);
 
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.35, metalness: 0.72 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.3, metalness: 0.78 });
     for (const mz of [-7.9, -4.4, -0.9, 2.6, 6.2, 9.8]) {
-      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.11, 8.3, 0.09), frameMat);
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.12, 8.3, 0.1), frameMat);
       mullion.position.set(-16.92, 4.15, mz);
       scene.add(mullion);
     }
-    const windowSill = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 17.9), frameMat);
-    windowSill.position.set(-16.9, 0.05, 1.0);
+    // Horizontal architectural glass transom rail dividing 1F and 2F cleanly on the West Curtain Wall
+    const westTransom = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 17.9), frameMat);
+    westTransom.position.set(-16.92, 4.18, 1.0);
+    scene.add(westTransom);
+    const windowSill = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 17.9), frameMat);
+    windowSill.position.set(-16.9, 0.06, 1.0);
     scene.add(windowSill);
 
     const wallCanvas = document.createElement('canvas');
@@ -3599,8 +3618,8 @@ export function Office3DScene({
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
       floorTex.dispose();
+      oakTex.dispose();
       rugTex.dispose();
-      skylineTex.dispose();
       wallTex.dispose();
       loungeHandles.tvTex.dispose();
       extraRooms.whiteboardTex.dispose();
