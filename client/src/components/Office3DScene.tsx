@@ -61,6 +61,7 @@ import {
   applyDayNightCycle,
   buildTycoonExterior,
   type DayCycleMode,
+  type GraphicsQualityMode,
 } from './office3d/tycoonWorld';
 import {
   estimateBubbleDimensions,
@@ -102,7 +103,6 @@ export type CameraPreset =
   | 'server'
   | 'top';
 
-type LightingMood = 'warm' | 'cyber' | 'daylight';
 type InteractivePropId =
   | 'brew_coffee'
   | 'cycle_tv'
@@ -207,6 +207,45 @@ const BUBBLE_SIZE_LABELS: Record<BubbleSizeMode, string> = {
   md: 'Normal',
 };
 const BUBBLE_SIZE_STORAGE_KEY = 'kristo_office_bubble_size_v1';
+
+const GRAPHICS_QUALITY_ORDER: GraphicsQualityMode[] = ['performance', 'balanced', 'quality'];
+const GRAPHICS_QUALITY_META: Record<
+  GraphicsQualityMode,
+  { label: string; short: string; desc: string; banner: string }
+> = {
+  performance: {
+    label: 'Performance',
+    short: 'Perf',
+    desc: 'FPS maksimal: tanpa bayangan, resolusi hemat, dekorasi jauh disembunyikan',
+    banner: '⚡ Grafis: Performance — FPS maksimal & hemat GPU',
+  },
+  balanced: {
+    label: 'Balanced',
+    short: 'Bal',
+    desc: 'Seimbang: bayangan halus 1024px, taman & gedung kota penuh',
+    banner: '⚖️ Grafis: Balanced — Seimbang antara visual & kelancaran',
+  },
+  quality: {
+    label: 'Quality',
+    short: 'Quality',
+    desc: 'Visual maksimal: retina 2x, bayangan tajam 2048px, refleksi studio PBR penuh',
+    banner: '✨ Grafis: Quality — Bayangan HD 2048px & refleksi penuh',
+  },
+};
+const GRAPHICS_QUALITY_STORAGE_KEY = 'kristo_office_gfx_quality_v1';
+
+function readInitialGraphicsQuality(): GraphicsQualityMode {
+  try {
+    const saved = localStorage.getItem(GRAPHICS_QUALITY_STORAGE_KEY) as GraphicsQualityMode | null;
+    if (saved && GRAPHICS_QUALITY_ORDER.includes(saved)) return saved;
+  } catch {
+    // ignore storage restrictions
+  }
+  const mobile =
+    typeof window !== 'undefined' &&
+    (window.innerWidth < 820 || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
+  return mobile ? 'performance' : 'balanced';
+}
 
 function readInitialBubbleSize(): BubbleSizeMode {
   try {
@@ -1383,9 +1422,6 @@ export function Office3DScene({
   const [activityAgent, setActivityAgent] = useState<AgentUsername>('priz');
   const [mobileControlOpen, setMobileControlOpen] = useState(false);
   const [inspectedAgent, setInspectedAgent] = useState<AgentUsername | null>(null);
-  const [lightingMood, setLightingMood] = useState<LightingMood>('warm');
-  const lightingMoodRef = useRef<LightingMood>('warm');
-  lightingMoodRef.current = lightingMood;
   const [worldBanner, setWorldBanner] = useState<string | null>(null);
   const worldBannerTimerRef = useRef<number | null>(null);
 
@@ -1589,6 +1625,23 @@ export function Office3DScene({
   const cycleDayMode = () => {
     setDayCycleMode((cur) => DAY_CYCLE_ORDER[(DAY_CYCLE_ORDER.indexOf(cur) + 1) % DAY_CYCLE_ORDER.length]);
   };
+  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQualityMode>(readInitialGraphicsQuality);
+  const graphicsQualityRef = useRef<GraphicsQualityMode>(graphicsQuality);
+  graphicsQualityRef.current = graphicsQuality;
+
+  const updateGraphicsQuality = (next: GraphicsQualityMode) => {
+    setGraphicsQuality(next);
+    try {
+      localStorage.setItem(GRAPHICS_QUALITY_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+    showWorldBanner(GRAPHICS_QUALITY_META[next].banner);
+  };
+  const cycleGraphicsQuality = () => {
+    const idx = GRAPHICS_QUALITY_ORDER.indexOf(graphicsQuality);
+    updateGraphicsQuality(GRAPHICS_QUALITY_ORDER[(idx + 1) % GRAPHICS_QUALITY_ORDER.length]);
+  };
   const hoveredAgentRef = useRef<AgentUsername | null>(null);
   hoveredAgentRef.current = hoveredAgent;
   const [bubbleSize, setBubbleSize] = useState<BubbleSizeMode>(readInitialBubbleSize);
@@ -1756,17 +1809,15 @@ export function Office3DScene({
 
     const keyLight = new THREE.DirectionalLight(0xfffbf2, isMobileGpu ? 2.25 : 1.9);
     keyLight.position.set(13.5, 25.0, 17.5);
-    if (!isMobileGpu) {
-      keyLight.castShadow = true;
-      keyLight.shadow.mapSize.set(1024, 1024);
-      keyLight.shadow.camera.near = 2;
-      keyLight.shadow.camera.far = 72;
-      keyLight.shadow.camera.left = -24;
-      keyLight.shadow.camera.right = 24;
-      keyLight.shadow.camera.top = 24;
-      keyLight.shadow.camera.bottom = -24;
-      keyLight.shadow.bias = -0.0005;
-    }
+    keyLight.castShadow = !isMobileGpu;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 72;
+    keyLight.shadow.camera.left = -24;
+    keyLight.shadow.camera.right = 24;
+    keyLight.shadow.camera.top = 24;
+    keyLight.shadow.camera.bottom = -24;
+    keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
     const frontFill = new THREE.DirectionalLight(0xfef3c7, isMobileGpu ? 1.35 : 0.85);
@@ -2911,16 +2962,78 @@ export function Office3DScene({
 
     const serverWorldPos = new THREE.Vector3(8.85, 2.55, -6.15);
 
-    const canvasRedrawInterval = isMobileGpu ? 1.15 : 0.45;
-    const anchorUpdateInterval = isMobileGpu ? 0.05 : 0.033;
+    let canvasRedrawInterval = isMobileGpu ? 1.15 : 0.45;
+    let anchorUpdateInterval = isMobileGpu ? 0.05 : 0.033;
+    let appliedQuality: GraphicsQualityMode | null = null;
     let lastWallDigest = '';
     let lastTvChannelDrawn = -1;
+
+    const applyGraphicsPreset = (mode: GraphicsQualityMode) => {
+      const dpr = window.devicePixelRatio || 1;
+      if (mode === 'performance') {
+        renderer.setPixelRatio(Math.min(dpr, 0.9));
+        renderer.shadowMap.enabled = false;
+        keyLight.castShadow = false;
+        scene.environment = null;
+        motes.visible = false;
+        if (warmAccentLight) warmAccentLight.visible = false;
+        canvasRedrawInterval = 1.25;
+        anchorUpdateInterval = 0.066;
+      } else if (mode === 'balanced') {
+        renderer.setPixelRatio(Math.min(dpr, isMobileGpu ? 1.25 : 1.5));
+        const useShadows = !isMobileGpu;
+        renderer.shadowMap.enabled = useShadows;
+        keyLight.castShadow = useShadows;
+        if (useShadows && keyLight.shadow.mapSize.x !== 1024) {
+          keyLight.shadow.map?.dispose();
+          keyLight.shadow.map = null;
+          keyLight.shadow.mapSize.set(1024, 1024);
+          keyLight.shadow.needsUpdate = true;
+        }
+        renderer.shadowMap.needsUpdate = true;
+        scene.environment = !isMobileGpu && envTarget ? envTarget.texture : null;
+        motes.visible = true;
+        if (warmAccentLight) warmAccentLight.visible = true;
+        canvasRedrawInterval = isMobileGpu ? 0.95 : 0.45;
+        anchorUpdateInterval = isMobileGpu ? 0.05 : 0.033;
+      } else {
+        // Quality preset: crisp retina DPR, 2048px soft shadows, full PBR studio reflections
+        renderer.setPixelRatio(Math.min(dpr, 2.0));
+        renderer.shadowMap.enabled = true;
+        keyLight.castShadow = true;
+        if (keyLight.shadow.mapSize.x !== 2048) {
+          keyLight.shadow.map?.dispose();
+          keyLight.shadow.map = null;
+          keyLight.shadow.mapSize.set(2048, 2048);
+          keyLight.shadow.needsUpdate = true;
+        }
+        renderer.shadowMap.needsUpdate = true;
+        if (!envTarget) {
+          pmrem = new THREE.PMREMGenerator(renderer);
+          const roomEnv = new RoomEnvironment();
+          envTarget = pmrem.fromScene(roomEnv, 0.04);
+          roomEnv.dispose();
+        }
+        scene.environment = envTarget.texture;
+        motes.visible = true;
+        if (warmAccentLight) warmAccentLight.visible = true;
+        canvasRedrawInterval = 0.25;
+        anchorUpdateInterval = 0.033;
+      }
+      renderer.setSize(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight), false);
+    };
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
       if (document.hidden) {
         clock.getDelta();
         return;
+      }
+
+      const activeQuality = graphicsQualityRef.current;
+      if (activeQuality !== appliedQuality) {
+        appliedQuality = activeQuality;
+        applyGraphicsPreset(activeQuality);
       }
 
       const dt = Math.min(0.05, clock.getDelta());
@@ -2938,7 +3051,7 @@ export function Office3DScene({
         t,
         isMobileGpu
       );
-      animateTycoonExterior(tycoonHandles, t, dt, cycleReadout.nightFactor, cycleReadout.hour);
+      animateTycoonExterior(tycoonHandles, t, dt, cycleReadout.nightFactor, cycleReadout.hour, activeQuality);
       if (Math.floor(t) !== Math.floor(t - dt)) {
         setDayClockLabel((prev) =>
           prev.timeText === cycleReadout.timeText && prev.phase === cycleReadout.phase
@@ -3365,15 +3478,6 @@ export function Office3DScene({
   const inspectedProf = inspectedAgent ? profiles.find((p) => p.username === inspectedAgent) : undefined;
   const activeAgentProf = profiles.find((p) => p.username === activityAgent);
 
-  const cycleLightingMood = () => {
-    setLightingMood((cur) => {
-      const next: LightingMood = cur === 'warm' ? 'cyber' : cur === 'cyber' ? 'daylight' : 'warm';
-      const label = next === 'warm' ? 'Warm Gold' : next === 'cyber' ? 'Cyber Neon' : 'Daylight Studio';
-      showWorldBanner(`💡 Suasana 3D: ${label}`);
-      return next;
-    });
-  };
-
   return (
     <section
       ref={sectionRef}
@@ -3674,8 +3778,30 @@ export function Office3DScene({
             </div>
             <button
               type="button"
-              onClick={cycleLightingMood}
-              aria-label="Ganti Suasana Pencahayaan"
+              onClick={cycleGraphicsQuality}
+              title={`Mode Grafis: ${GRAPHICS_QUALITY_META[graphicsQuality].label} — ${GRAPHICS_QUALITY_META[graphicsQuality].desc}`}
+              aria-label="Ganti Kualitas Grafis 3D"
+              className={`flex h-7 items-center gap-1 rounded-[9px] border px-1.5 font-mono text-[9.5px] font-semibold transition ${
+                graphicsQuality === 'performance'
+                  ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                  : graphicsQuality === 'quality'
+                  ? 'border-violet-400/55 bg-violet-500/25 text-violet-100'
+                  : 'border-sky-400/45 bg-sky-500/18 text-sky-100'
+              }`}
+            >
+              {graphicsQuality === 'performance' ? (
+                <Zap className="h-3 w-3 shrink-0" />
+              ) : graphicsQuality === 'quality' ? (
+                <Sparkles className="h-3 w-3 shrink-0" />
+              ) : (
+                <SlidersHorizontal className="h-3 w-3 shrink-0" />
+              )}
+              <span>{GRAPHICS_QUALITY_META[graphicsQuality].short}</span>
+            </button>
+            <button
+              type="button"
+              onClick={cycleDayMode}
+              aria-label="Ganti Siklus Waktu"
               className="flex h-7 w-7 items-center justify-center rounded-[9px] border border-white/12 bg-[#0b0d14]/92 text-amber-300"
             >
               <Lightbulb className="h-3.5 w-3.5" />
@@ -3792,6 +3918,65 @@ export function Office3DScene({
             <Plus className="h-3 w-3" />
           </button>
         </div>
+
+        {/* Graphics Quality Preset Switcher: Performance | Balanced | Quality */}
+        <div
+          className="hidden h-7 items-center rounded-[9px] border border-white/14 bg-[#0b0d14]/94 p-0.5 font-mono text-[10px] lg:flex"
+          title={`Kualitas Grafis 3D: ${GRAPHICS_QUALITY_META[graphicsQuality].label} — ${GRAPHICS_QUALITY_META[graphicsQuality].desc}`}
+        >
+          {GRAPHICS_QUALITY_ORDER.map((mode) => {
+            const active = graphicsQuality === mode;
+            const activeStyle =
+              mode === 'performance'
+                ? 'bg-emerald-500/85 text-white shadow-[0_0_8px_rgba(16,185,129,0.45)]'
+                : mode === 'quality'
+                ? 'bg-violet-500/90 text-white shadow-[0_0_8px_rgba(139,92,246,0.5)]'
+                : 'bg-sky-500/85 text-white shadow-[0_0_8px_rgba(14,165,233,0.45)]';
+            return (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => updateGraphicsQuality(mode)}
+                title={GRAPHICS_QUALITY_META[mode].desc}
+                className={`flex h-6 items-center gap-1 rounded-[6px] px-1.5 font-semibold transition ${
+                  active ? activeStyle : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {mode === 'performance' ? (
+                  <Zap className="h-2.5 w-2.5 shrink-0" />
+                ) : mode === 'quality' ? (
+                  <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                ) : (
+                  <SlidersHorizontal className="h-2.5 w-2.5 shrink-0" />
+                )}
+                <span className="hidden 2xl:inline">{GRAPHICS_QUALITY_META[mode].label}</span>
+                <span className="2xl:hidden">{GRAPHICS_QUALITY_META[mode].short}</span>
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          onClick={cycleGraphicsQuality}
+          title={`Kualitas Grafis 3D: ${GRAPHICS_QUALITY_META[graphicsQuality].label} — klik untuk ganti`}
+          aria-label="Ganti Kualitas Grafis 3D"
+          className={`flex h-7 items-center gap-1 rounded-[9px] border px-2 font-mono text-[10px] font-semibold transition lg:hidden ${
+            graphicsQuality === 'performance'
+              ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+              : graphicsQuality === 'quality'
+              ? 'border-violet-400/55 bg-violet-500/25 text-violet-100'
+              : 'border-sky-400/45 bg-sky-500/18 text-sky-100'
+          }`}
+        >
+          {graphicsQuality === 'performance' ? (
+            <Zap className="h-3 w-3 shrink-0" />
+          ) : graphicsQuality === 'quality' ? (
+            <Sparkles className="h-3 w-3 shrink-0" />
+          ) : (
+            <SlidersHorizontal className="h-3 w-3 shrink-0" />
+          )}
+          <span>{GRAPHICS_QUALITY_META[graphicsQuality].label}</span>
+        </button>
 
         {/* Day/Night Cycle Control (Siklus / Siang / Sore / Malam / WITA) */}
         <button

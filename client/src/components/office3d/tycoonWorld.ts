@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 export type DayCycleMode = 'cycle' | 'wita' | 'day' | 'sunset' | 'night';
+export type GraphicsQualityMode = 'performance' | 'balanced' | 'quality';
 
 export const DAY_CYCLE_ORDER: DayCycleMode[] = ['cycle', 'day', 'sunset', 'night', 'wita'];
 
@@ -42,6 +43,7 @@ interface CloudRig {
 
 export interface TycoonExteriorHandles {
   root: THREE.Group;
+  distantDecorGroup: THREE.Group;
   parkedCars: ParkedCarRig[];
   trafficCars: TrafficCarRig[];
   streetBulbMats: THREE.MeshBasicMaterial[];
@@ -343,8 +345,13 @@ export function buildTycoonExterior(scene: THREE.Scene, lowPower: boolean): Tyco
     [-34.0, 11.0, 1.3, 3],
     [34.0, 11.0, 1.3, 1],
   ];
-  for (const [tx, tz, sc, vr] of treeCoords) {
-    addTycoonTree(root, tx, tz, sc, lowPower, vr);
+  const distantDecorGroup = new THREE.Group();
+  root.add(distantDecorGroup);
+
+  for (let i = 0; i < treeCoords.length; i++) {
+    const [tx, tz, sc, vr] = treeCoords[i];
+    // Keep the 8 foreground trees around HQ/parking always visible; cull distant park/perimeter trees in Performance mode
+    addTycoonTree(i < 8 ? root : distantDecorGroup, tx, tz, sc, lowPower, vr);
   }
 
   // 6. Neighboring Stylized City Buildings in the Background & Sides (windows glow at night!)
@@ -362,7 +369,7 @@ export function buildTycoonExterior(scene: THREE.Scene, lowPower: boolean): Tyco
     [36, 28, 11, 13, 9, 0x64748b],
   ];
   for (const [nx, nz, nw, nh, nd, ncol] of neighbors) {
-    addNeighborBuilding(root, nx, nz, nw, nh, nd, ncol, neighborWindowMats);
+    addNeighborBuilding(distantDecorGroup, nx, nz, nw, nh, nd, ncol, neighborWindowMats);
   }
 
   // 7. Street Lamps (automatically glow at Sunset/Night)
@@ -443,7 +450,7 @@ export function buildTycoonExterior(scene: THREE.Scene, lowPower: boolean): Tyco
     opacity: 0,
   });
   const starsPoints = new THREE.Points(starGeo, starsMat);
-  root.add(starsPoints);
+  distantDecorGroup.add(starsPoints);
 
   // Drifting Fluffy Low-Poly Clouds
   const cloudMat = new THREE.MeshStandardMaterial({
@@ -477,7 +484,7 @@ export function buildTycoonExterior(scene: THREE.Scene, lowPower: boolean): Tyco
       puff.scale.set(1.25, 0.72, 0.95);
       cg.add(puff);
     }
-    root.add(cg);
+    distantDecorGroup.add(cg);
     clouds.push({ group: cg, speed: spd, baseY: cy });
   }
 
@@ -551,6 +558,7 @@ export function buildTycoonExterior(scene: THREE.Scene, lowPower: boolean): Tyco
 
   return {
     root,
+    distantDecorGroup,
     parkedCars,
     trafficCars,
     streetBulbMats,
@@ -575,19 +583,26 @@ export function animateTycoonExterior(
   t: number,
   dt: number,
   nightFactor: number,
-  hour = 12
+  hour = 12,
+  quality: GraphicsQualityMode = 'balanced'
 ) {
+  const isPerf = quality === 'performance';
+  handles.distantDecorGroup.visible = !isPerf;
+
   // 1. Street lamps & neighboring city windows brighten automatically at Sunset/Night
   const lampGlow = 0.32 + nightFactor * 0.68;
   for (const mat of handles.streetBulbMats) {
     mat.color.setRGB(1.0 * lampGlow, 0.94 * lampGlow, 0.72 * lampGlow);
   }
+  const streetLightBoost = isPerf ? 0 : quality === 'quality' ? 2.6 : 2.1;
   for (const pt of handles.streetLights) {
-    pt.intensity = nightFactor * 2.2;
+    pt.intensity = nightFactor * streetLightBoost;
   }
-  const winColor = nightFactor > 0.4 ? 0xfde68a : 0x94a3b8;
-  for (const wm of handles.neighborWindowMats) {
-    wm.color.setHex(winColor);
+  if (!isPerf) {
+    const winColor = nightFactor > 0.4 ? 0xfde68a : 0x94a3b8;
+    for (const wm of handles.neighborWindowMats) {
+      wm.color.setHex(winColor);
+    }
   }
 
   // 2. Visible Sun & Moon Orbital Arc across the sky!
@@ -604,20 +619,22 @@ export function animateTycoonExterior(
   handles.moonGroup.position.set(moonX, moonY, -46);
   handles.moonGroup.visible = moonY > -4;
 
-  // Stars fade in smoothly at night
-  handles.starsMat.opacity = Math.max(0, (nightFactor - 0.35) / 0.65) * 0.9;
-  handles.starsPoints.rotation.y = t * 0.004;
+  if (!isPerf) {
+    // Stars fade in smoothly at night
+    handles.starsMat.opacity = Math.max(0, (nightFactor - 0.35) / 0.65) * 0.9;
+    handles.starsPoints.rotation.y = t * 0.004;
 
-  // Clouds drift gently & tint warm orange at sunset, dark slate at night
-  const isSunset = hour >= 16.2 && hour < 19.2;
-  if (nightFactor > 0.75) handles.cloudMat.color.setHex(0x334155);
-  else if (isSunset) handles.cloudMat.color.setHex(0xffbfa0);
-  else handles.cloudMat.color.setHex(0xffffff);
+    // Clouds drift gently & tint warm orange at sunset, dark slate at night
+    const isSunset = hour >= 16.2 && hour < 19.2;
+    if (nightFactor > 0.75) handles.cloudMat.color.setHex(0x334155);
+    else if (isSunset) handles.cloudMat.color.setHex(0xffbfa0);
+    else handles.cloudMat.color.setHex(0xffffff);
 
-  for (const c of handles.clouds) {
-    c.group.position.x += c.speed * dt;
-    c.group.position.y = c.baseY + Math.sin(t * 0.35 + c.baseY) * 0.3;
-    if (c.group.position.x > 68) c.group.position.x = -68;
+    for (const c of handles.clouds) {
+      c.group.position.x += c.speed * dt;
+      c.group.position.y = c.baseY + Math.sin(t * 0.35 + c.baseY) * 0.3;
+      if (c.group.position.x > 68) c.group.position.x = -68;
+    }
   }
 
   // 3. Animate 3 parked cars (parked -> reverse out & turn onto road -> drive off -> return & park!)
