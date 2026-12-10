@@ -844,6 +844,14 @@ function getExtraDestination(
   };
 }
 
+export interface ExtraAgentErrandOverride {
+  mode: 'hidden' | 'indoor_walk' | 'outdoor_walk' | 'stand';
+  targetX: number;
+  targetZ: number;
+  rotY?: number;
+  teleportTo?: [number, number];
+}
+
 export function animateExtraAgents(
   rigs: ExtraAgentRig[],
   profiles: AgentProfile[],
@@ -853,6 +861,7 @@ export function animateExtraAgents(
     catPos?: THREE.Vector3;
     corePositions?: Array<{ id: string; x: number; z: number }>;
     overrideActivities?: Partial<Record<ExtraAgentUsername, AgentActivity>>;
+    errandOverrides?: Partial<Record<ExtraAgentUsername, ExtraAgentErrandOverride>>;
   }
 ) {
   const ease = Math.min(1, dt * 5.6);
@@ -882,70 +891,108 @@ export function animateExtraAgents(
     for (const eye of rig.eyes) eye.scale.y = eyeScaleY;
     rig.torsoMesh.scale.y = 1.0 + Math.sin(t * 2.0 + idx * 1.1) * 0.018;
 
-    const dest = getExtraDestination(
-      rig,
-      rigs,
-      idx,
-      act,
-      prof,
-      t,
-      dt,
-      options?.catPos,
-      options?.corePositions
-    );
+    const errandOv = options?.errandOverrides?.[rig.spec.username];
+    if (errandOv?.mode === 'hidden') {
+      rig.actorRoot.visible = false;
+      rig.isWalking = false;
+      rig.isSeated = false;
+      return;
+    }
+
+    if (errandOv?.teleportTo) {
+      rig.actorRoot.position.x = errandOv.teleportTo[0];
+      rig.actorRoot.position.z = errandOv.teleportTo[1];
+      rig.pathWaypoints = [];
+    }
+
+    const dest =
+      errandOv
+        ? {
+            x: errandOv.targetX,
+            z: errandOv.targetZ,
+            rotY: errandOv.rotY ?? 0,
+            seated: false,
+            pose: 'roam' as const,
+          }
+        : getExtraDestination(
+            rig,
+            rigs,
+            idx,
+            act,
+            prof,
+            t,
+            dt,
+            options?.catPos,
+            options?.corePositions
+          );
 
     rig.actorRoot.position.y = rig.spec.homePos[1];
     const curX = rig.actorRoot.position.x;
     const curZ = rig.actorRoot.position.z;
     const dist = Math.hypot(dest.x - curX, dest.z - curZ);
-    const isWalking = dist > 0.2;
+    const isWalking = errandOv?.mode === 'stand' ? false : dist > 0.2;
     rig.isWalking = isWalking;
     rig.isSeated = !isWalking && dest.seated;
 
-    const ownDeskSkip = act === 'working' && dist < 1.2 ? rig.spec.username : null;
+    const nearHomeDesk = Math.hypot(curX - rig.spec.homePos[0], curZ - rig.spec.homePos[2]) < 1.45;
+    const ownDeskSkip = (act === 'working' && dist < 1.2) || (Boolean(errandOv) && nearHomeDesk) ? rig.spec.username : null;
 
     if (isWalking) {
-      const speed = act === 'roaming' ? 1.32 : 1.72;
+      const speed = errandOv ? 1.92 : act === 'roaming' ? 1.32 : 1.72;
       const step = Math.min(dist, speed * dt);
-      rig.pathReplanTimer += dt;
-      const targetMoved = Math.hypot(dest.x - rig.pathTargetX, dest.z - rig.pathTargetZ) > 0.45;
 
-      if (rig.pathWaypoints.length === 0 || targetMoved || rig.pathReplanTimer > 1.4) {
-        if (rig.floor === 1) {
-          rig.pathWaypoints = findOfficePath(curX, curZ, dest.x, dest.z, ownDeskSkip);
-        } else {
-          rig.pathWaypoints = buildSecondFloorWaypoints(curX, curZ, dest.x, dest.z);
+      if (errandOv?.mode === 'outdoor_walk') {
+        rig.pathWaypoints = [];
+        const wdx = dest.x - curX;
+        const wdz = dest.z - curZ;
+        const wDist = Math.hypot(wdx, wdz) || 1;
+        const nextX = curX + (wdx / wDist) * Math.min(wDist, step);
+        const nextZ = curZ + (wdz / wDist) * Math.min(wDist, step);
+        rig.actorRoot.position.x = nextX;
+        rig.actorRoot.position.z = nextZ;
+        rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, Math.atan2(wdx, wdz), Math.min(1, dt * 7.5));
+        rig.walkPhase += dt * 7.4;
+      } else {
+        rig.pathReplanTimer += dt;
+        const targetMoved = Math.hypot(dest.x - rig.pathTargetX, dest.z - rig.pathTargetZ) > 0.45;
+
+        if (rig.pathWaypoints.length === 0 || targetMoved || rig.pathReplanTimer > 1.4) {
+          if (rig.floor === 1) {
+            rig.pathWaypoints = findOfficePath(curX, curZ, dest.x, dest.z, ownDeskSkip);
+          } else {
+            rig.pathWaypoints = buildSecondFloorWaypoints(curX, curZ, dest.x, dest.z);
+          }
+          rig.pathTargetX = dest.x;
+          rig.pathTargetZ = dest.z;
+          rig.pathReplanTimer = 0;
         }
-        rig.pathTargetX = dest.x;
-        rig.pathTargetZ = dest.z;
-        rig.pathReplanTimer = 0;
+
+        while (
+          rig.pathWaypoints.length > 1 &&
+          Math.hypot(rig.pathWaypoints[0][0] - curX, rig.pathWaypoints[0][1] - curZ) < 0.34
+        ) {
+          rig.pathWaypoints.shift();
+        }
+
+        const [wayX, wayZ] = rig.pathWaypoints[0] || [dest.x, dest.z];
+        const wdx = wayX - curX;
+        const wdz = wayZ - curZ;
+        const wDist = Math.hypot(wdx, wdz) || 1;
+        const rawNextX = curX + (wdx / wDist) * Math.min(wDist, step);
+        const rawNextZ = curZ + (wdz / wDist) * Math.min(wDist, step);
+        const [safeX, safeZ] =
+          rig.floor === 1
+            ? resolveWorldCollision(rawNextX, rawNextZ, ownDeskSkip)
+            : resolveSecondFloorCollision(rawNextX, rawNextZ, ownDeskSkip);
+
+        rig.actorRoot.position.x = safeX;
+        rig.actorRoot.position.z = safeZ;
+        const moveDx = safeX - curX;
+        const moveDz = safeZ - curZ;
+        const heading = Math.hypot(moveDx, moveDz) > 0.002 ? Math.atan2(moveDx, moveDz) : Math.atan2(wdx, wdz);
+        rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, heading, Math.min(1, dt * 6.5));
+        rig.walkPhase += dt * (act === 'roaming' ? 5.6 : 6.8);
       }
-
-      while (
-        rig.pathWaypoints.length > 1 &&
-        Math.hypot(rig.pathWaypoints[0][0] - curX, rig.pathWaypoints[0][1] - curZ) < 0.34
-      ) {
-        rig.pathWaypoints.shift();
-      }
-
-      const [wayX, wayZ] = rig.pathWaypoints[0] || [dest.x, dest.z];
-      const wdx = wayX - curX;
-      const wdz = wayZ - curZ;
-      const wDist = Math.hypot(wdx, wdz) || 1;
-      const rawNextX = curX + (wdx / wDist) * Math.min(wDist, step);
-      const rawNextZ = curZ + (wdz / wDist) * Math.min(wDist, step);
-      const [safeX, safeZ] =
-        rig.floor === 1
-          ? resolveWorldCollision(rawNextX, rawNextZ, ownDeskSkip)
-          : resolveSecondFloorCollision(rawNextX, rawNextZ, ownDeskSkip);
-
-      rig.actorRoot.position.x = safeX;
-      rig.actorRoot.position.z = safeZ;
-      const moveDx = safeX - curX;
-      const moveDz = safeZ - curZ;
-      const heading = Math.hypot(moveDx, moveDz) > 0.002 ? Math.atan2(moveDx, moveDz) : Math.atan2(wdx, wdz);
-      rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, heading, Math.min(1, dt * 6.5));
-      rig.walkPhase += dt * (act === 'roaming' ? 5.6 : 6.8);
     } else {
       rig.pathWaypoints = [];
       rig.actorRoot.position.x = lerpVal(curX, dest.x);

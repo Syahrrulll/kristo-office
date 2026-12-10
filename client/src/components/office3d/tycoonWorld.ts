@@ -13,17 +13,112 @@ export const DAY_CYCLE_LABELS: Record<DayCycleMode, string> = {
   wita: 'WITA',
 };
 
-interface ParkedCarRig {
+export type CarOwnerUsername = 'priz' | 'zutta' | 'rpgbot' | 'teknisi_kantor';
+
+export const CAR_OWNER_LIST: CarOwnerUsername[] = ['zutta', 'priz', 'rpgbot', 'teknisi_kantor'];
+
+export type ErrandPhase =
+  | 'idle'
+  | 'walk_to_door'
+  | 'walk_to_car'
+  | 'boarding'
+  | 'driving_out'
+  | 'away'
+  | 'driving_back'
+  | 'unboarding'
+  | 'walk_from_car';
+
+export interface EmployeeCarRig {
+  owner: CarOwnerUsername;
+  ownerLabel: string;
+  plateLabel: string;
   group: THREE.Group;
+  driverGroup: THREE.Group;
   slotX: number;
   slotZ: number;
+  doorX: number;
   laneZ: number;
   dir: 1 | -1;
-  cycleOffset: number;
-  cycleDuration: number;
   headlights: THREE.MeshBasicMaterial;
   taillights: THREE.MeshBasicMaterial;
+  phase: ErrandPhase;
+  phaseTimer: number;
+  walkSubStep: number;
+  reasonOut: string;
+  reasonBack: string;
+  errandIndex: number;
+  pendingRespawn: boolean;
 }
+
+export interface EmployeeErrandDirective {
+  phase: ErrandPhase;
+  mode: 'none' | 'indoor_walk' | 'outdoor_walk' | 'stand' | 'in_car' | 'away';
+  targetX: number;
+  targetZ: number;
+  rotY: number;
+  bubbleText: string | null;
+  carPos: THREE.Vector3;
+  respawnAtDoor: [number, number] | null;
+}
+
+const EMPLOYEE_ERRAND_POOL: Record<CarOwnerUsername, Array<{ out: string; back: string }>> = {
+  priz: [
+    {
+      out: 'Waduh charger laptop ketinggalan di rumah, pulang bentar!',
+      back: 'Charger aman udah ketemu, balik ngantor lagi!',
+    },
+    {
+      out: 'Beli kopi & donat bentar buat anak-anak kantor!',
+      back: 'Bawa kopi & donat nih, merapat ke pantry ya!',
+    },
+    {
+      out: 'Ketemu klien sebentar di luar, jaga HQ ya tim!',
+      back: 'Urusan klien beres, balik mantau progres kantor!',
+    },
+  ],
+  zutta: [
+    {
+      out: 'Aduh SSD project video ketinggalan di rumah, ambil bentar!',
+      back: 'SSD aman di tangan, gas lanjut edit & render!',
+    },
+    {
+      out: 'Beli kabel HDMI & baterai kamera dulu di toko sebelah!',
+      back: 'Kabel & baterai beres, langsung balik ke meja!',
+    },
+    {
+      out: 'Pulang bentar ambil jaket, AC kantor dingin banget!',
+      back: 'Jaket aman udah kepake, lanjut kerja lagi!',
+    },
+  ],
+  rpgbot: [
+    {
+      out: 'Izin keluar bentar ambil paket keyboard di rumah!',
+      back: 'Paket keyboard aman mendarat, balik ngoding!',
+    },
+    {
+      out: 'Beli es kopi susu & gorengan dulu, ada yang nitip?',
+      back: 'Es kopi & gorengan datang, balik ke ruang utama!',
+    },
+    {
+      out: 'Isi bensin mobil bentar sebelum jalanan macet!',
+      back: 'Bensin full tank, XIlotlle balik meramaikan HQ!',
+    },
+  ],
+  teknisi_kantor: [
+    {
+      out: 'Ambil tang crimping & kabel LAN cadangan di rumah bentar!',
+      back: 'Alat servis lengkap, balik cek rak server!',
+    },
+    {
+      out: 'Beli thermal paste & kipas server dulu biar adem!',
+      back: 'Thermal paste aman, siap maintenance server lagi!',
+    },
+    {
+      out: 'Cek modem cadangan di rumah sebentar, habis ini balik!',
+      back: 'Modem aman terkendali, Sumire balik ke pos!',
+    },
+  ],
+};
 
 interface TrafficCarRig {
   group: THREE.Group;
@@ -44,7 +139,9 @@ interface CloudRig {
 export interface TycoonExteriorHandles {
   root: THREE.Group;
   distantDecorGroup: THREE.Group;
-  parkedCars: ParkedCarRig[];
+  employeeCars: EmployeeCarRig[];
+  nextAutoErrandAt: number;
+  autoErrandCursor: number;
   trafficCars: TrafficCarRig[];
   streetBulbMats: THREE.MeshBasicMaterial[];
   streetLights: THREE.PointLight[];
@@ -64,7 +161,36 @@ export interface DayCycleReadout {
   nightFactor: number;
 }
 
-function buildStylizedCar(colorHex: number, lowPower: boolean) {
+function createParkingBayDecal(label: string, accentHex: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 96;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.fillRect(6, 10, 244, 76);
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(6, 10, 244, 12);
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 12, 240, 72);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 34px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`P · ${label}`, 128, 56);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildStylizedCar(
+  colorHex: number,
+  lowPower: boolean,
+  driverColors?: { shirtHex: number; hairHex: number }
+) {
   const group = new THREE.Group();
 
   const bodyMat = new THREE.MeshStandardMaterial({
@@ -74,7 +200,13 @@ function buildStylizedCar(colorHex: number, lowPower: boolean) {
   });
   const outlineMat = new THREE.MeshBasicMaterial({ color: 0x11131a, side: THREE.BackSide });
   const cabinMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.14, metalness: 0.65 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.14,
+    metalness: 0.55,
+    transparent: true,
+    opacity: 0.74,
+  });
   const wheelMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
   const hubMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.5 });
   const headlights = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
@@ -106,6 +238,32 @@ function buildStylizedCar(colorHex: number, lowPower: boolean) {
   sideWin.position.set(-0.12, 0.93, 0);
   group.add(sideWin);
 
+  // Stylized chibi driver silhouette inside cabin (visible ONLY when employee is driving!)
+  const driverGroup = new THREE.Group();
+  driverGroup.visible = false;
+  const drvSkin = new THREE.MeshStandardMaterial({ color: 0xe6be9e, roughness: 0.5 });
+  const drvShirt = new THREE.MeshStandardMaterial({
+    color: driverColors?.shirtHex ?? colorHex,
+    roughness: 0.55,
+  });
+  const drvHair = new THREE.MeshStandardMaterial({
+    color: driverColors?.hairHex ?? 0x18181b,
+    roughness: 0.6,
+  });
+  const drvHead = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), drvSkin);
+  drvHead.position.set(0.06, 0.99, -0.2);
+  driverGroup.add(drvHead);
+  const drvCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.17, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    drvHair
+  );
+  drvCap.position.set(0.04, 1.01, -0.2);
+  driverGroup.add(drvCap);
+  const drvBody = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.3), drvShirt);
+  drvBody.position.set(0.02, 0.78, -0.2);
+  driverGroup.add(drvBody);
+  group.add(driverGroup);
+
   for (const wx of [-0.78, 0.78]) {
     for (const wz of [-0.66, 0.66]) {
       const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.16, 10), wheelMat);
@@ -130,7 +288,7 @@ function buildStylizedCar(colorHex: number, lowPower: boolean) {
     group.add(tl);
   }
 
-  return { group, headlights, taillights };
+  return { group, driverGroup, headlights, taillights };
 }
 
 function addTycoonTree(parent: THREE.Group, x: number, z: number, scale: number, lowPower: boolean, variant = 0) {
@@ -488,28 +646,110 @@ export function buildTycoonExterior(scene: THREE.Scene, lowPower: boolean): Tyco
     clouds.push({ group: cg, speed: spd, baseY: cy });
   }
 
-  // 9. Three Animated Parking-Lot Cars (back out, turn onto 2-lane road, drive off, and return!)
-  const parkedCarSpecs: Array<{ slotX: number; color: number; dir: 1 | -1; offset: number; duration: number }> = [
-    { slotX: -12.0, color: 0xf43f5e, dir: 1, offset: 4, duration: 38 },
-    { slotX: -6.0, color: 0x38bdf8, dir: -1, offset: 18, duration: 42 },
-    { slotX: 11.0, color: 0xf59e0b, dir: 1, offset: 30, duration: 46 },
+  // 9. Four Real Employee-Owned Parking-Lot Cars (Priz, XIlotlle, Zutta, Sumire) + Painted Name Bays!
+  const employeeCarSpecs: Array<{
+    owner: CarOwnerUsername;
+    ownerLabel: string;
+    plateLabel: string;
+    slotX: number;
+    doorOffsetX: number;
+    color: number;
+    accentCss: string;
+    shirtHex: number;
+    hairHex: number;
+    dir: 1 | -1;
+  }> = [
+    {
+      owner: 'priz',
+      ownerLabel: 'Priz',
+      plateLabel: 'PRIZ',
+      slotX: -12.0,
+      doorOffsetX: 1.08,
+      color: 0xf43f5e,
+      accentCss: '#f43f5e',
+      shirtHex: 0x3b82f6,
+      hairHex: 0x18181b,
+      dir: 1,
+    },
+    {
+      owner: 'rpgbot',
+      ownerLabel: 'XIlotlle',
+      plateLabel: 'XIL',
+      slotX: -6.0,
+      doorOffsetX: 1.08,
+      color: 0x38bdf8,
+      accentCss: '#38bdf8',
+      shirtHex: 0x0ea5e9,
+      hairHex: 0x1e293b,
+      dir: -1,
+    },
+    {
+      owner: 'zutta',
+      ownerLabel: 'Zutta',
+      plateLabel: 'ZUTTA',
+      slotX: 8.0,
+      doorOffsetX: 1.08,
+      color: 0xa855f7,
+      accentCss: '#a855f7',
+      shirtHex: 0x9333ea,
+      hairHex: 0x27272a,
+      dir: 1,
+    },
+    {
+      owner: 'teknisi_kantor',
+      ownerLabel: 'Sumire',
+      plateLabel: 'SUMIRE',
+      slotX: 14.0,
+      doorOffsetX: -1.08,
+      color: 0xf59e0b,
+      accentCss: '#f59e0b',
+      shirtHex: 0x3f3f46,
+      hairHex: 0x18181b,
+      dir: -1,
+    },
   ];
-  const parkedCars: ParkedCarRig[] = parkedCarSpecs.map((spec) => {
-    const built = buildStylizedCar(spec.color, lowPower);
+
+  const employeeCars: EmployeeCarRig[] = employeeCarSpecs.map((spec) => {
+    const built = buildStylizedCar(spec.color, lowPower, {
+      shirtHex: spec.shirtHex,
+      hairHex: spec.hairHex,
+    });
     const slotZ = 11.1;
     built.group.position.set(spec.slotX, -0.04, slotZ);
     built.group.rotation.y = Math.PI / 2;
     root.add(built.group);
+
+    // Painted reserved employee nameplate right in front of each parking bay!
+    const decalTex = createParkingBayDecal(spec.plateLabel, spec.accentCss);
+    const baySign = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.9, 0.72),
+      new THREE.MeshBasicMaterial({ map: decalTex, transparent: true })
+    );
+    baySign.rotation.x = -Math.PI / 2;
+    baySign.position.set(spec.slotX, -0.045, 9.52);
+    root.add(baySign);
+
+    const firstPool = EMPLOYEE_ERRAND_POOL[spec.owner][0];
     return {
+      owner: spec.owner,
+      ownerLabel: spec.ownerLabel,
+      plateLabel: spec.plateLabel,
       group: built.group,
+      driverGroup: built.driverGroup,
       slotX: spec.slotX,
       slotZ,
+      doorX: spec.slotX + spec.doorOffsetX,
       laneZ: spec.dir === 1 ? 17.3 : 14.8,
       dir: spec.dir,
-      cycleOffset: spec.offset,
-      cycleDuration: spec.duration,
       headlights: built.headlights,
       taillights: built.taillights,
+      phase: 'idle',
+      phaseTimer: 0,
+      walkSubStep: 0,
+      reasonOut: firstPool.out,
+      reasonBack: firstPool.back,
+      errandIndex: 0,
+      pendingRespawn: false,
     };
   });
 
@@ -559,7 +799,9 @@ export function buildTycoonExterior(scene: THREE.Scene, lowPower: boolean): Tyco
   return {
     root,
     distantDecorGroup,
-    parkedCars,
+    employeeCars,
+    nextAutoErrandAt: 10,
+    autoErrandCursor: 0,
     trafficCars,
     streetBulbMats,
     streetLights,
@@ -572,6 +814,322 @@ export function buildTycoonExterior(scene: THREE.Scene, lowPower: boolean): Tyco
     starsMat,
     selectionRing,
   };
+}
+
+/**
+ * Triggers a realistic employee errand: the employee walks from inside the office
+ * out to their personal parked car, gets in, drives off, returns, and walks back in!
+ */
+export function triggerEmployeeErrand(
+  handles: TycoonExteriorHandles,
+  preferredOwner?: CarOwnerUsername
+): { owner: CarOwnerUsername; ownerLabel: string; reasonOut: string } | null {
+  let car: EmployeeCarRig | undefined;
+  if (preferredOwner) {
+    car = handles.employeeCars.find((c) => c.owner === preferredOwner && c.phase === 'idle');
+  } else {
+    for (let i = 0; i < CAR_OWNER_LIST.length; i++) {
+      const candidateOwner = CAR_OWNER_LIST[(handles.autoErrandCursor + i) % CAR_OWNER_LIST.length];
+      const found = handles.employeeCars.find((c) => c.owner === candidateOwner && c.phase === 'idle');
+      if (found) {
+        car = found;
+        handles.autoErrandCursor = (handles.autoErrandCursor + i + 1) % CAR_OWNER_LIST.length;
+        break;
+      }
+    }
+  }
+  if (!car) return null;
+
+  const pool = EMPLOYEE_ERRAND_POOL[car.owner];
+  const entry = pool[car.errandIndex % pool.length];
+  car.errandIndex += 1;
+  car.reasonOut = entry.out;
+  car.reasonBack = entry.back;
+  car.phase = 'walk_to_door';
+  car.phaseTimer = 0;
+  car.walkSubStep = 0;
+  car.pendingRespawn = false;
+
+  return {
+    owner: car.owner,
+    ownerLabel: car.ownerLabel,
+    reasonOut: car.reasonOut,
+  };
+}
+
+/**
+ * Advances all 4 employee-owned cars + physical character errand states every frame.
+ * Guarantees cars ONLY move when their real employee owner walks out and gets behind the wheel!
+ */
+export function stepEmployeeCarsAndErrands(
+  handles: TycoonExteriorHandles,
+  t: number,
+  dt: number,
+  nightFactor: number,
+  actorPositions: Record<CarOwnerUsername, { x: number; z: number }>
+): {
+  directives: Record<CarOwnerUsername, EmployeeErrandDirective>;
+  startedEvent: { owner: CarOwnerUsername; ownerLabel: string; reasonOut: string } | null;
+  returnedEvent: { owner: CarOwnerUsername; ownerLabel: string; reasonBack: string } | null;
+} {
+  let startedEvent: { owner: CarOwnerUsername; ownerLabel: string; reasonOut: string } | null = null;
+  let returnedEvent: { owner: CarOwnerUsername; ownerLabel: string; reasonBack: string } | null = null;
+
+  // Periodic autonomous errands (max 1 employee leaving/returning at a time so parking apron stays clean!)
+  const activeCount = handles.employeeCars.filter((c) => c.phase !== 'idle').length;
+  if (activeCount === 0 && t >= handles.nextAutoErrandAt) {
+    startedEvent = triggerEmployeeErrand(handles);
+    handles.nextAutoErrandAt = t + 28;
+  }
+
+  const directives = {} as Record<CarOwnerUsername, EmployeeErrandDirective>;
+  const parkHeading = Math.PI / 2;
+
+  for (const car of handles.employeeCars) {
+    const pos = actorPositions[car.owner];
+    const targetHeading = car.dir === 1 ? 0 : Math.PI;
+    const faceCarRotY = car.doorX > car.slotX ? -Math.PI / 2 : Math.PI / 2;
+
+    car.phaseTimer += dt;
+    let respawnAtDoor: [number, number] | null = null;
+
+    if (car.phase === 'idle') {
+      car.group.visible = true;
+      car.driverGroup.visible = false;
+      car.group.position.set(car.slotX, -0.04, car.slotZ);
+      car.group.rotation.y = parkHeading;
+      car.headlights.color.setHex(nightFactor > 0.35 ? 0x64748b : 0xdbeafe);
+      car.taillights.color.setHex(0x881337);
+    } else if (car.phase === 'walk_to_door') {
+      car.group.visible = true;
+      car.driverGroup.visible = false;
+      car.group.position.set(car.slotX, -0.04, car.slotZ);
+      car.group.rotation.y = parkHeading;
+      car.headlights.color.setHex(0xdbeafe);
+      car.taillights.color.setHex(0x881337);
+      // Reached front south exit threshold (or safety timeout) -> step outside to parking apron!
+      if (Math.hypot(pos.x - 0.0, pos.z - 8.1) < 0.72 || car.phaseTimer > 15) {
+        car.phase = 'walk_to_car';
+        car.phaseTimer = 0;
+        car.walkSubStep = 0;
+      }
+    } else if (car.phase === 'walk_to_car') {
+      car.group.visible = true;
+      car.driverGroup.visible = false;
+      car.group.position.set(car.slotX, -0.04, car.slotZ);
+      car.group.rotation.y = parkHeading;
+      const wps: Array<[number, number]> = [
+        [0.0, 9.4],
+        [car.doorX, 9.4],
+        [car.doorX, 11.0],
+      ];
+      const curWp = wps[Math.min(car.walkSubStep, wps.length - 1)];
+      if (Math.hypot(pos.x - curWp[0], pos.z - curWp[1]) < 0.32) {
+        car.walkSubStep += 1;
+        if (car.walkSubStep >= wps.length) {
+          car.phase = 'boarding';
+          car.phaseTimer = 0;
+        }
+      }
+      if (car.phaseTimer > 16) {
+        car.phase = 'boarding';
+        car.phaseTimer = 0;
+      }
+    } else if (car.phase === 'boarding') {
+      car.group.visible = true;
+      car.driverGroup.visible = false;
+      car.group.position.set(car.slotX, -0.04, car.slotZ);
+      car.group.rotation.y = parkHeading;
+      // Key-fob double headlight flash while unlocking & getting in!
+      const blink = Math.floor(car.phaseTimer * 7) % 2 === 0;
+      car.headlights.color.setHex(blink ? 0xfef08a : 0x94a3b8);
+      car.taillights.color.setHex(blink ? 0xf43f5e : 0x881337);
+      if (car.phaseTimer >= 0.85) {
+        car.phase = 'driving_out';
+        car.phaseTimer = 0;
+        car.driverGroup.visible = true;
+      }
+    } else if (car.phase === 'driving_out') {
+      car.group.visible = true;
+      car.driverGroup.visible = true;
+      car.headlights.color.setHex(nightFactor > 0.35 ? 0xfef08a : 0xf8fafc);
+      car.taillights.color.setHex(0xf43f5e);
+      const dur = 7.4;
+      const u = Math.min(1, car.phaseTimer / dur);
+      if (u < 0.32) {
+        const k = u / 0.32;
+        const ease = k * k * (3 - 2 * k);
+        car.group.position.x = car.slotX + car.dir * ease * 1.5;
+        car.group.position.z = car.slotZ + (car.laneZ - car.slotZ) * ease;
+        car.group.rotation.y = parkHeading + (targetHeading - parkHeading) * ease;
+      } else {
+        const k = (u - 0.32) / 0.68;
+        const startX = car.slotX + car.dir * 1.5;
+        const exitX = car.dir === 1 ? 60 : -60;
+        car.group.position.x = startX + (exitX - startX) * k;
+        car.group.position.z = car.laneZ;
+        car.group.rotation.y = targetHeading;
+      }
+      if (car.phaseTimer >= dur) {
+        car.phase = 'away';
+        car.phaseTimer = 0;
+        car.group.visible = false;
+      }
+    } else if (car.phase === 'away') {
+      car.group.visible = false;
+      car.driverGroup.visible = true;
+      if (car.phaseTimer >= 11.5) {
+        car.phase = 'driving_back';
+        car.phaseTimer = 0;
+        car.group.visible = true;
+        returnedEvent = {
+          owner: car.owner,
+          ownerLabel: car.ownerLabel,
+          reasonBack: car.reasonBack,
+        };
+      }
+    } else if (car.phase === 'driving_back') {
+      car.group.visible = true;
+      car.driverGroup.visible = true;
+      car.headlights.color.setHex(nightFactor > 0.35 ? 0xfef08a : 0xf8fafc);
+      car.taillights.color.setHex(0xf43f5e);
+      const dur = 7.2;
+      const u = Math.min(1, car.phaseTimer / dur);
+      const approachX = car.slotX - car.dir * 1.5;
+      if (u < 0.64) {
+        const k = u / 0.64;
+        const enterX = car.dir === 1 ? -60 : 60;
+        car.group.position.x = enterX + (approachX - enterX) * k;
+        car.group.position.z = car.laneZ;
+        car.group.rotation.y = targetHeading;
+      } else {
+        const k = (u - 0.64) / 0.36;
+        const ease = k * k * (3 - 2 * k);
+        car.group.position.x = approachX + (car.slotX - approachX) * ease;
+        car.group.position.z = car.laneZ + (car.slotZ - car.laneZ) * ease;
+        car.group.rotation.y = targetHeading + (parkHeading - targetHeading) * ease;
+      }
+      if (car.phaseTimer >= dur) {
+        car.phase = 'unboarding';
+        car.phaseTimer = 0;
+        car.driverGroup.visible = false;
+        car.pendingRespawn = true;
+      }
+    } else if (car.phase === 'unboarding') {
+      car.group.visible = true;
+      car.driverGroup.visible = false;
+      car.group.position.set(car.slotX, -0.04, car.slotZ);
+      car.group.rotation.y = parkHeading;
+      const blink = Math.floor(car.phaseTimer * 7) % 2 === 0;
+      car.headlights.color.setHex(blink ? 0xfef08a : 0x94a3b8);
+      car.taillights.color.setHex(blink ? 0xf43f5e : 0x881337);
+      if (car.pendingRespawn) {
+        respawnAtDoor = [car.doorX, 11.0];
+        car.pendingRespawn = false;
+      }
+      if (car.phaseTimer >= 0.75) {
+        car.phase = 'walk_from_car';
+        car.phaseTimer = 0;
+        car.walkSubStep = 0;
+      }
+    } else if (car.phase === 'walk_from_car') {
+      car.group.visible = true;
+      car.driverGroup.visible = false;
+      car.group.position.set(car.slotX, -0.04, car.slotZ);
+      car.group.rotation.y = parkHeading;
+      car.headlights.color.setHex(nightFactor > 0.35 ? 0x64748b : 0xdbeafe);
+      car.taillights.color.setHex(0x881337);
+      const wps: Array<[number, number]> = [
+        [car.doorX, 9.4],
+        [0.0, 9.4],
+        [0.0, 8.05],
+      ];
+      const curWp = wps[Math.min(car.walkSubStep, wps.length - 1)];
+      if (Math.hypot(pos.x - curWp[0], pos.z - curWp[1]) < 0.34) {
+        car.walkSubStep += 1;
+        if (car.walkSubStep >= wps.length) {
+          car.phase = 'idle';
+          car.phaseTimer = 0;
+          handles.nextAutoErrandAt = Math.max(handles.nextAutoErrandAt, t + 24);
+        }
+      }
+      if (car.phaseTimer > 16) {
+        car.phase = 'idle';
+        car.phaseTimer = 0;
+        handles.nextAutoErrandAt = Math.max(handles.nextAutoErrandAt, t + 24);
+      }
+    }
+
+    // Build clean per-frame movement & speech-bubble directive for this employee
+    let mode: EmployeeErrandDirective['mode'] = 'none';
+    let targetX = 0;
+    let targetZ = 8.1;
+    let rotY = 0;
+    let bubbleText: string | null = null;
+
+    if (car.phase === 'walk_to_door') {
+      mode = 'indoor_walk';
+      targetX = 0.0;
+      targetZ = 8.1;
+      bubbleText = car.reasonOut;
+    } else if (car.phase === 'walk_to_car') {
+      mode = 'outdoor_walk';
+      const wps: Array<[number, number]> = [
+        [0.0, 9.4],
+        [car.doorX, 9.4],
+        [car.doorX, 11.0],
+      ];
+      const wp = wps[Math.min(car.walkSubStep, wps.length - 1)];
+      targetX = wp[0];
+      targetZ = wp[1];
+      bubbleText = car.reasonOut;
+    } else if (car.phase === 'boarding') {
+      mode = 'stand';
+      targetX = car.doorX;
+      targetZ = 11.0;
+      rotY = faceCarRotY;
+      bubbleText = car.reasonOut;
+    } else if (car.phase === 'driving_out') {
+      mode = 'in_car';
+      bubbleText = car.reasonOut;
+    } else if (car.phase === 'away') {
+      mode = 'away';
+      bubbleText = car.reasonOut;
+    } else if (car.phase === 'driving_back') {
+      mode = 'in_car';
+      bubbleText = car.reasonBack;
+    } else if (car.phase === 'unboarding') {
+      mode = 'stand';
+      targetX = car.doorX;
+      targetZ = 11.0;
+      rotY = faceCarRotY;
+      bubbleText = car.reasonBack;
+    } else if (car.phase === 'walk_from_car') {
+      mode = 'outdoor_walk';
+      const wps: Array<[number, number]> = [
+        [car.doorX, 9.4],
+        [0.0, 9.4],
+        [0.0, 8.05],
+      ];
+      const wp = wps[Math.min(car.walkSubStep, wps.length - 1)];
+      targetX = wp[0];
+      targetZ = wp[1];
+      bubbleText = car.reasonBack;
+    }
+
+    directives[car.owner] = {
+      phase: car.phase,
+      mode,
+      targetX,
+      targetZ,
+      rotY,
+      bubbleText,
+      carPos: car.group.position.clone(),
+      respawnAtDoor,
+    };
+  }
+
+  return { directives, startedEvent, returnedEvent };
 }
 
 /**
@@ -637,54 +1195,7 @@ export function animateTycoonExterior(
     }
   }
 
-  // 3. Animate 3 parked cars (parked -> reverse out & turn onto road -> drive off -> return & park!)
-  for (const car of handles.parkedCars) {
-    car.headlights.color.setHex(nightFactor > 0.35 ? 0xfef08a : 0xe2e8f0);
-    const phase = ((t + car.cycleOffset) % car.cycleDuration) / car.cycleDuration;
-    const targetHeading = car.dir === 1 ? 0 : Math.PI;
-    const parkHeading = Math.PI / 2;
-
-    if (phase < 0.52) {
-      car.group.visible = true;
-      car.group.position.set(car.slotX, -0.04, car.slotZ);
-      car.group.rotation.y = parkHeading;
-    } else if (phase < 0.62) {
-      const u = (phase - 0.52) / 0.1;
-      const ease = u * u * (3 - 2 * u);
-      car.group.visible = true;
-      car.group.position.x = car.slotX + car.dir * ease * 1.4;
-      car.group.position.z = car.slotZ + (car.laneZ - car.slotZ) * ease;
-      car.group.rotation.y = parkHeading + (targetHeading - parkHeading) * ease;
-    } else if (phase < 0.76) {
-      const u = (phase - 0.62) / 0.14;
-      car.group.visible = true;
-      const startX = car.slotX + car.dir * 1.4;
-      const exitX = car.dir === 1 ? 58 : -58;
-      car.group.position.x = startX + (exitX - startX) * u;
-      car.group.position.z = car.laneZ;
-      car.group.rotation.y = targetHeading;
-    } else if (phase < 0.84) {
-      car.group.visible = false;
-    } else if (phase < 0.93) {
-      const u = (phase - 0.84) / 0.09;
-      car.group.visible = true;
-      const enterX = car.dir === 1 ? -58 : 58;
-      const approachX = car.slotX - car.dir * 1.5;
-      car.group.position.x = enterX + (approachX - enterX) * u;
-      car.group.position.z = car.laneZ;
-      car.group.rotation.y = targetHeading;
-    } else {
-      const u = (phase - 0.93) / 0.07;
-      const ease = u * u * (3 - 2 * u);
-      car.group.visible = true;
-      const approachX = car.slotX - car.dir * 1.5;
-      car.group.position.x = approachX + (car.slotX - approachX) * ease;
-      car.group.position.z = car.laneZ + (car.slotZ - car.laneZ) * ease;
-      car.group.rotation.y = targetHeading + (parkHeading - targetHeading) * ease;
-    }
-  }
-
-  // 4. Animate ambient 2-lane road traffic across the full 180m road
+  // 3. Ambient 2-lane road traffic across the full 180m road (Employee parked cars are stepped by stepEmployeeCarsAndErrands!)
   for (const tc of handles.trafficCars) {
     tc.headlights.color.setHex(nightFactor > 0.35 ? 0xfef08a : 0xf1f5f9);
     tc.x += tc.dir * tc.speed * dt;

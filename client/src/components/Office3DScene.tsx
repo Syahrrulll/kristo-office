@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import {
   Box,
   Camera,
+  Car,
   Cat,
   ChevronUp,
   Coffee,
@@ -51,17 +52,24 @@ import {
   EXTRA_AGENT_SPECS,
   animateExtraAgents,
   buildExtraAgents,
+  type ExtraAgentErrandOverride,
   type ExtraAgentUsername,
 } from './office3d/extraAgents';
 import { buildSecondFloor } from './office3d/secondFloor';
 import {
+  CAR_OWNER_LIST,
   DAY_CYCLE_LABELS,
   DAY_CYCLE_ORDER,
   animateTycoonExterior,
   applyDayNightCycle,
   buildTycoonExterior,
+  stepEmployeeCarsAndErrands,
+  triggerEmployeeErrand,
+  type CarOwnerUsername,
   type DayCycleMode,
+  type EmployeeErrandDirective,
   type GraphicsQualityMode,
+  type TycoonExteriorHandles,
 } from './office3d/tycoonWorld';
 import {
   estimateBubbleDimensions,
@@ -1424,6 +1432,10 @@ export function Office3DScene({
   const [inspectedAgent, setInspectedAgent] = useState<AgentUsername | null>(null);
   const [worldBanner, setWorldBanner] = useState<string | null>(null);
   const worldBannerTimerRef = useRef<number | null>(null);
+  const tycoonHandlesRef = useRef<TycoonExteriorHandles | null>(null);
+  const [activeErrandBubbles, setActiveErrandBubbles] = useState<Partial<Record<CarOwnerUsername, string>>>({});
+  const activeErrandBubblesRef = useRef<Partial<Record<CarOwnerUsername, string>>>({});
+  activeErrandBubblesRef.current = activeErrandBubbles;
 
   // Local temporary activity overrides for instant 3D team interaction feedback
   const localExtraOverridesRef = useRef<Partial<Record<ExtraAgentUsername, AgentActivity>>>({});
@@ -2081,6 +2093,7 @@ export function Office3DScene({
     const extraRooms = buildExpandedRooms(scene, isMobileGpu);
     const floor2Handles = buildSecondFloor(scene, isMobileGpu);
     const tycoonHandles = buildTycoonExterior(scene, isMobileGpu);
+    tycoonHandlesRef.current = tycoonHandles;
     const catRig: OfficeCatRig = buildOfficeCat(scene);
 
     const serverGroup = new THREE.Group();
@@ -2393,8 +2406,21 @@ export function Office3DScene({
       otherActivity: ResolvedActivity,
       idleElapsedSec: number,
       t: number,
-      dt: number
+      dt: number,
+      errandDir?: EmployeeErrandDirective
     ): ResolvedActivity => {
+      if (errandDir && (errandDir.mode === 'in_car' || errandDir.mode === 'away')) {
+        rig.actorRoot.visible = false;
+        rig.pathWaypoints = [];
+        return 'working';
+      }
+      rig.actorRoot.visible = true;
+      if (errandDir?.respawnAtDoor) {
+        rig.actorRoot.position.x = errandDir.respawnAtDoor[0];
+        rig.actorRoot.position.z = errandDir.respawnAtDoor[1];
+        rig.pathWaypoints = [];
+      }
+
       const status = profile?.status || 'offline';
       const isLive = Boolean(profile?.isConnected);
       const activity = resolveEffectiveActivity(profile, who, t, idleElapsedSec);
@@ -2614,57 +2640,83 @@ export function Office3DScene({
         }
       }
 
+      const isErrandOverride = Boolean(errandDir && errandDir.mode !== 'none');
+      if (isErrandOverride && errandDir) {
+        targetX = errandDir.targetX;
+        targetZ = errandDir.targetZ;
+        targetRotY = errandDir.rotY;
+      }
+
       // Smooth Walking Interpolation via real 2D A* Pathfinding (routes through doorways, around all 6 walls & 3 desks!)
       const dx = targetX - rig.actorRoot.position.x;
       const dz = targetZ - rig.actorRoot.position.z;
       const dist = Math.hypot(dx, dz);
-      const isWalking = dist > 0.16;
-      const ownDeskSkip = (activity === 'working' || activity === 'chair_rest') && dist < 1.15 ? who : null;
+      const isWalking = errandDir?.mode === 'stand' ? false : dist > 0.16;
+      const nearOwnDesk =
+        Math.hypot(rig.actorRoot.position.x - rig.deskSeatPos.x, rig.actorRoot.position.z - rig.deskSeatPos.z) < 1.45;
+      const ownDeskSkip =
+        ((activity === 'working' || activity === 'chair_rest') && dist < 1.15) || (isErrandOverride && nearOwnDesk)
+          ? who
+          : null;
 
       if (isWalking) {
-        const speed = activity === 'roaming' ? 1.25 : 1.72;
+        const speed = isErrandOverride ? 1.95 : activity === 'roaming' ? 1.25 : 1.72;
         const step = Math.min(dist, speed * dt);
         const curX = rig.actorRoot.position.x;
         const curZ = rig.actorRoot.position.z;
 
-        rig.pathReplanTimer += dt;
-        const targetMoved = Math.hypot(targetX - rig.pathTargetX, targetZ - rig.pathTargetZ) > 0.45;
-        if (rig.pathWaypoints.length === 0 || targetMoved || rig.pathReplanTimer > 1.2) {
-          rig.pathWaypoints = findOfficePath(curX, curZ, targetX, targetZ, ownDeskSkip);
-          rig.pathTargetX = targetX;
-          rig.pathTargetZ = targetZ;
-          rig.pathReplanTimer = 0;
-        }
+        if (errandDir?.mode === 'outdoor_walk') {
+          rig.pathWaypoints = [];
+          const wDist = Math.hypot(dx, dz) || 1;
+          rig.actorRoot.position.x = curX + (dx / wDist) * Math.min(wDist, step);
+          rig.actorRoot.position.z = curZ + (dz / wDist) * Math.min(wDist, step);
+          rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 7.5));
+          rig.walkPhase += dt * 7.6;
+        } else {
+          rig.pathReplanTimer += dt;
+          const targetMoved = Math.hypot(targetX - rig.pathTargetX, targetZ - rig.pathTargetZ) > 0.45;
+          if (rig.pathWaypoints.length === 0 || targetMoved || rig.pathReplanTimer > 1.2) {
+            rig.pathWaypoints = findOfficePath(curX, curZ, targetX, targetZ, ownDeskSkip);
+            rig.pathTargetX = targetX;
+            rig.pathTargetZ = targetZ;
+            rig.pathReplanTimer = 0;
+          }
 
-        // Advance past reached intermediate waypoints
-        while (
-          rig.pathWaypoints.length > 1 &&
-          Math.hypot(rig.pathWaypoints[0][0] - curX, rig.pathWaypoints[0][1] - curZ) < 0.28
-        ) {
-          rig.pathWaypoints.shift();
-        }
+          // Advance past reached intermediate waypoints
+          while (
+            rig.pathWaypoints.length > 1 &&
+            Math.hypot(rig.pathWaypoints[0][0] - curX, rig.pathWaypoints[0][1] - curZ) < 0.28
+          ) {
+            rig.pathWaypoints.shift();
+          }
 
-        const [wayX, wayZ] = rig.pathWaypoints[0] || [targetX, targetZ];
-        const wdx = wayX - curX;
-        const wdz = wayZ - curZ;
-        const wDist = Math.hypot(wdx, wdz) || 1;
-        const nextX = curX + (wdx / wDist) * Math.min(wDist, step);
-        const nextZ = curZ + (wdz / wDist) * Math.min(wDist, step);
-        const [safeX, safeZ] = resolveWorldCollision(nextX, nextZ, ownDeskSkip);
-        rig.actorRoot.position.x = safeX;
-        rig.actorRoot.position.z = safeZ;
-        const moveDx = safeX - curX;
-        const moveDz = safeZ - curZ;
-        const walkHeading = Math.hypot(moveDx, moveDz) > 0.002 ? Math.atan2(moveDx, moveDz) : Math.atan2(wdx, wdz);
-        rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, walkHeading, Math.min(1, dt * 6.5));
-        rig.walkPhase += dt * (activity === 'roaming' ? 5.6 : 7.0);
+          const [wayX, wayZ] = rig.pathWaypoints[0] || [targetX, targetZ];
+          const wdx = wayX - curX;
+          const wdz = wayZ - curZ;
+          const wDist = Math.hypot(wdx, wdz) || 1;
+          const nextX = curX + (wdx / wDist) * Math.min(wDist, step);
+          const nextZ = curZ + (wdz / wDist) * Math.min(wDist, step);
+          const [safeX, safeZ] = resolveWorldCollision(nextX, nextZ, ownDeskSkip);
+          rig.actorRoot.position.x = safeX;
+          rig.actorRoot.position.z = safeZ;
+          const moveDx = safeX - curX;
+          const moveDz = safeZ - curZ;
+          const walkHeading = Math.hypot(moveDx, moveDz) > 0.002 ? Math.atan2(moveDx, moveDz) : Math.atan2(wdx, wdz);
+          rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, walkHeading, Math.min(1, dt * 6.5));
+          rig.walkPhase += dt * (activity === 'roaming' ? 5.6 : 7.0);
+        }
       } else {
         rig.pathWaypoints = [];
         const nextX = rig.actorRoot.position.x + (targetX - rig.actorRoot.position.x) * Math.min(1, dt * 6.5);
         const nextZ = rig.actorRoot.position.z + (targetZ - rig.actorRoot.position.z) * Math.min(1, dt * 6.5);
-        const [safeX, safeZ] = resolveWorldCollision(nextX, nextZ, ownDeskSkip);
-        rig.actorRoot.position.x = safeX;
-        rig.actorRoot.position.z = safeZ;
+        if (errandDir?.mode === 'stand' || errandDir?.mode === 'outdoor_walk') {
+          rig.actorRoot.position.x = nextX;
+          rig.actorRoot.position.z = nextZ;
+        } else {
+          const [safeX, safeZ] = resolveWorldCollision(nextX, nextZ, ownDeskSkip);
+          rig.actorRoot.position.x = safeX;
+          rig.actorRoot.position.z = safeZ;
+        }
         rig.actorRoot.rotation.y = lerpAngle(rig.actorRoot.rotation.y, targetRotY, Math.min(1, dt * 5.2));
       }
 
@@ -2967,6 +3019,8 @@ export function Office3DScene({
     let appliedQuality: GraphicsQualityMode | null = null;
     let lastWallDigest = '';
     let lastTvChannelDrawn = -1;
+    let lastErrandBubbleDigest = '';
+    const sumireRig = extraRigs.find((r) => r.spec.username === 'teknisi_kantor');
 
     const applyGraphicsPreset = (mode: GraphicsQualityMode) => {
       const dpr = window.devicePixelRatio || 1;
@@ -3052,6 +3106,40 @@ export function Office3DScene({
         isMobileGpu
       );
       animateTycoonExterior(tycoonHandles, t, dt, cycleReadout.nightFactor, cycleReadout.hour, activeQuality);
+
+      // Step Real Employee-Owned Parking Lot Cars & Physical Walk-Out / Drive-Off / Return Errands!
+      const { directives: carDirectives, startedEvent, returnedEvent } = stepEmployeeCarsAndErrands(
+        tycoonHandles,
+        t,
+        dt,
+        cycleReadout.nightFactor,
+        {
+          priz: { x: prizRig.actorRoot.position.x, z: prizRig.actorRoot.position.z },
+          zutta: { x: zuttaRig.actorRoot.position.x, z: zuttaRig.actorRoot.position.z },
+          rpgbot: { x: rpgRig.actorRoot.position.x, z: rpgRig.actorRoot.position.z },
+          teknisi_kantor: {
+            x: sumireRig?.actorRoot.position.x ?? -13.4,
+            z: sumireRig?.actorRoot.position.z ?? -2.4,
+          },
+        }
+      );
+
+      if (startedEvent) {
+        showWorldBannerRef.current(`🚗 ${startedEvent.ownerLabel} izin keluar: “${startedEvent.reasonOut}”`);
+      } else if (returnedEvent) {
+        showWorldBannerRef.current(`🅿️ ${returnedEvent.ownerLabel} kembali ke kantor: “${returnedEvent.reasonBack}”`);
+      }
+
+      const errandBubbleDigest = CAR_OWNER_LIST.map((o) => `${o}:${carDirectives[o].bubbleText || ''}`).join('|');
+      if (errandBubbleDigest !== lastErrandBubbleDigest) {
+        lastErrandBubbleDigest = errandBubbleDigest;
+        const nextMap: Partial<Record<CarOwnerUsername, string>> = {};
+        for (const o of CAR_OWNER_LIST) {
+          if (carDirectives[o].bubbleText) nextMap[o] = carDirectives[o].bubbleText!;
+        }
+        setActiveErrandBubbles(nextMap);
+      }
+
       if (Math.floor(t) !== Math.floor(t - dt)) {
         setDayClockLabel((prev) =>
           prev.timeText === cycleReadout.timeText && prev.phase === cycleReadout.phase
@@ -3062,11 +3150,21 @@ export function Office3DScene({
 
       controls.autoRotate = autoOrbitRef.current && !targetCameraRef.current.lerping && !followAgentRef.current;
 
-      // Real-time Follow-Agent Camera + Glowing Ground Selection Ring!
+      // Real-time Follow-Agent Camera + Glowing Ground Selection Ring (chases their car when driving!)
       const followedId = followAgentRef.current;
       if (followedId) {
         let targetPos: THREE.Vector3 | null = null;
-        if (followedId === 'priz') targetPos = prizRig.actorRoot.position;
+        let isFollowingCar = false;
+        const carDir = (CAR_OWNER_LIST as string[]).includes(followedId)
+          ? carDirectives[followedId as CarOwnerUsername]
+          : undefined;
+        if (carDir && carDir.mode === 'in_car') {
+          targetPos = carDir.carPos;
+          isFollowingCar = true;
+        } else if (carDir && carDir.mode === 'away') {
+          targetPos = new THREE.Vector3(0, 0, 12.5);
+          isFollowingCar = true;
+        } else if (followedId === 'priz') targetPos = prizRig.actorRoot.position;
         else if (followedId === 'zutta') targetPos = zuttaRig.actorRoot.position;
         else if (followedId === 'rpgbot') targetPos = rpgRig.actorRoot.position;
         else {
@@ -3074,10 +3172,12 @@ export function Office3DScene({
           if (er) targetPos = er.actorRoot.position;
         }
         if (targetPos) {
-          tycoonHandles.selectionRing.visible = true;
+          tycoonHandles.selectionRing.visible = !isFollowingCar;
           tycoonHandles.selectionRing.position.set(targetPos.x, targetPos.y, targetPos.z);
           const desiredTarget = new THREE.Vector3(targetPos.x, targetPos.y + 1.05, targetPos.z);
-          const desiredCam = new THREE.Vector3(targetPos.x + 3.4, targetPos.y + 4.0, targetPos.z + 5.2);
+          const desiredCam = isFollowingCar
+            ? new THREE.Vector3(targetPos.x + 5.2, targetPos.y + 6.4, targetPos.z + 9.2)
+            : new THREE.Vector3(targetPos.x + 3.4, targetPos.y + 4.0, targetPos.z + 5.2);
           camera.position.lerp(desiredCam, Math.min(1, dt * 4.2));
           controls.target.lerp(desiredTarget, Math.min(1, dt * 5.2));
           targetCameraRef.current.lerping = false;
@@ -3116,9 +3216,24 @@ export function Office3DScene({
       const prizExpected = resolveEffectiveActivity(prizProf, 'priz', t, prizIdleSec);
       const zuttaExpected = resolveEffectiveActivity(zuttaProf, 'zutta', t, zuttaIdleSec);
 
-      const prizAct = animateCharacter(prizRig, 'priz', prizProf, zuttaExpected, prizIdleSec, t, dt);
-      const zuttaAct = animateCharacter(zuttaRig, 'zutta', zuttaProf, prizExpected, zuttaIdleSec, t, dt);
-      const rpgAct = animateCharacter(rpgRig, 'rpgbot', rpgProf, prizExpected, rpgIdleSec, t, dt);
+      const prizAct = animateCharacter(prizRig, 'priz', prizProf, zuttaExpected, prizIdleSec, t, dt, carDirectives.priz);
+      const zuttaAct = animateCharacter(zuttaRig, 'zutta', zuttaProf, prizExpected, zuttaIdleSec, t, dt, carDirectives.zutta);
+      const rpgAct = animateCharacter(rpgRig, 'rpgbot', rpgProf, prizExpected, rpgIdleSec, t, dt, carDirectives.rpgbot);
+
+      const sumireDir = carDirectives.teknisi_kantor;
+      const extraErrandOverrides: Partial<Record<ExtraAgentUsername, ExtraAgentErrandOverride>> = {};
+      if (sumireDir.mode !== 'none') {
+        extraErrandOverrides.teknisi_kantor = {
+          mode:
+            sumireDir.mode === 'in_car' || sumireDir.mode === 'away'
+              ? 'hidden'
+              : sumireDir.mode,
+          targetX: sumireDir.targetX,
+          targetZ: sumireDir.targetZ,
+          rotY: sumireDir.rotY,
+          teleportTo: sumireDir.respawnAtDoor ?? undefined,
+        };
+      }
 
       animateExtraAgents(extraRigs, curProfiles, t, dt, {
         catPos: catRig.root.position,
@@ -3128,7 +3243,14 @@ export function Office3DScene({
           { id: 'rpgbot', x: rpgRig.actorRoot.position.x, z: rpgRig.actorRoot.position.z },
         ],
         overrideActivities: localExtraOverridesRef.current,
+        errandOverrides: extraErrandOverrides,
       });
+
+      const isOutsideErrand = (u: AgentUsername) => {
+        if (!(CAR_OWNER_LIST as string[]).includes(u)) return false;
+        const m = carDirectives[u as CarOwnerUsername].mode;
+        return m === 'outdoor_walk' || m === 'stand' || m === 'in_car' || m === 'away';
+      };
 
       // Unified floor-aware rigid-body capsule physics across ALL 11 office agents (L1 + L2)!
       const physicsBodies: PhysicsBody[] = [
@@ -3139,6 +3261,7 @@ export function Office3DScene({
           z: prizRig.actorRoot.position.z,
           locked: prizAct === 'working' || prizAct === 'chair_rest' || prizAct === 'lying',
           skipDeskOwner: prizAct === 'working' || prizAct === 'chair_rest' ? 'priz' : null,
+          outside: isOutsideErrand('priz'),
         },
         {
           id: 'zutta',
@@ -3147,6 +3270,7 @@ export function Office3DScene({
           z: zuttaRig.actorRoot.position.z,
           locked: zuttaAct === 'working' || zuttaAct === 'chair_rest' || zuttaAct === 'lying',
           skipDeskOwner: zuttaAct === 'working' || zuttaAct === 'chair_rest' ? 'zutta' : null,
+          outside: isOutsideErrand('zutta'),
         },
         {
           id: 'rpgbot',
@@ -3155,6 +3279,7 @@ export function Office3DScene({
           z: rpgRig.actorRoot.position.z,
           locked: rpgAct === 'working' || rpgAct === 'chair_rest' || rpgAct === 'lying',
           skipDeskOwner: rpgAct === 'working' || rpgAct === 'chair_rest' ? 'rpgbot' : null,
+          outside: isOutsideErrand('rpgbot'),
         },
         ...extraRigs.map((er) => ({
           id: er.spec.username as AgentUsername,
@@ -3163,6 +3288,7 @@ export function Office3DScene({
           z: er.actorRoot.position.z,
           locked: !er.isWalking && er.isSeated,
           skipDeskOwner: er.resolvedActivity === 'working' ? er.spec.username : null,
+          outside: isOutsideErrand(er.spec.username),
         })),
       ];
 
@@ -3308,7 +3434,10 @@ export function Office3DScene({
       floor2Handles.floor2Group.visible = curFloorFilter === 'all' || curFloorFilter === 2;
       for (const er of extraRigs) {
         const showRig = curFloorFilter === 'all' || er.floor <= curFloorFilter;
-        er.actorRoot.visible = showRig;
+        const hiddenInCar =
+          er.spec.username === 'teknisi_kantor' &&
+          (carDirectives.teknisi_kantor.mode === 'in_car' || carDirectives.teknisi_kantor.mode === 'away');
+        er.actorRoot.visible = showRig && !hiddenInCar;
         er.deskRoot.visible = showRig;
       }
 
@@ -3326,12 +3455,25 @@ export function Office3DScene({
         const camP = cameraPresetRef.current;
         const insp = inspectedAgentRef.current;
 
-        prizRig.anchorWorldPos.copy(prizRig.actorRoot.position);
-        prizRig.anchorWorldPos.y += prizAct === 'lying' ? 1.05 : 1.78;
-        zuttaRig.anchorWorldPos.copy(zuttaRig.actorRoot.position);
-        zuttaRig.anchorWorldPos.y += zuttaAct === 'lying' ? 1.05 : 1.78;
-        rpgRig.anchorWorldPos.copy(rpgRig.actorRoot.position);
-        rpgRig.anchorWorldPos.y += rpgAct === 'lying' ? 1.05 : 1.78;
+        const setAnchorForOwner = (rigPos: THREE.Vector3, anchor: THREE.Vector3, owner: CarOwnerUsername, yOff: number) => {
+          const cd = carDirectives[owner];
+          if (cd.mode === 'in_car') {
+            anchor.set(cd.carPos.x, 1.68, cd.carPos.z);
+          } else {
+            anchor.copy(rigPos);
+            anchor.y += yOff;
+          }
+        };
+        setAnchorForOwner(prizRig.actorRoot.position, prizRig.anchorWorldPos, 'priz', prizAct === 'lying' ? 1.05 : 1.78);
+        setAnchorForOwner(zuttaRig.actorRoot.position, zuttaRig.anchorWorldPos, 'zutta', zuttaAct === 'lying' ? 1.05 : 1.78);
+        setAnchorForOwner(rpgRig.actorRoot.position, rpgRig.anchorWorldPos, 'rpgbot', rpgAct === 'lying' ? 1.05 : 1.78);
+        if (sumireRig && carDirectives.teknisi_kantor.mode === 'in_car') {
+          sumireRig.anchorWorldPos.set(
+            carDirectives.teknisi_kantor.carPos.x,
+            1.68,
+            carDirectives.teknisi_kantor.carPos.z
+          );
+        }
 
         const labelInputs: Label2DItem[] = [];
         const coreList: Array<{ id: Core3DAgentUsername; rig: CharacterRig; prof: AgentProfile | undefined }> = [
@@ -3340,12 +3482,19 @@ export function Office3DScene({
           { id: 'rpgbot', rig: rpgRig, prof: rpgProf },
         ];
         for (const c of coreList) {
+          const isAway = carDirectives[c.id].mode === 'away';
           const a = projectToScreen(c.rig.anchorWorldPos);
           const isExp = showAll || hov === c.id || camP === c.id || insp === c.id;
           const effSize: BubbleSizeMode = isExp ? (curBubbleSize === 'pill' ? 'sm' : curBubbleSize) : 'pill';
-          const txt = c.prof?.isConnected && c.prof.thought ? `“${c.prof.thought}”` : c.prof?.currentTask || '';
+          const errandTxt = carDirectives[c.id].bubbleText;
+          const txt = errandTxt
+            ? `🚗 “${errandTxt}”`
+            : c.prof?.isConnected && c.prof.thought
+            ? `“${c.prof.thought}”`
+            : c.prof?.currentTask || '';
           const dim = estimateBubbleDimensions(txt, isExp, narrow, effSize);
-          const vis = Boolean(a.visible && c.prof) && a.x >= 4 && a.x <= vw - 4 && a.y >= 46 && a.y <= vh - 20;
+          const vis =
+            !isAway && Boolean(a.visible && c.prof) && a.x >= 4 && a.x <= vw - 4 && a.y >= 46 && a.y <= vh - 20;
           labelInputs.push({
             id: c.id,
             x: a.x,
@@ -3360,13 +3509,25 @@ export function Office3DScene({
           const id = er.spec.username;
           const prof = curProfiles.find((p) => p.username === id);
           const floorVis = curFloorFilter === 'all' || er.floor <= curFloorFilter;
+          const isAway = id === 'teknisi_kantor' && carDirectives.teknisi_kantor.mode === 'away';
           const a = projectToScreen(er.anchorWorldPos);
           const isExp = showAll || hov === id || camP === id || insp === id;
           const effSize: BubbleSizeMode = isExp ? (curBubbleSize === 'pill' ? 'sm' : curBubbleSize) : 'pill';
-          const txt = prof?.isConnected && prof.thought ? `“${prof.thought}”` : prof?.title || '';
+          const errandTxt = id === 'teknisi_kantor' ? carDirectives.teknisi_kantor.bubbleText : null;
+          const txt = errandTxt
+            ? `🚗 “${errandTxt}”`
+            : prof?.isConnected && prof.thought
+            ? `“${prof.thought}”`
+            : prof?.title || '';
           const dim = estimateBubbleDimensions(txt, isExp, narrow, effSize);
           const vis =
-            floorVis && Boolean(a.visible && prof) && a.x >= 4 && a.x <= vw - 4 && a.y >= 46 && a.y <= vh - 20;
+            !isAway &&
+            floorVis &&
+            Boolean(a.visible && prof) &&
+            a.x >= 4 &&
+            a.x <= vw - 4 &&
+            a.y >= 46 &&
+            a.y <= vh - 20;
           labelInputs.push({
             id,
             x: a.x,
@@ -3449,6 +3610,7 @@ export function Office3DScene({
       rpgRig.screenTex.dispose();
       envTarget?.dispose();
       pmrem?.dispose();
+      tycoonHandlesRef.current = null;
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -3456,8 +3618,24 @@ export function Office3DScene({
     };
   }, []);
 
+  const handleTriggerEmployeeErrand = (preferredOwner?: CarOwnerUsername) => {
+    const handles = tycoonHandlesRef.current;
+    if (!handles) return;
+    const res = triggerEmployeeErrand(handles, preferredOwner);
+    if (!res) {
+      showWorldBanner('🚗 Karyawan sedang di jalan / semua mobil lagi keluar sebentar!');
+      return;
+    }
+    showWorldBanner(`🚗 ${res.ownerLabel} izin keluar: “${res.reasonOut}”`);
+    setActiveErrandBubbles((prev) => ({ ...prev, [res.owner]: res.reasonOut }));
+  };
+
   const getAgentSubtitle = (prof: AgentProfile | undefined, who: AgentUsername): string => {
     if (!prof) return '';
+    if ((CAR_OWNER_LIST as string[]).includes(who)) {
+      const errTxt = activeErrandBubbles[who as CarOwnerUsername];
+      if (errTxt) return `🚗 “${errTxt}”`;
+    }
     if (prof.isConnected && prof.thought) return `“${prof.thought}”`;
     if (who === 'priz' || who === 'zutta' || who === 'rpgbot') {
       const effectiveAct = liveActivities[who] || resolveEffectiveActivity(prof, who);
@@ -4148,6 +4326,18 @@ export function Office3DScene({
                 {btn.label}
               </button>
             ))}
+            {(CAR_OWNER_LIST as string[]).includes(inspectedProf.username) && (
+              <button
+                type="button"
+                onClick={() => {
+                  handleTriggerEmployeeErrand(inspectedProf.username as CarOwnerUsername);
+                  setInspectedAgent(null);
+                }}
+                className="rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-2 py-1 font-mono text-[10px] text-cyan-200 hover:bg-cyan-500/25"
+              >
+                🚗 Keluar
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -4257,6 +4447,15 @@ export function Office3DScene({
         {/* Row 2: 1-Tap Quick World Interactions (Always accessible & super clean on Mobile + Desktop!) */}
         <div className="flex items-center gap-1 rounded-[12px] border border-white/12 bg-[#0b0d14]/94 px-2 py-1">
           <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto font-mono text-[10px]">
+            <button
+              type="button"
+              onClick={() => handleTriggerEmployeeErrand()}
+              title="Suruh karyawan (Priz / Zutta / XIlotlle / Sumire) jalan ke mobilnya & izin keluar sebentar"
+              className="flex shrink-0 items-center gap-1 rounded-[8px] border border-cyan-400/30 bg-cyan-500/12 px-2 py-1 text-cyan-200 hover:bg-cyan-500/25"
+            >
+              <Car className="h-3 w-3" />
+              <span>Keluar Bentar</span>
+            </button>
             <button
               type="button"
               onClick={() => triggerWorldInteraction('brew_coffee')}

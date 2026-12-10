@@ -10,6 +10,8 @@ export interface PhysicsBody {
   locked: boolean;
   /** Optional personal desk ID that this character is allowed to sit inside when seated. */
   skipDeskOwner?: string | null;
+  /** True when the character stepped outside to the parking lot or is driving a car. */
+  outside?: boolean;
 }
 
 export interface Label2DItem {
@@ -168,6 +170,7 @@ export function solveOfficePhysics(
       for (let j = i + 1; j < bodies.length; j++) {
         const a = bodies[i];
         const b = bodies[j];
+        if (a.outside || b.outside) continue;
         // Floor isolation: 1F (y=0), 2F (y=4.15), 3F (y=8.6) never collide across floors
         if (Math.abs(a.y - b.y) > 1.5) continue;
         // Two locked seated agents at fixed workstations do not push each other
