@@ -55,6 +55,14 @@ import {
 } from './office3d/extraAgents';
 import { buildSecondFloor } from './office3d/secondFloor';
 import {
+  DAY_CYCLE_LABELS,
+  DAY_CYCLE_ORDER,
+  animateTycoonExterior,
+  applyDayNightCycle,
+  buildTycoonExterior,
+  type DayCycleMode,
+} from './office3d/tycoonWorld';
+import {
   estimateBubbleDimensions,
   solveLabelOverlap2D,
   solveOfficePhysics,
@@ -1568,6 +1576,19 @@ export function Office3DScene({
   onSelectAgentRef.current = onSelectAgent;
 
   const [hoveredAgent, setHoveredAgent] = useState<AgentUsername | null>(null);
+  const [followAgent, setFollowAgent] = useState<AgentUsername | null>(null);
+  const followAgentRef = useRef<AgentUsername | null>(null);
+  followAgentRef.current = followAgent;
+  const [dayCycleMode, setDayCycleMode] = useState<DayCycleMode>('cycle');
+  const dayCycleModeRef = useRef<DayCycleMode>('cycle');
+  dayCycleModeRef.current = dayCycleMode;
+  const [dayClockLabel, setDayClockLabel] = useState<{ phase: string; timeText: string }>({
+    phase: 'Siang',
+    timeText: '11:30',
+  });
+  const cycleDayMode = () => {
+    setDayCycleMode((cur) => DAY_CYCLE_ORDER[(DAY_CYCLE_ORDER.indexOf(cur) + 1) % DAY_CYCLE_ORDER.length]);
+  };
   const hoveredAgentRef = useRef<AgentUsername | null>(null);
   hoveredAgentRef.current = hoveredAgent;
   const [bubbleSize, setBubbleSize] = useState<BubbleSizeMode>(readInitialBubbleSize);
@@ -1610,6 +1631,26 @@ export function Office3DScene({
   const serverBadgeRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    // Auto-follow character when user focuses any of the 11 agents; release follow on room/overview presets
+    const allAgentIds: AgentUsername[] = [
+      'priz',
+      'zutta',
+      'rpgbot',
+      'kenzaki',
+      'sinsuke',
+      'kachina',
+      'pencari_desain',
+      'admin_sosmed',
+      'astrez',
+      'morry',
+      'teknisi_kantor',
+    ];
+    if (allAgentIds.includes(cameraPreset as AgentUsername)) {
+      setFollowAgent(cameraPreset as AgentUsername);
+    } else {
+      setFollowAgent(null);
+    }
+
     // Auto-reveal Lantai 2 when user focuses any upstairs agent or floor2 preset
     if (
       cameraPreset === 'floor2' ||
@@ -1702,6 +1743,7 @@ export function Office3DScene({
 
     const stopLerp = () => {
       targetCameraRef.current.lerping = false;
+      if (followAgentRef.current) setFollowAgent(null);
     };
     controls.addEventListener('start', stopLerp);
 
@@ -1987,6 +2029,7 @@ export function Office3DScene({
     const coffeeHandles = buildCoffeeBarZone(scene, isMobileGpu);
     const extraRooms = buildExpandedRooms(scene, isMobileGpu);
     const floor2Handles = buildSecondFloor(scene, isMobileGpu);
+    const tycoonHandles = buildTycoonExterior(scene, isMobileGpu);
     const catRig: OfficeCatRig = buildOfficeCat(scene);
 
     const serverGroup = new THREE.Group();
@@ -2866,15 +2909,6 @@ export function Office3DScene({
       return { x, y, visible };
     };
 
-    const bgWarm = new THREE.Color(0x060913);
-    const bgCyber = new THREE.Color(0x060414);
-    const bgDaylight = new THREE.Color(0x0d1526);
-    const hemiSkyWarm = new THREE.Color(0xfff7ed);
-    const hemiSkyCyber = new THREE.Color(0x67e8f9);
-    const hemiSkyDay = new THREE.Color(0xf8fafc);
-    const keyWarm = new THREE.Color(0xfffbf2);
-    const keyCyber = new THREE.Color(0xc4b5fd);
-    const keyDay = new THREE.Color(0xffffff);
     const serverWorldPos = new THREE.Vector3(8.85, 2.55, -6.15);
 
     const canvasRedrawInterval = isMobileGpu ? 1.15 : 0.45;
@@ -2893,32 +2927,59 @@ export function Office3DScene({
       const t = clock.elapsedTime;
       fxTimersRef.current.clockSec = t;
 
-      // Smooth live 3D Lighting Mood transition (Warm / Cyber / Daylight)
-      const mood = lightingMoodRef.current;
-      const targetBg = mood === 'cyber' ? bgCyber : mood === 'daylight' ? bgDaylight : bgWarm;
-      const targetHemi = mood === 'cyber' ? hemiSkyCyber : mood === 'daylight' ? hemiSkyDay : hemiSkyWarm;
-      const targetKey = mood === 'cyber' ? keyCyber : mood === 'daylight' ? keyDay : keyWarm;
-      const targetExposure =
-        mood === 'daylight' ? (isMobileGpu ? 1.56 : 1.48) : mood === 'cyber' ? 1.32 : isMobileGpu ? 1.38 : 1.28;
-      (scene.background as THREE.Color).lerp(targetBg, Math.min(1, dt * 3.5));
-      if (scene.fog instanceof THREE.FogExp2) scene.fog.color.copy(scene.background as THREE.Color);
-      hemiLight.color.lerp(targetHemi, Math.min(1, dt * 3.5));
-      keyLight.color.lerp(targetKey, Math.min(1, dt * 3.5));
-      renderer.toneMappingExposure += (targetExposure - renderer.toneMappingExposure) * Math.min(1, dt * 3.5);
-      if (warmAccentLight) {
-        warmAccentLight.color.setHex(mood === 'cyber' ? 0x38bdf8 : mood === 'daylight' ? 0xffffff : 0xfde68a);
+      // Smooth Day / Sunset / Night Time Cycle + Tycoon Parking Lot & 2-Lane Road Traffic!
+      const cycleReadout = applyDayNightCycle(
+        scene,
+        hemiLight,
+        keyLight,
+        frontFill,
+        renderer,
+        dayCycleModeRef.current,
+        t,
+        isMobileGpu
+      );
+      animateTycoonExterior(tycoonHandles, t, dt, cycleReadout.nightFactor);
+      if (Math.floor(t) !== Math.floor(t - dt)) {
+        setDayClockLabel((prev) =>
+          prev.timeText === cycleReadout.timeText && prev.phase === cycleReadout.phase
+            ? prev
+            : { phase: cycleReadout.phase, timeText: cycleReadout.timeText }
+        );
       }
 
-      controls.autoRotate = autoOrbitRef.current && !targetCameraRef.current.lerping;
+      controls.autoRotate = autoOrbitRef.current && !targetCameraRef.current.lerping && !followAgentRef.current;
 
-      if (targetCameraRef.current.lerping) {
-        camera.position.lerp(targetCameraRef.current.pos, Math.min(1, dt * 5.2));
-        controls.target.lerp(targetCameraRef.current.target, Math.min(1, dt * 5.2));
-        if (
-          camera.position.distanceTo(targetCameraRef.current.pos) < 0.03 &&
-          controls.target.distanceTo(targetCameraRef.current.target) < 0.03
-        ) {
+      // Real-time Follow-Agent Camera + Glowing Ground Selection Ring!
+      const followedId = followAgentRef.current;
+      if (followedId) {
+        let targetPos: THREE.Vector3 | null = null;
+        if (followedId === 'priz') targetPos = prizRig.actorRoot.position;
+        else if (followedId === 'zutta') targetPos = zuttaRig.actorRoot.position;
+        else if (followedId === 'rpgbot') targetPos = rpgRig.actorRoot.position;
+        else {
+          const er = extraRigs.find((r) => r.spec.username === followedId);
+          if (er) targetPos = er.actorRoot.position;
+        }
+        if (targetPos) {
+          tycoonHandles.selectionRing.visible = true;
+          tycoonHandles.selectionRing.position.set(targetPos.x, targetPos.y, targetPos.z);
+          const desiredTarget = new THREE.Vector3(targetPos.x, targetPos.y + 1.05, targetPos.z);
+          const desiredCam = new THREE.Vector3(targetPos.x + 3.4, targetPos.y + 4.0, targetPos.z + 5.2);
+          camera.position.lerp(desiredCam, Math.min(1, dt * 4.2));
+          controls.target.lerp(desiredTarget, Math.min(1, dt * 5.2));
           targetCameraRef.current.lerping = false;
+        }
+      } else {
+        tycoonHandles.selectionRing.visible = false;
+        if (targetCameraRef.current.lerping) {
+          camera.position.lerp(targetCameraRef.current.pos, Math.min(1, dt * 5.2));
+          controls.target.lerp(targetCameraRef.current.target, Math.min(1, dt * 5.2));
+          if (
+            camera.position.distanceTo(targetCameraRef.current.pos) < 0.03 &&
+            controls.target.distanceTo(targetCameraRef.current.target) < 0.03
+          ) {
+            targetCameraRef.current.lerping = false;
+          }
         }
       }
 
@@ -3732,24 +3793,47 @@ export function Office3DScene({
           </button>
         </div>
 
+        {/* Day/Night Cycle Control (Siklus / Siang / Sore / Malam / WITA) */}
         <button
           type="button"
-          onClick={cycleLightingMood}
-          title="Ganti Suasana Pencahayaan 3D (Warm / Cyber / Daylight)"
-          aria-label="Ganti Suasana Pencahayaan"
-          className={`flex h-7 w-7 items-center justify-center rounded-[9px] border transition sm:w-auto sm:gap-1 sm:px-2 ${
-            lightingMood === 'cyber'
-              ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
-              : lightingMood === 'daylight'
-              ? 'border-sky-300/60 bg-sky-400/20 text-sky-100'
-              : 'border-white/12 bg-[#0b0d14]/92 text-amber-300 hover:border-amber-400/50'
+          onClick={cycleDayMode}
+          title={`Siklus Waktu: ${DAY_CYCLE_LABELS[dayCycleMode]} (${dayClockLabel.timeText} · ${dayClockLabel.phase}) — klik untuk ganti`}
+          aria-label="Ganti Siklus Waktu"
+          className={`flex h-7 items-center gap-1 rounded-[9px] border px-2 font-mono text-[10px] transition ${
+            dayClockLabel.phase === 'Siang' || dayClockLabel.phase === 'Pagi'
+              ? 'border-sky-300/60 bg-sky-500/20 text-sky-100'
+              : dayClockLabel.phase === 'Sore'
+              ? 'border-orange-400/60 bg-orange-500/20 text-orange-100'
+              : 'border-indigo-400/50 bg-[#0b0d14]/92 text-indigo-200 hover:border-amber-400/50'
           }`}
         >
-          <Lightbulb className="h-3.5 w-3.5" />
-          <span className="hidden font-mono text-[10px] md:inline">
-            {lightingMood === 'warm' ? 'Warm' : lightingMood === 'cyber' ? 'Cyber' : 'Terang'}
+          <Lightbulb className="h-3.5 w-3.5 shrink-0" />
+          <span className="whitespace-nowrap">
+            {dayClockLabel.timeText} · {DAY_CYCLE_LABELS[dayCycleMode]}
           </span>
         </button>
+
+        {/* Active Follow-Camera Floating Banner (with Unfollow button) */}
+        {followAgent && (() => {
+          const fp = profiles.find((p) => p.username === followAgent);
+          if (!fp) return null;
+          return (
+            <div className="pointer-events-auto fixed left-1/2 top-16 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-emerald-400/55 bg-[#0b0f18]/92 px-3 py-1 shadow-xl backdrop-blur-md">
+              <AvatarBadge username={fp.username} status={fp.status} size="xs" showDot={false} />
+              <span className="text-[11px] font-semibold text-white">Mengikuti {fp.name}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setFollowAgent(null);
+                  onCameraPresetChange('overview');
+                }}
+                className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[9.5px] text-amber-200 hover:bg-white/20"
+              >
+                Berhenti mengikuti
+              </button>
+            </div>
+          );
+        })()}
 
         <button
           type="button"

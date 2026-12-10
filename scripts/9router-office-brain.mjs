@@ -83,7 +83,7 @@ console.log('================================================================');
 async function officeGet(path) {
   const res = await fetch(`${officeUrl}${path}`, {
     headers: { 'X-Muse-Token': officeToken },
-    signal: AbortSignal.timeout(12_000),
+    signal: AbortSignal.timeout(22_000),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`${path} HTTP ${res.status}: ${data.error || 'failed'}`);
@@ -98,7 +98,7 @@ async function officePost(path, body) {
       'X-Muse-Token': officeToken,
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(12_000),
+    signal: AbortSignal.timeout(22_000),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`${path} HTTP ${res.status}: ${data.error || 'failed'}`);
@@ -168,8 +168,8 @@ async function checkXilotlleInbox() {
 }
 
 async function keepAllAgentsAlive() {
-  // Send heartbeats in small parallel batches so 11 agents never block brain ticks!
-  const chunkSize = 4;
+  // Send heartbeats in gentle batches of 2 so Supabase pooler never queues or times out!
+  const chunkSize = 2;
   for (let i = 0; i < agents.length; i += chunkSize) {
     const batch = agents.slice(i, i + chunkSize);
     await Promise.allSettled(

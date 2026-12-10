@@ -429,42 +429,78 @@ export function buildExtraAgents(scene: THREE.Scene, lowPower = false): ExtraAge
     const leftLeg = buildLeg(-1);
     const rightLeg = buildLeg(1);
 
-    const torsoMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.28, 6, segs), shirtMat);
+    const torsoMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.175, 0.27, 6, segs), shirtMat);
     torsoMesh.position.y = 0.29;
-    torsoMesh.scale.set(1.08, 1.0, 0.76);
+    torsoMesh.scale.set(1.1, 1.0, 0.8);
     torsoMesh.castShadow = !lowPower;
     bodyGroup.add(torsoMesh);
 
+    // Subtle dark stylized toon outline on torso (desktop) for crisp Game-Dev-Tycoon pop!
+    const toonOutlineMat = !lowPower
+      ? new THREE.MeshBasicMaterial({ color: 0x11131a, side: THREE.BackSide })
+      : null;
+    if (toonOutlineMat) {
+      const torsoOutline = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.28, 6, segs), toonOutlineMat);
+      torsoOutline.position.y = 0.29;
+      torsoOutline.scale.set(1.1, 1.0, 0.8);
+      bodyGroup.add(torsoOutline);
+    }
+
     const badge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.02), accentMat);
-    badge.position.set(0.06, 0.35, 0.13);
+    badge.position.set(0.06, 0.35, 0.14);
     bodyGroup.add(badge);
 
+    // Expressive Stylized Chibi Head (slightly larger proportion + bright eye highlights + blush + toon outline)
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.62, 0);
     bodyGroup.add(headGroup);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, segs, segs), skinMat);
-    head.position.y = 0.125;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.172, segs, segs), skinMat);
+    head.position.y = 0.145;
     head.castShadow = !lowPower;
     headGroup.add(head);
 
+    if (toonOutlineMat) {
+      const headOutline = new THREE.Mesh(new THREE.SphereGeometry(0.184, segs, segs), toonOutlineMat);
+      headOutline.position.y = 0.145;
+      headGroup.add(headOutline);
+    }
+
     const hair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.155, segs, segs, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      new THREE.SphereGeometry(0.184, segs, segs, 0, Math.PI * 2, 0, Math.PI * 0.6),
       hairMat
     );
-    hair.position.set(0, 0.14, -0.015);
+    hair.position.set(0, 0.16, -0.015);
     hair.rotation.x = -0.22;
     headGroup.add(hair);
 
+    // Cute bangs / front hair tuft for distinct chibi silhouette
+    const bangs = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.055, 0.08), hairMat);
+    bangs.position.set(0, 0.245, 0.13);
+    bangs.rotation.x = 0.18;
+    headGroup.add(bangs);
+
     const eyes: THREE.Mesh[] = [];
-    for (const ex of [-0.048, 0.048]) {
+    const eyeSpecMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const blushMat = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.45 });
+    for (const ex of [-0.058, 0.058]) {
       const eye = new THREE.Mesh(
-        new THREE.SphereGeometry(0.018, 6, 6),
+        new THREE.SphereGeometry(0.024, 8, 8),
         new THREE.MeshBasicMaterial({ color: 0x18181b })
       );
-      eye.position.set(ex, 0.135, 0.135);
+      eye.position.set(ex, 0.145, 0.158);
       headGroup.add(eye);
       eyes.push(eye);
+
+      // Sparkling white eye highlight dot (brings chibi faces to life!)
+      const shine = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 6, 6), eyeSpecMat);
+      shine.position.set(ex + 0.007, 0.153, 0.178);
+      headGroup.add(shine);
+
+      // Soft warm cheek blush
+      const blush = new THREE.Mesh(new THREE.CircleGeometry(0.024, 10), blushMat);
+      blush.position.set(ex * 1.42, 0.108, 0.162);
+      headGroup.add(blush);
     }
 
     const buildArm = (side: -1 | 1) => {
