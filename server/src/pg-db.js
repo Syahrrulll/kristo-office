@@ -8,7 +8,11 @@ let cachedSql = null;
 let cachedPool = null;
 function getSql() {
   if (cachedSql) return cachedSql;
-  const conn = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL;
+  const conn =
+    process.env.SUPABASE_DATABASE_URL ||
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.POSTGRES_PRISMA_URL;
   if (!conn) {
     throw new Error('DATABASE_URL belum dikonfigurasi pada environment Vercel.');
   }
