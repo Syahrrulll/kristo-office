@@ -33,24 +33,38 @@ export interface ResolvedLabel2D {
   displaced: boolean;
 }
 
+export type BubbleSizeMode = 'pill' | 'mini' | 'sm' | 'md';
+
 /**
- * Estimates accurate full-text bubble dimensions (no truncation / no line-clamp!)
- * so the 2D repulsion solver never underestimates tall multi-line messages.
+ * Estimates accurate bubble dimensions for each user-selectable chat size mode
+ * so the 2D repulsion solver packs smaller bubbles tightly above character heads.
  */
 export function estimateBubbleDimensions(
   text: string,
   expanded: boolean,
-  isNarrowViewport: boolean
+  isNarrowViewport: boolean,
+  sizeMode: BubbleSizeMode = 'mini'
 ): { w: number; h: number } {
-  if (!expanded) {
-    return { w: isNarrowViewport ? 98 : 112, h: 28 };
+  if (!expanded || sizeMode === 'pill') {
+    return { w: isNarrowViewport ? 86 : 102, h: 24 };
   }
   const clean = (text || '').trim();
-  const w = isNarrowViewport ? 164 : 196;
-  const charsPerLine = isNarrowViewport ? 24 : 30;
+  if (sizeMode === 'mini') {
+    const w = isNarrowViewport ? 104 : 116;
+    const charsPerLine = isNarrowViewport ? 22 : 24;
+    const lines = Math.min(2, clean.length === 0 ? 1 : Math.max(1, Math.ceil(clean.length / charsPerLine)));
+    return { w, h: 24 + lines * 9.5 };
+  }
+  if (sizeMode === 'sm') {
+    const w = isNarrowViewport ? 132 : 148;
+    const charsPerLine = isNarrowViewport ? 24 : 28;
+    const lines = Math.min(4, clean.length === 0 ? 1 : Math.max(1, Math.ceil(clean.length / charsPerLine)));
+    return { w, h: 34 + lines * 11.5 };
+  }
+  const w = isNarrowViewport ? 156 : 182;
+  const charsPerLine = isNarrowViewport ? 25 : 30;
   const lines = clean.length === 0 ? 1 : Math.max(1, Math.ceil(clean.length / charsPerLine));
-  // Header (~24px) + vertical padding (14px) + lines * 13.5px + safety buffer (6px)
-  const h = Math.min(180, 44 + lines * 14);
+  const h = Math.min(165, 42 + lines * 13);
   return { w, h };
 }
 
@@ -60,23 +74,45 @@ export function estimateBubbleDimensions(
  */
 export const MIN_CHARACTER_SEPARATION = 1.32;
 
-// Solid furniture obstacles on 1st floor wings (Sumire workshop, Amane studio, East Grand Staircase)
+// Solid furniture obstacles on 1st floor wings (already synced with OFFICE_OBSTACLES in pathfinding.ts)
 export const EXTRA_OBSTACLES_1F: ObstacleBox[] = [
-  // West Wing 1F: Sumire Tech Desk & Reading Sofa
-  { id: 'desk-sumire', minX: -14.2, maxX: -12.3, minZ: -3.5, maxZ: -1.5 },
-  { id: 'furn-west-sofa', minX: -14.0, maxX: -12.4, minZ: 2.7, maxZ: 5.7 },
-  // East Wing 1F: Grand Staircase footprint & Amane Social Studio Desk
-  { id: 'furn-east-stair', minX: 12.6, maxX: 15.2, minZ: 0.4, maxZ: 5.2 },
-  { id: 'desk-amane', minX: 12.3, maxX: 14.3, minZ: 5.8, maxZ: 7.8 },
+  { id: 'furn-lobby-sofa', minX: 12.9, maxX: 15.7, minZ: 8.0, maxZ: 9.3 },
 ];
 
-// Solid partitions & furniture on 2nd floor (X: -15.6..+15.6, Z: -7.4..+0.4)
+// Solid partitions & furniture on Grand 2nd floor (X: -16.5..+16.5, Z: -7.5..+2.2)
 export const OBSTACLES_2F: ObstacleBox[] = [
-  { id: 'wall-2f-west-glass', minX: -5.95, maxX: -5.25, minZ: -7.7, maxZ: -1.9 },
-  { id: 'wall-2f-east-glass', minX: 5.25, maxX: 5.95, minZ: -7.7, maxZ: -1.9 },
-  { id: 'furn-2f-sofa', minX: -1.9, maxX: 1.9, minZ: -2.2, maxZ: -0.2 },
-  { id: 'furn-2f-racks', minX: 14.1, maxX: 15.9, minZ: -7.2, maxZ: -2.8 },
+  // Two smoked-glass suite dividers (open wide south promenade Z: -2.0..+2.2!)
+  { id: 'wall-2f-west-glass', minX: -6.15, maxX: -5.45, minZ: -7.9, maxZ: -2.0 },
+  { id: 'wall-2f-east-glass', minX: 5.45, maxX: 6.15, minZ: -7.9, maxZ: -2.0 },
+  // 7 upstairs desks (allow own agent to sit neatly inside their chair!)
+  { id: 'desk-kenzaki', deskOwner: 'kenzaki', minX: -14.3, maxX: -12.5, minZ: -4.95, maxZ: -3.95 },
+  { id: 'desk-sinsuke', deskOwner: 'sinsuke', minX: -9.5, maxX: -7.7, minZ: -4.95, maxZ: -3.95 },
+  { id: 'desk-kachina', deskOwner: 'kachina', minX: -4.5, maxX: -2.7, minZ: -4.95, maxZ: -3.95 },
+  { id: 'desk-pencari_desain', deskOwner: 'pencari_desain', minX: -0.9, maxX: 0.9, minZ: -4.95, maxZ: -3.95 },
+  { id: 'desk-admin_sosmed', deskOwner: 'admin_sosmed', minX: 2.7, maxX: 4.5, minZ: -4.95, maxZ: -3.95 },
+  { id: 'desk-astrez', deskOwner: 'astrez', minX: 7.7, maxX: 9.5, minZ: -4.95, maxZ: -3.95 },
+  { id: 'desk-morry', deskOwner: 'morry', minX: 11.5, maxX: 13.3, minZ: -4.95, maxZ: -3.95 },
+  // 2F furniture footprints
+  { id: 'furn-2f-whiteboard', minX: -12.3, maxX: -9.7, minZ: 0.45, maxZ: 1.05 },
+  { id: 'furn-2f-espresso', minX: -5.0, maxX: -3.2, minZ: 0.75, maxZ: 1.55 },
+  { id: 'furn-2f-sofa', minX: -1.85, maxX: 1.85, minZ: 0.65, maxZ: 1.75 },
+  { id: 'furn-2f-table', minX: -0.95, maxX: 0.95, minZ: -0.35, maxZ: 0.5 },
+  { id: 'furn-2f-racks', minX: 15.1, maxX: 16.8, minZ: -6.9, maxZ: -2.7 },
 ];
+
+export function resolveSecondFloorCollision(
+  x: number,
+  z: number,
+  skipDeskOwner?: string | null
+): [number, number] {
+  return clampAndSlideBox(
+    x,
+    z,
+    OBSTACLES_2F,
+    { minX: -15.8, maxX: 15.0, minZ: -7.1, maxZ: 2.15 },
+    skipDeskOwner
+  );
+}
 
 function clampAndSlideBox(
   x: number,
@@ -116,27 +152,16 @@ function clampAndSlideBox(
  * - Seated/locked characters have infinite mass (invMass = 0) so walking agents slide around them.
  * - Dynamic characters resolve overlaps smoothly and slide along solid walls/furniture AABBs.
  */
-// Solid obstacles on 3rd floor rooftop (X: -15.5..+15.5, Z: -7.1..+2.3)
-export const OBSTACLES_3F: ObstacleBox[] = [
-  { id: 'furn-3f-sofa', minX: -2.2, maxX: 2.6, minZ: -1.3, maxZ: 1.3 },
-  { id: 'furn-3f-studio-wall', minX: 6.2, maxX: 13.8, minZ: -7.6, maxZ: -6.8 },
-];
-
 export function solveOfficePhysics(
   bodies: PhysicsBody[],
   minDist = MIN_CHARACTER_SEPARATION
 ): void {
   const obs1F = [...OFFICE_OBSTACLES, ...EXTRA_OBSTACLES_1F];
-  const bounds1F = { minX: -15.3, maxX: 15.3, minZ: -7.1, maxZ: 8.6 };
-  const bounds2F = { minX: -15.3, maxX: 15.3, minZ: -7.1, maxZ: 0.3 };
-  const bounds3F = { minX: -15.3, maxX: 15.3, minZ: -7.1, maxZ: 2.3 };
+  const bounds1F = { minX: -15.6, maxX: 15.6, minZ: -7.1, maxZ: 8.5 };
+  const bounds2F = { minX: -15.8, maxX: 15.0, minZ: -7.1, maxZ: 2.15 };
 
   const getFloorConfig = (y: number) =>
-    y > 6.5
-      ? { obs: OBSTACLES_3F, bounds: bounds3F }
-      : y > 2.0
-      ? { obs: OBSTACLES_2F, bounds: bounds2F }
-      : { obs: obs1F, bounds: bounds1F };
+    y > 2.0 ? { obs: OBSTACLES_2F, bounds: bounds2F } : { obs: obs1F, bounds: bounds1F };
 
   for (let iter = 0; iter < 6; iter++) {
     for (let i = 0; i < bodies.length; i++) {

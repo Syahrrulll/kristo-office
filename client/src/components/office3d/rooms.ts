@@ -5,8 +5,9 @@ export interface ExtraRoomsHandles {
   whiteboardTex: THREE.CanvasTexture;
   gamingCanvas: HTMLCanvasElement;
   gamingTex: THREE.CanvasTexture;
-  gamingLight: THREE.PointLight;
+  gamingLight: THREE.PointLight | null;
   fairyBulbs: THREE.MeshBasicMaterial[];
+  interactiveObjects: THREE.Object3D[];
 }
 
 export function drawMeetingWhiteboardCanvas(canvas: HTMLCanvasElement) {
@@ -149,18 +150,26 @@ export function drawGamingScreenCanvas(canvas: HTMLCanvasElement, active: boolea
  * Builds sleek smoked-glass + walnut architectural partitions dividing the 23.0m x 15.6m office
  * into 7 distinct rooms while preserving generous open walkways & camera sightlines.
  */
-export function buildArchitecturalPartitions(scene: THREE.Scene) {
+export function buildArchitecturalPartitions(scene: THREE.Scene, lowPower = false) {
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x262321, roughness: 0.35, metalness: 0.72 });
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, roughness: 0.3, metalness: 0.82 });
   const slatMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.5, metalness: 0.1 });
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x1e2530,
-    roughness: 0.08,
-    metalness: 0.1,
-    transparent: true,
-    opacity: 0.22,
-    clearcoat: 1.0,
-  });
+  const glassMat = lowPower
+    ? new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.18,
+        metalness: 0.12,
+        transparent: true,
+        opacity: 0.22,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: 0x1e2530,
+        roughness: 0.08,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0.22,
+        clearcoat: 1.0,
+      });
 
   const addGlassWall = (
     x: number,
@@ -263,7 +272,8 @@ export function buildArchitecturalPartitions(scene: THREE.Scene) {
  * Room 7: Zen Rooftop Garden Balcony (South-East, x: +4.8..+11.3, z: +4.6..+7.5)
  * Room 3 Extras: Dual Server Compute Rack + Tech Diagnostic Bench (North-East, x: +5.6..+11.2, z: -7.6..-0.6)
  */
-export function buildExpandedRooms(scene: THREE.Scene): ExtraRoomsHandles {
+export function buildExpandedRooms(scene: THREE.Scene, lowPower = false): ExtraRoomsHandles {
+  const interactiveObjects: THREE.Object3D[] = [];
   const walnutMat = new THREE.MeshStandardMaterial({ color: 0x332821, roughness: 0.44, metalness: 0.12 });
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.34, metalness: 0.75 });
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, roughness: 0.28, metalness: 0.82 });
@@ -277,7 +287,9 @@ export function buildExpandedRooms(scene: THREE.Scene): ExtraRoomsHandles {
   // =========================================================================
   const meetGroup = new THREE.Group();
   meetGroup.position.set(-8.4, 0, -4.3);
+  meetGroup.userData.prop = 'call_meeting';
   scene.add(meetGroup);
+  interactiveObjects.push(meetGroup);
 
   // Woven Meeting Rug
   const meetRug = new THREE.Mesh(
@@ -374,9 +386,11 @@ export function buildExpandedRooms(scene: THREE.Scene): ExtraRoomsHandles {
     meetGroup.add(rod);
   }
 
-  const meetLight = new THREE.PointLight(0xfde68a, 1.85, 7.2);
-  meetLight.position.set(-8.4, 2.7, -4.3);
-  scene.add(meetLight);
+  if (!lowPower) {
+    const meetLight = new THREE.PointLight(0xfde68a, 1.5, 7.2);
+    meetLight.position.set(-8.4, 2.7, -4.3);
+    scene.add(meetLight);
+  }
 
   // Glowing Strategy Whiteboard on North Wall inside Meeting Room
   const whiteboardCanvas = document.createElement('canvas');
@@ -387,8 +401,10 @@ export function buildExpandedRooms(scene: THREE.Scene): ExtraRoomsHandles {
   whiteboardTex.colorSpace = THREE.SRGBColorSpace;
 
   const wbFrame = new THREE.Mesh(new THREE.BoxGeometry(3.15, 1.56, 0.07), darkMetal);
-  wbFrame.position.set(-8.4, 2.15, -7.54);
+  wbFrame.position.set(-8.4, 2.15, -7.74);
+  wbFrame.userData.prop = 'call_meeting';
   scene.add(wbFrame);
+  interactiveObjects.push(wbFrame);
 
   const wbFace = new THREE.Mesh(
     new THREE.PlaneGeometry(3.0, 1.44),
@@ -400,8 +416,10 @@ export function buildExpandedRooms(scene: THREE.Scene): ExtraRoomsHandles {
       roughness: 0.2,
     })
   );
-  wbFace.position.set(-8.4, 2.15, -7.495);
+  wbFace.position.set(-8.4, 2.15, -7.695);
+  wbFace.userData.prop = 'call_meeting';
   scene.add(wbFace);
+  interactiveObjects.push(wbFace);
 
   // =========================================================================
   // ROOM 5: CHILL NAP FUTON & GAMING POD ROOM (South-Center, z: +4.2..+7.3)
@@ -463,9 +481,7 @@ export function buildExpandedRooms(scene: THREE.Scene): ExtraRoomsHandles {
   globeLamp.position.set(-1.62, 0.58, -0.52);
   napGroup.add(globeLamp);
 
-  const napLight = new THREE.PointLight(0xfde68a, 1.35, 4.8);
-  napLight.position.set(-2.95, 0.95, 5.4);
-  scene.add(napLight);
+  // (Warm bedside globe lamp glows via emissive — avoids redundant mobile PointLight)
 
   // 5B. Gaming & Arcade Corner ([+2.15, 0, +5.85])
   const gamingCanvas = document.createElement('canvas');
@@ -477,7 +493,9 @@ export function buildExpandedRooms(scene: THREE.Scene): ExtraRoomsHandles {
 
   const gameGroup = new THREE.Group();
   gameGroup.position.set(2.15, 0, 5.9);
+  gameGroup.userData.prop = 'start_gaming';
   scene.add(gameGroup);
+  interactiveObjects.push(gameGroup);
 
   const gameRug = new THREE.Mesh(
     new THREE.BoxGeometry(2.95, 0.018, 2.85),
@@ -549,9 +567,11 @@ export function buildExpandedRooms(scene: THREE.Scene): ExtraRoomsHandles {
   coopPouf.castShadow = true;
   gameGroup.add(coopPouf);
 
-  const gamingLight = new THREE.PointLight(0x38bdf8, 1.0, 4.6);
-  gamingLight.position.set(2.1, 1.15, 6.2);
-  scene.add(gamingLight);
+  const gamingLight = lowPower ? null : new THREE.PointLight(0x38bdf8, 1.0, 4.6);
+  if (gamingLight) {
+    gamingLight.position.set(2.1, 1.15, 6.2);
+    scene.add(gamingLight);
+  }
 
   // =========================================================================
   // ROOM 7: ZEN ROOFTOP GARDEN BALCONY (South-East, x: +4.8..+11.3, z: +4.6..+7.5)
@@ -577,13 +597,20 @@ export function buildExpandedRooms(scene: THREE.Scene): ExtraRoomsHandles {
   }
 
   // Frameless Glass Safety Railing along South & East Outer Edges
-  const railGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x334155,
-    roughness: 0.06,
-    transparent: true,
-    opacity: 0.28,
-    clearcoat: 1.0,
-  });
+  const railGlassMat = lowPower
+    ? new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        roughness: 0.16,
+        transparent: true,
+        opacity: 0.28,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: 0x334155,
+        roughness: 0.06,
+        transparent: true,
+        opacity: 0.28,
+        clearcoat: 1.0,
+      });
   const southRail = new THREE.Mesh(new THREE.BoxGeometry(6.45, 0.92, 0.035), railGlassMat);
   southRail.position.set(0, 0.52, 1.42);
   balcGroup.add(southRail);
@@ -684,9 +711,7 @@ export function buildExpandedRooms(scene: THREE.Scene): ExtraRoomsHandles {
     balcGroup.add(bulb);
   }
 
-  const balconyLight = new THREE.PointLight(0xfde68a, 1.65, 6.8);
-  balconyLight.position.set(8.2, 2.45, 6.4);
-  scene.add(balconyLight);
+  // (Warm fairy string bulbs + lantern provide cozy glow without extra PointLight cost)
 
   // =========================================================================
   // ROOM 3 EXTRAS: GLASS SERVER & TECH LAB (Secondary Compute Rack + Bench)
@@ -695,7 +720,9 @@ export function buildExpandedRooms(scene: THREE.Scene): ExtraRoomsHandles {
   const rack2 = new THREE.Group();
   rack2.position.set(7.15, 0, -6.15);
   rack2.rotation.y = 0.1;
+  rack2.userData.prop = 'ping_server';
   scene.add(rack2);
+  interactiveObjects.push(rack2);
 
   const rack2Cab = new THREE.Mesh(new THREE.BoxGeometry(0.96, 2.1, 0.88), darkMetal);
   rack2Cab.position.y = 1.05;
@@ -752,5 +779,6 @@ export function buildExpandedRooms(scene: THREE.Scene): ExtraRoomsHandles {
     gamingTex,
     gamingLight,
     fairyBulbs,
+    interactiveObjects,
   };
 }

@@ -218,7 +218,8 @@ export function App() {
       tease: 'Ngegangguin partner',
       roaming: 'Keliling kantor',
     };
-    const agentLabel = username === 'priz' ? 'Priz' : username === 'zutta' ? 'Zutta' : 'XIlotlle';
+    const prof = state?.profiles.find((p) => p.username === username);
+    const agentLabel = prof?.name || (username === 'priz' ? 'Priz' : username === 'zutta' ? 'Zutta' : username === 'rpgbot' ? 'XIlotlle' : username);
     showToast(`${agentLabel} → ${labelMap[activity]}`);
   };
 
@@ -526,6 +527,7 @@ export function App() {
                     }}
                     onChangeActivity={handleChangeActivity}
                     onPetCat={() => showToast('Mochi mengeong manja di kantor~ 🐾')}
+                    onNotify={(msg) => showToast(msg)}
                   />
                 </div>
               )}

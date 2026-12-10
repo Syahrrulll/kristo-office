@@ -178,11 +178,13 @@ export const ROAMING_WAYPOINTS: Record<Core3DAgentUsername, [number, number][]> 
 export interface LoungeZoneHandles {
   tvCanvas: HTMLCanvasElement;
   tvTex: THREE.CanvasTexture;
-  tvLight: THREE.PointLight;
+  tvLight: THREE.PointLight | null;
+  interactiveObjects: THREE.Object3D[];
 }
 
 export interface CoffeeBarHandles {
   espressoSteam: THREE.Mesh[];
+  interactiveObjects: THREE.Object3D[];
 }
 
 export interface OfficeCatRig {
@@ -200,7 +202,8 @@ export interface OfficeCatRig {
   walkPhase: number;
 }
 
-export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
+export function buildLoungeAndTvZone(scene: THREE.Scene, lowPower = false): LoungeZoneHandles {
+  const interactiveObjects: THREE.Object3D[] = [];
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x2c2a29, roughness: 0.35, metalness: 0.72 });
   const sofaFabric = new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 0.86 });
   const cushionFabric = new THREE.MeshStandardMaterial({ color: 0x4b4640, roughness: 0.88 });
@@ -276,13 +279,20 @@ export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
   // Smoked Glass Coffee Table + TV Remote
   const coffeeTable = new THREE.Mesh(
     new THREE.BoxGeometry(1.35, 0.045, 0.66),
-    new THREE.MeshPhysicalMaterial({
-      color: 0x262320,
-      roughness: 0.08,
-      clearcoat: 1.0,
-      transparent: true,
-      opacity: 0.8,
-    })
+    lowPower
+      ? new THREE.MeshStandardMaterial({
+          color: 0x262320,
+          roughness: 0.2,
+          transparent: true,
+          opacity: 0.84,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: 0x262320,
+          roughness: 0.08,
+          clearcoat: 1.0,
+          transparent: true,
+          opacity: 0.8,
+        })
   );
   coffeeTable.position.set(0, 0.36, 1.28);
   loungeGroup.add(coffeeTable);
@@ -331,9 +341,7 @@ export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
   lampShade.position.set(0.18, 1.9, -0.2);
   lampGroup.add(lampShade);
 
-  const floorLampLight = new THREE.PointLight(0xfde68a, 1.55, 5.5);
-  floorLampLight.position.set(-9.7, 1.75, 5.1);
-  scene.add(floorLampLight);
+  // Emissive shade provides cozy glow without extra mobile PointLight
 
   // --- 65" Floating Smart OLED TV & Walnut Media Console ---
   const tvCanvas = document.createElement('canvas');
@@ -345,7 +353,9 @@ export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
   const tvGroup = new THREE.Group();
   tvGroup.position.set(-6.35, 0, 4.1);
   tvGroup.rotation.y = -Math.PI * 0.42;
+  tvGroup.userData.prop = 'cycle_tv';
   scene.add(tvGroup);
+  interactiveObjects.push(tvGroup);
 
   const consoleBox = new THREE.Mesh(
     new THREE.BoxGeometry(1.92, 0.36, 0.44),
@@ -398,19 +408,24 @@ export function buildLoungeAndTvZone(scene: THREE.Scene): LoungeZoneHandles {
   tvBackGlow.position.set(0, 1.1, -0.028);
   tvGroup.add(tvBackGlow);
 
-  const tvLight = new THREE.PointLight(0xfbbf24, 1.4, 5.2);
-  tvLight.position.set(-7.2, 1.2, 3.9);
-  scene.add(tvLight);
+  const tvLight = lowPower ? null : new THREE.PointLight(0xfbbf24, 1.2, 5.2);
+  if (tvLight) {
+    tvLight.position.set(-7.2, 1.2, 3.9);
+    scene.add(tvLight);
+  }
 
-  return { tvCanvas, tvTex, tvLight };
+  return { tvCanvas, tvTex, tvLight, interactiveObjects };
 }
 
-export function buildCoffeeBarZone(scene: THREE.Scene): CoffeeBarHandles {
+export function buildCoffeeBarZone(scene: THREE.Scene, lowPower = false): CoffeeBarHandles {
   const espressoSteam: THREE.Mesh[] = [];
+  const interactiveObjects: THREE.Object3D[] = [];
   const barGroup = new THREE.Group();
   barGroup.position.set(10.05, 0, 2.15);
   barGroup.rotation.y = -Math.PI / 2;
+  barGroup.userData.prop = 'brew_coffee';
   scene.add(barGroup);
+  interactiveObjects.push(barGroup);
 
   const walnutMat = new THREE.MeshStandardMaterial({ color: 0x332821, roughness: 0.48, metalness: 0.1 });
   const counterTopMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.24, metalness: 0.38 });
@@ -489,13 +504,20 @@ export function buildCoffeeBarZone(scene: THREE.Scene): CoffeeBarHandles {
 
   const fridgeGlass = new THREE.Mesh(
     new THREE.PlaneGeometry(0.5, 0.56),
-    new THREE.MeshPhysicalMaterial({
-      color: 0x1e293b,
-      roughness: 0.08,
-      transparent: true,
-      opacity: 0.44,
-      clearcoat: 1.0,
-    })
+    lowPower
+      ? new THREE.MeshStandardMaterial({
+          color: 0x1e293b,
+          roughness: 0.2,
+          transparent: true,
+          opacity: 0.44,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: 0x1e293b,
+          roughness: 0.08,
+          transparent: true,
+          opacity: 0.44,
+          clearcoat: 1.0,
+        })
   );
   fridgeGlass.position.set(0.8, 1.28, 0.165);
   barGroup.add(fridgeGlass);
@@ -536,10 +558,7 @@ export function buildCoffeeBarZone(scene: THREE.Scene): CoffeeBarHandles {
     bistroGroup.add(stoolLeg);
   }
 
-  // Warm overhead Coffee Bar Light
-  const barLight = new THREE.PointLight(0xfde68a, 1.6, 5.8);
-  barLight.position.set(9.1, 2.4, 2.15);
-  scene.add(barLight);
+  // (Counter bar LED strip & hemisphere fill keep Coffee Bar warm without extra PointLight)
 
   // Lush indoor plant next to Coffee Bar
   const plant2 = new THREE.Group();
@@ -562,7 +581,7 @@ export function buildCoffeeBarZone(scene: THREE.Scene): CoffeeBarHandles {
     plant2.add(leaf);
   }
 
-  return { espressoSteam };
+  return { espressoSteam, interactiveObjects };
 }
 
 /**

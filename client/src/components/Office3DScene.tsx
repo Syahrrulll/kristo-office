@@ -5,24 +5,35 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import {
   Box,
   Camera,
+  Cat,
   ChevronUp,
   Coffee,
   Expand,
   Gamepad2,
+  Lightbulb,
   Maximize2,
+  MessageSquare,
   Minimize2,
+  Minus,
   Orbit,
+  Plus,
   Radio,
   RotateCcw,
+  Server,
   Shrink,
+  SlidersHorizontal,
   Sofa,
+  Sparkles,
   Trees,
   Tv,
   Users,
+  X,
+  Zap,
 } from 'lucide-react';
 import type { AgentActivity, AgentProfile, AgentUsername, Core3DAgentUsername, FinanceData, OfficeTask, ServerStatusData } from '../types';
 import { AvatarBadge } from './AvatarBadge';
 import {
+  TV_CHANNEL_NAMES,
   createFloorTexture,
   createRugTexture,
   createSkylineTexture,
@@ -43,11 +54,11 @@ import {
   type ExtraAgentUsername,
 } from './office3d/extraAgents';
 import { buildSecondFloor } from './office3d/secondFloor';
-import { buildThirdFloorAndStreet } from './office3d/thirdFloorAndStreet';
 import {
   estimateBubbleDimensions,
   solveLabelOverlap2D,
   solveOfficePhysics,
+  type BubbleSizeMode,
   type Label2DItem,
   type PhysicsBody,
 } from './office3d/physics';
@@ -70,7 +81,6 @@ export type CameraPreset =
   | 'overview'
   | 'floor1'
   | 'floor2'
-  | 'floor3'
   | 'priz'
   | 'zutta'
   | 'rpgbot'
@@ -84,6 +94,17 @@ export type CameraPreset =
   | 'server'
   | 'top';
 
+type LightingMood = 'warm' | 'cyber' | 'daylight';
+type InteractivePropId =
+  | 'brew_coffee'
+  | 'cycle_tv'
+  | 'start_gaming'
+  | 'call_meeting'
+  | 'ping_server'
+  | 'photo_flash'
+  | 'grab_snack'
+  | 'pet_cat';
+
 interface Office3DSceneProps {
   profiles: AgentProfile[];
   tasks: OfficeTask[];
@@ -95,8 +116,9 @@ interface Office3DSceneProps {
   onToggleExpand: () => void;
   onCollapse?: () => void;
   onSelectAgent: (username: AgentUsername) => void;
-  onChangeActivity?: (username: Core3DAgentUsername, activity: AgentActivity) => void;
+  onChangeActivity?: (username: AgentUsername, activity: AgentActivity) => void;
   onPetCat?: () => void;
+  onNotify?: (message: string) => void;
 }
 
 interface ScreenAnchor {
@@ -124,8 +146,8 @@ interface CharacterRig {
   rightForearm: THREE.Group;
   heldCup: THREE.Group;
   heldRemote: THREE.Mesh;
-  monitorLight: THREE.PointLight;
-  deskLampLight: THREE.PointLight;
+  monitorLight: THREE.PointLight | null;
+  deskLampLight: THREE.PointLight | null;
   auraRing: THREE.Mesh;
   spawnBeam: THREE.Mesh;
   pcFans: THREE.Object3D[];
@@ -152,10 +174,9 @@ const EXTRA_CAMERA_VIEWS = Object.fromEntries(
 ) as Record<ExtraAgentUsername, { pos: [number, number, number]; target: [number, number, number] }>;
 
 const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
-  overview: { pos: [11.5, 16.2, 31.5], target: [0.0, 4.4, 0.4] },
-  floor1: { pos: [4.0, 9.5, 19.5], target: [0.0, 1.2, 0.2] },
-  floor2: { pos: [3.5, 11.4, 16.5], target: [0.0, 5.2, -3.5] },
-  floor3: { pos: [3.5, 16.2, 16.5], target: [0.0, 9.8, -2.5] },
+  overview: { pos: [10.5, 14.2, 29.5], target: [0.0, 3.2, 0.4] },
+  floor1: { pos: [4.0, 9.2, 20.5], target: [0.0, 1.1, 0.5] },
+  floor2: { pos: [3.2, 11.4, 17.5], target: [0.0, 5.2, -2.6] },
   priz: { pos: [1.65, 2.35, 1.55], target: [0.0, 1.05, -1.25] },
   zutta: { pos: [1.1, 2.35, 0.25], target: [2.55, 1.15, -3.55] },
   rpgbot: { pos: [-1.1, 2.35, 0.25], target: [-2.55, 1.15, -3.55] },
@@ -167,14 +188,49 @@ const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target
   balcony: { pos: [4.2, 2.8, 8.8], target: [8.3, 0.85, 6.1] },
   cat: { pos: [-0.2, 1.45, 3.45], target: [-1.85, 0.28, 1.45] },
   server: { pos: [4.8, 2.75, -0.4], target: [8.5, 1.25, -5.6] },
-  top: { pos: [0.0, 30.0, 3.2], target: [0.0, 0.2, 0.0] },
+  top: { pos: [0.0, 31.0, 4.2], target: [0.0, 0.5, 0.0] },
 };
+
+const BUBBLE_SIZE_ORDER: BubbleSizeMode[] = ['pill', 'mini', 'sm', 'md'];
+const BUBBLE_SIZE_LABELS: Record<BubbleSizeMode, string> = {
+  pill: 'Pill',
+  mini: 'Mini',
+  sm: 'Kecil',
+  md: 'Normal',
+};
+const BUBBLE_SIZE_STORAGE_KEY = 'kristo_office_bubble_size_v1';
+
+function readInitialBubbleSize(): BubbleSizeMode {
+  try {
+    const saved = localStorage.getItem(BUBBLE_SIZE_STORAGE_KEY) as BubbleSizeMode | null;
+    if (saved && BUBBLE_SIZE_ORDER.includes(saved)) return saved;
+  } catch {
+    // ignore storage restrictions
+  }
+  // Smart defaults: ultra-clean Pill on mobile phones, compact Mini on desktop so 3D room stays spacious!
+  return typeof window !== 'undefined' && window.innerWidth < 900 ? 'pill' : 'mini';
+}
+
+const ALL_AGENT_LIST: Array<{ username: AgentUsername; label: string; floor: 1 | 2 }> = [
+  { username: 'priz', label: 'Priz', floor: 1 },
+  { username: 'zutta', label: 'Zutta', floor: 1 },
+  { username: 'rpgbot', label: 'XIlotlle', floor: 1 },
+  { username: 'teknisi_kantor', label: 'Sumire', floor: 1 },
+  { username: 'kenzaki', label: 'Kenzaki', floor: 2 },
+  { username: 'sinsuke', label: 'Sinsuke', floor: 2 },
+  { username: 'kachina', label: 'Kachina', floor: 2 },
+  { username: 'pencari_desain', label: 'Sayu', floor: 2 },
+  { username: 'admin_sosmed', label: 'Amane', floor: 2 },
+  { username: 'astrez', label: 'Astrez', floor: 2 },
+  { username: 'morry', label: 'Morry', floor: 2 },
+];
 
 function buildWorkstationAndCharacter(
   scene: THREE.Scene,
   who: Core3DAgentUsername,
   position: [number, number, number],
-  rotationY: number
+  rotationY: number,
+  lowPower = false
 ): CharacterRig {
   const isPriz = who === 'priz';
   const root = new THREE.Group();
@@ -229,15 +285,23 @@ function buildWorkstationAndCharacter(
     roughness: 0.44,
     metalness: 0.1,
   });
-  const glassTopMat = new THREE.MeshPhysicalMaterial({
-    color: 0x201d1a,
-    roughness: 0.09,
-    metalness: 0.16,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
-    transparent: true,
-    opacity: 0.88,
-  });
+  const glassTopMat = lowPower
+    ? new THREE.MeshStandardMaterial({
+        color: 0x201d1a,
+        roughness: 0.2,
+        metalness: 0.16,
+        transparent: true,
+        opacity: 0.9,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: 0x201d1a,
+        roughness: 0.09,
+        metalness: 0.16,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
+        transparent: true,
+        opacity: 0.88,
+      });
   const metalMat = new THREE.MeshStandardMaterial({
     color: 0x4b4845,
     roughness: 0.28,
@@ -266,9 +330,7 @@ function buildWorkstationAndCharacter(
   pendantLed.position.set(0, 2.848, -0.05);
   root.add(pendantLed);
 
-  const overheadLight = new THREE.PointLight(0xfffbeb, 2.1, 6.2);
-  overheadLight.position.set(0, 2.55, 0.2);
-  root.add(overheadLight);
+  // Emissive linear pendant + studio key light keep desks crisp without per-desk PointLight overhead
 
   // --- Executive / Creator Desk Geometry ---
   const deskW = isPriz ? 2.68 : 2.5;
@@ -398,9 +460,11 @@ function buildWorkstationAndCharacter(
   lampBulb.rotation.z = -0.15;
   lampGroup.add(lampBulb);
 
-  const deskLampLight = new THREE.PointLight(0xfde68a, 1.35, 3.0);
-  deskLampLight.position.set(lampX + 0.18, deskH + 0.36, lampZ + 0.1);
-  root.add(deskLampLight);
+  const deskLampLight = lowPower ? null : new THREE.PointLight(0xfde68a, 1.15, 3.0);
+  if (deskLampLight) {
+    deskLampLight.position.set(lampX + 0.18, deskH + 0.36, lampZ + 0.1);
+    root.add(deskLampLight);
+  }
 
   // --- Translucent Double-Sided Holographic Glass Monitors (Glows beautifully from BOTH front & camera view!) ---
   const screenCanvas = document.createElement('canvas');
@@ -451,13 +515,21 @@ function buildWorkstationAndCharacter(
     // Frosted glass body
     const glassPane = new THREE.Mesh(
       new THREE.BoxGeometry(mw + 0.02, mh + 0.02, 0.016),
-      new THREE.MeshPhysicalMaterial({
-        color: 0x161326,
-        roughness: 0.1,
-        metalness: 0.2,
-        transparent: true,
-        opacity: 0.58,
-      })
+      lowPower
+        ? new THREE.MeshStandardMaterial({
+            color: 0x161326,
+            roughness: 0.2,
+            metalness: 0.2,
+            transparent: true,
+            opacity: 0.62,
+          })
+        : new THREE.MeshPhysicalMaterial({
+            color: 0x161326,
+            roughness: 0.1,
+            metalness: 0.2,
+            transparent: true,
+            opacity: 0.58,
+          })
     );
     glassPane.position.y = 0.34;
     monGroup.add(glassPane);
@@ -579,10 +651,8 @@ function buildWorkstationAndCharacter(
     root.add(micLed);
   }
 
-  // Desk ambient bounce light
-  const monitorLight = new THREE.PointLight(0xfde68a, 1.5, 4.2);
-  monitorLight.position.set(0, deskH + 0.52, 0.28);
-  root.add(monitorLight);
+  // Desk ambient bounce light (desktop only; emissive screens carry mobile glow)
+  const monitorLight: THREE.PointLight | null = null;
 
   // --- Executive Ergonomic Chair ---
   const chairGroup = new THREE.Group();
@@ -939,7 +1009,8 @@ function buildWorkstationAndCharacter(
 function buildRpgBotCharacter(
   scene: THREE.Scene,
   position: [number, number, number],
-  rotationY: number
+  rotationY: number,
+  lowPower = false
 ): CharacterRig {
   const deskCenter = new THREE.Vector3(position[0], position[1], position[2]);
   const deskSeatPos = new THREE.Vector3(0, 0, -0.58)
@@ -1089,12 +1160,12 @@ function buildRpgBotCharacter(
   chairBack.castShadow = true;
   chairGroup.add(chairBack);
 
-  const monitorLight = new THREE.PointLight(0xfb7185, 1.2, 4.2);
-  monitorLight.position.set(-0.08, deskH + 0.55, 0.22);
-  root.add(monitorLight);
-  const deskLampLight = new THREE.PointLight(0xfde68a, 1.1, 4.0);
-  deskLampLight.position.set(-0.75, deskH + 0.72, 0.25);
-  root.add(deskLampLight);
+  const monitorLight = lowPower ? null : new THREE.PointLight(0xfb7185, 1.15, 4.2);
+  if (monitorLight) {
+    monitorLight.position.set(-0.08, deskH + 0.55, 0.22);
+    root.add(monitorLight);
+  }
+  const deskLampLight: THREE.PointLight | null = null;
 
   const actorRoot = new THREE.Group();
   actorRoot.position.copy(deskSeatPos);
@@ -1282,6 +1353,7 @@ export function Office3DScene({
   onSelectAgent,
   onChangeActivity,
   onPetCat,
+  onNotify,
 }: Office3DSceneProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -1289,6 +1361,10 @@ export function Office3DScene({
   stateRef.current = { profiles, tasks, finance, serverStatus };
   const onPetCatRef = useRef(onPetCat);
   onPetCatRef.current = onPetCat;
+  const onNotifyRef = useRef(onNotify);
+  onNotifyRef.current = onNotify;
+  const onChangeActivityRef = useRef(onChangeActivity);
+  onChangeActivityRef.current = onChangeActivity;
   const idleStartRef = useRef<Record<Core3DAgentUsername, number | null>>({ priz: null, zutta: null, rpgbot: null });
   const wasWorkingRef = useRef<Record<Core3DAgentUsername, boolean>>({ priz: false, zutta: false, rpgbot: false });
 
@@ -1296,7 +1372,28 @@ export function Office3DScene({
   const [autoOrbit, setAutoOrbit] = useState(false);
   const autoOrbitRef = useRef(false);
   autoOrbitRef.current = autoOrbit;
-  const [activityAgent, setActivityAgent] = useState<Core3DAgentUsername>('priz');
+  const [activityAgent, setActivityAgent] = useState<AgentUsername>('priz');
+  const [mobileControlOpen, setMobileControlOpen] = useState(false);
+  const [inspectedAgent, setInspectedAgent] = useState<AgentUsername | null>(null);
+  const [lightingMood, setLightingMood] = useState<LightingMood>('warm');
+  const lightingMoodRef = useRef<LightingMood>('warm');
+  lightingMoodRef.current = lightingMood;
+  const [worldBanner, setWorldBanner] = useState<string | null>(null);
+  const worldBannerTimerRef = useRef<number | null>(null);
+
+  // Local temporary activity overrides for instant 3D team interaction feedback
+  const localExtraOverridesRef = useRef<Partial<Record<ExtraAgentUsername, AgentActivity>>>({});
+  const tvChannelRef = useRef(0);
+  const fxTimersRef = useRef({
+    coffeeUntil: 0,
+    gamingUntil: 0,
+    meetingUntil: 0,
+    serverPingUntil: 0,
+    photoFlashUntil: 0,
+    catHappyUntil: 0,
+    clockSec: 0,
+  });
+
   const [liveActivities, setLiveActivities] = useState<Record<Core3DAgentUsername, ResolvedActivity>>({
     priz: 'sofa_tv',
     zutta: 'gaming',
@@ -1307,6 +1404,113 @@ export function Office3DScene({
     zutta: 'gaming',
     rpgbot: 'gaming',
   });
+
+  const showWorldBanner = (msg: string) => {
+    setWorldBanner(msg);
+    onNotifyRef.current?.(msg);
+    if (worldBannerTimerRef.current) window.clearTimeout(worldBannerTimerRef.current);
+    worldBannerTimerRef.current = window.setTimeout(() => setWorldBanner(null), 3200);
+  };
+  const showWorldBannerRef = useRef(showWorldBanner);
+  showWorldBannerRef.current = showWorldBanner;
+
+  const triggerWorldInteraction = (prop: InteractivePropId) => {
+    const now = fxTimersRef.current.clockSec;
+    if (prop === 'cycle_tv') {
+      tvChannelRef.current = (tvChannelRef.current + 1) % TV_CHANNEL_NAMES.length;
+      showWorldBannerRef.current(`📺 CH${tvChannelRef.current + 1} · ${TV_CHANNEL_NAMES[tvChannelRef.current]}`);
+    } else if (prop === 'brew_coffee') {
+      fxTimersRef.current.coffeeUntil = now + 5.0;
+      localExtraOverridesRef.current = {
+        ...localExtraOverridesRef.current,
+        sinsuke: 'coffee',
+        kachina: 'coffee',
+        pencari_desain: 'coffee',
+        teknisi_kantor: 'coffee',
+      };
+      onChangeActivityRef.current?.('priz', 'coffee');
+      showWorldBannerRef.current('☕ Espresso & Matcha diseduh! Tim merapat ke Coffee Bar.');
+    } else if (prop === 'start_gaming') {
+      fxTimersRef.current.gamingUntil = now + 6.0;
+      localExtraOverridesRef.current = {
+        ...localExtraOverridesRef.current,
+        morry: 'gaming',
+        admin_sosmed: 'gaming',
+      };
+      onChangeActivityRef.current?.('rpgbot', 'gaming');
+      onChangeActivityRef.current?.('zutta', 'gaming');
+      showWorldBannerRef.current('🎮 Mode Mabar & Studio Fun ON! XIlotlle & Zutta gas duel.');
+    } else if (prop === 'call_meeting') {
+      fxTimersRef.current.meetingUntil = now + 5.5;
+      localExtraOverridesRef.current = {
+        ...localExtraOverridesRef.current,
+        kenzaki: 'meeting',
+        sinsuke: 'meeting',
+        kachina: 'meeting',
+        teknisi_kantor: 'meeting',
+      };
+      onChangeActivityRef.current?.('priz', 'meeting');
+      onChangeActivityRef.current?.('zutta', 'meeting');
+      showWorldBannerRef.current('📋 Briefing Tim Dimulai! Anak L1 & L2 merapat ke papan strategi.');
+    } else if (prop === 'ping_server') {
+      fxTimersRef.current.serverPingUntil = now + 4.0;
+      localExtraOverridesRef.current = {
+        ...localExtraOverridesRef.current,
+        astrez: 'server',
+        teknisi_kantor: 'server',
+      };
+      showWorldBannerRef.current('⚡ Ping Server & 9Router Vault · 12ms OK! Astrez & Sumire cek rak.');
+    } else if (prop === 'photo_flash') {
+      fxTimersRef.current.photoFlashUntil = now + 1.4;
+      localExtraOverridesRef.current = {
+        ...localExtraOverridesRef.current,
+        admin_sosmed: 'gaming',
+        pencari_desain: 'gaming',
+      };
+      showWorldBannerRef.current('📸 Cekrek! Studio Foto Lantai 2 — Amane & Sayu take konten!');
+    } else if (prop === 'grab_snack') {
+      fxTimersRef.current.coffeeUntil = now + 3.0;
+      localExtraOverridesRef.current = {
+        ...localExtraOverridesRef.current,
+        teknisi_kantor: 'coffee',
+      };
+      showWorldBannerRef.current('🥤 Vending Machine L1: Snack & Es Kopi dingin keluar!');
+    } else if (prop === 'pet_cat') {
+      fxTimersRef.current.catHappyUntil = now + 3.5;
+      onPetCatRef.current?.();
+      showWorldBannerRef.current('🐱 Mochi lompat senang & mengeong manja~ ❤️');
+    }
+  };
+  const triggerWorldInteractionRef = useRef(triggerWorldInteraction);
+  triggerWorldInteractionRef.current = triggerWorldInteraction;
+
+  const triggerTeamMode = (mode: 'chill' | 'work') => {
+    if (mode === 'chill') {
+      localExtraOverridesRef.current = {
+        kenzaki: 'balcony',
+        sinsuke: 'sofa_tv',
+        kachina: 'coffee',
+        pencari_desain: 'sofa_tv',
+        admin_sosmed: 'gaming',
+        astrez: 'balcony',
+        morry: 'sofa_tv',
+        teknisi_kantor: 'cat',
+      };
+      onChangeActivityRef.current?.('priz', 'sofa_tv');
+      onChangeActivityRef.current?.('zutta', 'gaming');
+      onChangeActivityRef.current?.('rpgbot', 'tease');
+      showWorldBanner('🎉 Mode Santai Aktif! Semua 11 AI pindah ke sofa, balkon, & kopi.');
+    } else {
+      localExtraOverridesRef.current = {};
+      for (const spec of EXTRA_AGENT_SPECS) {
+        localExtraOverridesRef.current[spec.username] = 'working';
+      }
+      onChangeActivityRef.current?.('priz', 'working');
+      onChangeActivityRef.current?.('zutta', 'working');
+      onChangeActivityRef.current?.('rpgbot', 'working');
+      showWorldBanner('💻 Mode Fokus! Semua tim balik ke meja workstation.');
+    }
+  };
 
   const toggleFullscreen3D = () => {
     if (!isFullscreen3D) {
@@ -1364,54 +1568,83 @@ export function Office3DScene({
   onSelectAgentRef.current = onSelectAgent;
 
   const [hoveredAgent, setHoveredAgent] = useState<AgentUsername | null>(null);
-  const [showAllBubbles, setShowAllBubbles] = useState(true);
-  const [activeFloor, setActiveFloor] = useState<'all' | 1 | 2 | 3>('all');
-  const activeFloorRef = useRef<'all' | 1 | 2 | 3>('all');
+  const hoveredAgentRef = useRef<AgentUsername | null>(null);
+  hoveredAgentRef.current = hoveredAgent;
+  const [bubbleSize, setBubbleSize] = useState<BubbleSizeMode>(readInitialBubbleSize);
+  const bubbleSizeRef = useRef<BubbleSizeMode>(bubbleSize);
+  bubbleSizeRef.current = bubbleSize;
+  const showAllBubbles = bubbleSize !== 'pill';
+  const showAllBubblesRef = useRef(showAllBubbles);
+  showAllBubblesRef.current = showAllBubbles;
+
+  const updateBubbleSize = (next: BubbleSizeMode) => {
+    setBubbleSize(next);
+    try {
+      localStorage.setItem(BUBBLE_SIZE_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
+  const stepBubbleSize = (delta: -1 | 1) => {
+    const idx = BUBBLE_SIZE_ORDER.indexOf(bubbleSize);
+    const nextIdx = Math.max(0, Math.min(BUBBLE_SIZE_ORDER.length - 1, idx + delta));
+    updateBubbleSize(BUBBLE_SIZE_ORDER[nextIdx]);
+  };
+  const cycleBubbleSize = () => {
+    const idx = BUBBLE_SIZE_ORDER.indexOf(bubbleSize);
+    updateBubbleSize(BUBBLE_SIZE_ORDER[(idx + 1) % BUBBLE_SIZE_ORDER.length]);
+  };
+  const cameraPresetRef = useRef<CameraPreset>(cameraPreset);
+  cameraPresetRef.current = cameraPreset;
+  const inspectedAgentRef = useRef<AgentUsername | null>(inspectedAgent);
+  inspectedAgentRef.current = inspectedAgent;
+  const [activeFloor, setActiveFloor] = useState<'all' | 1 | 2>('all');
+  const activeFloorRef = useRef<'all' | 1 | 2>('all');
   activeFloorRef.current = activeFloor;
-  const [extraAnchors, setExtraAnchors] = useState<Record<string, ScreenAnchor>>({});
-  const [anchors, setAnchors] = useState<{
-    priz: ScreenAnchor;
-    zutta: ScreenAnchor;
-    rpgbot: ScreenAnchor;
-    server: ScreenAnchor;
-  }>({
-    priz: { x: 0, y: 0, visible: false },
-    zutta: { x: 0, y: 0, visible: false },
-    rpgbot: { x: 0, y: 0, visible: false },
-    server: { x: 0, y: 0, visible: false },
-  });
+
+  // Direct DOM refs for 0-React-re-render 3D bubble & SVG callout positioning inside RAF!
+  const bubbleElRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const calloutGroupRefs = useRef<Record<string, SVGGElement | null>>({});
+  const calloutLineRefs = useRef<Record<string, SVGLineElement | null>>({});
+  const calloutDotRefs = useRef<Record<string, SVGCircleElement | null>>({});
+  const serverBadgeRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    // Auto-reveal upper floors when user focuses an upstairs agent or rooftop preset
-    if (cameraPreset === 'floor3' || cameraPreset === 'admin_sosmed' || cameraPreset === 'pencari_desain') {
-      setActiveFloor((cur) => (cur === 1 || cur === 2 ? 'all' : cur));
-    } else if (
+    // Auto-reveal Lantai 2 when user focuses any upstairs agent or floor2 preset
+    if (
       cameraPreset === 'floor2' ||
       cameraPreset === 'sinsuke' ||
       cameraPreset === 'kachina' ||
       cameraPreset === 'astrez' ||
       cameraPreset === 'morry' ||
-      cameraPreset === 'kenzaki'
+      cameraPreset === 'kenzaki' ||
+      cameraPreset === 'admin_sosmed' ||
+      cameraPreset === 'pencari_desain'
     ) {
       setActiveFloor((cur) => (cur === 1 ? 2 : cur));
     }
     const view = CAMERA_VIEWS[cameraPreset];
-    targetCameraRef.current.pos.set(...view.pos);
-    targetCameraRef.current.target.set(...view.target);
-    targetCameraRef.current.lerping = true;
+    if (view) {
+      targetCameraRef.current.pos.set(...view.pos);
+      targetCameraRef.current.target.set(...view.target);
+      targetCameraRef.current.lerping = true;
+    }
   }, [cameraPreset]);
 
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
+    const isMobileGpu =
+      window.innerWidth < 820 || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x050812);
-    scene.fog = new THREE.FogExp2(0x050812, 0.0042);
+    scene.background = new THREE.Color(0x060913);
+    scene.fog = new THREE.FogExp2(0x060913, 0.0045);
 
     const computeCameraFov = (w: number, h: number) => {
       const aspect = Math.max(0.35, w / Math.max(1, h));
-      return aspect < 1 ? Math.min(62, Math.round(39 / Math.pow(aspect, 0.65))) : 39;
+      return aspect < 1 ? Math.min(60, Math.round(39 / Math.pow(aspect, 0.62))) : 39;
     };
 
     const initW = Math.max(1, container.clientWidth);
@@ -1419,102 +1652,128 @@ export function Office3DScene({
     const camera = new THREE.PerspectiveCamera(
       computeCameraFov(initW, initH),
       initW / initH,
-      0.1,
-      180
+      0.2,
+      150
     );
     camera.position.set(...CAMERA_VIEWS.overview.pos);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !isMobileGpu,
+      powerPreference: 'high-performance',
+      stencil: false,
+    });
+    renderer.setPixelRatio(
+      isMobileGpu
+        ? Math.min(window.devicePixelRatio || 1, 1.25)
+        : Math.min(window.devicePixelRatio || 1, 1.75)
+    );
     renderer.domElement.style.position = 'absolute';
     renderer.domElement.style.inset = '0';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.display = 'block';
     renderer.setSize(initW, initH, false);
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = !isMobileGpu;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.28;
+    renderer.toneMappingExposure = isMobileGpu ? 1.38 : 1.28;
     container.appendChild(renderer.domElement);
 
-    // Real PBR Studio Reflections (Blender Eevee / Cycles feel on glass, metal, & chrome!)
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const roomEnv = new RoomEnvironment();
-    const envTarget = pmrem.fromScene(roomEnv, 0.04);
-    scene.environment = envTarget.texture;
-    roomEnv.dispose();
+    // Real PBR Studio Reflections on desktop only (skips heavy PMREM lookup on mobile GPUs!)
+    let pmrem: THREE.PMREMGenerator | null = null;
+    let envTarget: THREE.WebGLRenderTarget | null = null;
+    if (!isMobileGpu) {
+      pmrem = new THREE.PMREMGenerator(renderer);
+      const roomEnv = new RoomEnvironment();
+      envTarget = pmrem.fromScene(roomEnv, 0.04);
+      scene.environment = envTarget.texture;
+      roomEnv.dispose();
+    }
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(...CAMERA_VIEWS.overview.target);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
-    controls.minDistance = 2.6;
-    controls.maxDistance = 85.0;
+    controls.dampingFactor = 0.08;
+    controls.minDistance = 2.8;
+    controls.maxDistance = 68.0;
     controls.maxPolarAngle = Math.PI / 2 - 0.05;
-    controls.minPolarAngle = 0.18;
-    controls.autoRotateSpeed = 0.78;
+    controls.minPolarAngle = 0.16;
+    controls.autoRotateSpeed = 0.72;
 
     const stopLerp = () => {
       targetCameraRef.current.lerping = false;
     };
     controls.addEventListener('start', stopLerp);
 
-    // --- Warm Luxury Architectural Studio Lighting (23.0m x 15.6m 7-Room Floorplan) ---
-    const hemiLight = new THREE.HemisphereLight(0xfff7ed, 0x1c1917, 1.28);
+    // --- High-Efficiency Architectural Studio Lighting (Bright & Fast on Mobile, Lush on Desktop!) ---
+    if (isMobileGpu) {
+      scene.add(new THREE.AmbientLight(0xfff5e4, 0.48));
+    }
+    const hemiLight = new THREE.HemisphereLight(0xfff7ed, 0x292d3a, isMobileGpu ? 2.05 : 1.38);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfffbf2, 1.9);
-    keyLight.position.set(12.5, 24.5, 16.5);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 75;
-    keyLight.shadow.camera.left = -26;
-    keyLight.shadow.camera.right = 26;
-    keyLight.shadow.camera.top = 26;
-    keyLight.shadow.camera.bottom = -26;
-    keyLight.shadow.bias = -0.0005;
+    const keyLight = new THREE.DirectionalLight(0xfffbf2, isMobileGpu ? 2.25 : 1.9);
+    keyLight.position.set(13.5, 25.0, 17.5);
+    if (!isMobileGpu) {
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.near = 2;
+      keyLight.shadow.camera.far = 72;
+      keyLight.shadow.camera.left = -24;
+      keyLight.shadow.camera.right = 24;
+      keyLight.shadow.camera.top = 24;
+      keyLight.shadow.camera.bottom = -24;
+      keyLight.shadow.bias = -0.0005;
+    }
     scene.add(keyLight);
 
-    const windowRimLeft = new THREE.PointLight(0x93c5fd, 2.3, 24);
-    windowRimLeft.position.set(-10.2, 3.6, -0.5);
-    scene.add(windowRimLeft);
-
-    const warmRimRight = new THREE.PointLight(0xfde68a, 2.8, 24);
-    warmRimRight.position.set(8.2, 3.8, -0.8);
-    scene.add(warmRimRight);
-
-    const frontFill = new THREE.DirectionalLight(0xfef3c7, 0.62);
-    frontFill.position.set(-3, 7, 13);
+    const frontFill = new THREE.DirectionalLight(0xfef3c7, isMobileGpu ? 1.35 : 0.85);
+    frontFill.position.set(-8, 11, 16);
     scene.add(frontFill);
 
-    const blenderGrid = new THREE.GridHelper(90, 90, 0x1e293b, 0x0c111f);
-    blenderGrid.position.y = -0.27;
-    scene.add(blenderGrid);
+    const warmAccentLight = isMobileGpu ? null : new THREE.PointLight(0xfde68a, 2.2, 28);
+    if (warmAccentLight) {
+      warmAccentLight.position.set(0, 3.6, 0.4);
+      scene.add(warmAccentLight);
+    }
 
     const floorTex = createFloorTexture();
     const rugTex = createRugTexture();
     const skylineTex = createSkylineTexture();
 
-    floorTex.repeat.set(6, 4);
+    // --- GRAND 2-STORY ARCHITECTURAL BASE PLINTH (ZERO STREET / ZERO CARS / ZERO CLUTTER!) ---
+    const plinth = new THREE.Mesh(
+      new THREE.BoxGeometry(35.6, 0.56, 19.6),
+      new THREE.MeshStandardMaterial({ color: 0x0e1017, roughness: 0.58, metalness: 0.25 })
+    );
+    plinth.position.set(0, -0.52, 1.0);
+    scene.add(plinth);
+
+    const plinthEdge = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(35.66, 0.58, 19.66)),
+      new THREE.LineBasicMaterial({ color: 0xd4a359, transparent: true, opacity: 0.32 })
+    );
+    plinthEdge.position.set(0, -0.52, 1.0);
+    scene.add(plinthEdge);
+
+    floorTex.repeat.set(7, 4);
     const floorSlab = new THREE.Mesh(
-      new THREE.BoxGeometry(32.0, 0.24, 17.0),
+      new THREE.BoxGeometry(34.0, 0.24, 18.0),
       new THREE.MeshStandardMaterial({
         map: floorTex,
         roughness: 0.36,
         metalness: 0.14,
       })
     );
-    floorSlab.position.set(0, -0.12, 0.7);
-    floorSlab.receiveShadow = true;
+    floorSlab.position.set(0, -0.12, 1.0);
+    floorSlab.receiveShadow = !isMobileGpu;
     scene.add(floorSlab);
 
     const slabEdge = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(32.04, 0.25, 17.04)),
-      new THREE.LineBasicMaterial({ color: 0xd4a359, transparent: true, opacity: 0.48 })
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(34.06, 0.25, 18.06)),
+      new THREE.LineBasicMaterial({ color: 0xd4a359, transparent: true, opacity: 0.52 })
     );
-    slabEdge.position.set(0, -0.12, 0.7);
+    slabEdge.position.set(0, -0.12, 1.0);
     scene.add(slabEdge);
 
     // Main Workspace Center Carpet
@@ -1523,80 +1782,93 @@ export function Office3DScene({
       new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.92, metalness: 0.02 })
     );
     rugMesh.position.set(0, 0.01, -3.5);
-    rugMesh.receiveShadow = true;
+    rugMesh.receiveShadow = !isMobileGpu;
     scene.add(rugMesh);
 
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x1b1917, roughness: 0.62, metalness: 0.1 });
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(32.0, 4.1, 0.16), wallMat);
-    backWall.position.set(0, 2.05, -7.72);
-    backWall.receiveShadow = true;
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(34.0, 4.25, 0.16), wallMat);
+    backWall.position.set(0, 2.125, -7.92);
+    backWall.receiveShadow = !isMobileGpu;
     scene.add(backWall);
 
+    // Instanced 1F Acoustic Walnut Slats (1 draw call instead of 120!)
     const slatMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.52, metalness: 0.08 });
-    for (let sx = -15.6; sx <= 15.6; sx += 0.26) {
-      // Leave clean cutouts for Meeting Whiteboard (-10.1..-6.7) and Main Live Command Screen (-2.4..+2.4)
+    const slat1FXs: number[] = [];
+    for (let sx = -16.6; sx <= 16.6; sx += 0.28) {
       if ((sx > -10.1 && sx < -6.7) || (sx > -2.4 && sx < 2.4)) continue;
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.8, 0.08), slatMat);
-      slat.position.set(sx, 1.95, -7.6);
-      slat.castShadow = true;
-      slat.receiveShadow = true;
-      scene.add(slat);
+      slat1FXs.push(sx);
     }
+    const slat1FInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 3.9, 0.08), slatMat, slat1FXs.length);
+    const s1Dummy = new THREE.Object3D();
+    slat1FXs.forEach((sx, idx) => {
+      s1Dummy.position.set(sx, 2.0, -7.8);
+      s1Dummy.updateMatrix();
+      slat1FInst.setMatrixAt(idx, s1Dummy.matrix);
+    });
+    slat1FInst.instanceMatrix.needsUpdate = true;
+    scene.add(slat1FInst);
 
     const coveLightTop = new THREE.Mesh(
-      new THREE.BoxGeometry(31.4, 0.042, 0.045),
+      new THREE.BoxGeometry(33.4, 0.042, 0.045),
       new THREE.MeshBasicMaterial({ color: 0xfde68a })
     );
-    coveLightTop.position.set(0, 3.92, -7.58);
+    coveLightTop.position.set(0, 4.02, -7.78);
     scene.add(coveLightTop);
 
     const baseboard = new THREE.Mesh(
-      new THREE.BoxGeometry(31.9, 0.09, 0.06),
+      new THREE.BoxGeometry(33.9, 0.09, 0.06),
       new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.4, metalness: 0.5 })
     );
-    baseboard.position.set(0, 0.045, -7.62);
+    baseboard.position.set(0, 0.045, -7.82);
     scene.add(baseboard);
 
     const beamMat = new THREE.MeshStandardMaterial({ color: 0x221f1d, roughness: 0.4, metalness: 0.6 });
-    const topBeamBack = new THREE.Mesh(new THREE.BoxGeometry(32.0, 0.16, 0.22), beamMat);
-    topBeamBack.position.set(0, 4.02, -7.65);
+    const topBeamBack = new THREE.Mesh(new THREE.BoxGeometry(34.0, 0.16, 0.22), beamMat);
+    topBeamBack.position.set(0, 4.18, -7.85);
     scene.add(topBeamBack);
 
-    const topBeamLeft = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 17.0), beamMat);
-    topBeamLeft.position.set(-15.92, 7.97, 0.7);
+    const topBeamLeft = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 18.0), beamMat);
+    topBeamLeft.position.set(-16.92, 8.27, 1.0);
     scene.add(topBeamLeft);
 
-    // Full 2-story panoramic night-city skyline along West outer facade (X = -15.92)
+    // Full 2-story panoramic night-city skyline along West outer facade (X = -16.92)
     const skylinePlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(16.8, 7.8),
+      new THREE.PlaneGeometry(17.8, 8.2),
       new THREE.MeshBasicMaterial({ map: skylineTex })
     );
     skylinePlane.rotation.y = Math.PI / 2;
-    skylinePlane.position.set(-16.08, 3.95, 0.7);
+    skylinePlane.position.set(-17.08, 4.1, 1.0);
     scene.add(skylinePlane);
 
     const windowGlass = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 7.8, 16.8),
-      new THREE.MeshPhysicalMaterial({
-        color: 0x1e293b,
-        roughness: 0.08,
-        metalness: 0.12,
-        transparent: true,
-        opacity: 0.2,
-        clearcoat: 1.0,
-      })
+      new THREE.BoxGeometry(0.05, 8.2, 17.8),
+      isMobileGpu
+        ? new THREE.MeshStandardMaterial({
+            color: 0x1e293b,
+            roughness: 0.16,
+            transparent: true,
+            opacity: 0.18,
+          })
+        : new THREE.MeshPhysicalMaterial({
+            color: 0x1e293b,
+            roughness: 0.08,
+            metalness: 0.12,
+            transparent: true,
+            opacity: 0.2,
+            clearcoat: 1.0,
+          })
     );
-    windowGlass.position.set(-15.92, 3.95, 0.7);
+    windowGlass.position.set(-16.92, 4.1, 1.0);
     scene.add(windowGlass);
 
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.35, metalness: 0.72 });
-    for (const mz of [-7.6, -4.2, -0.8, 2.6, 6.0, 9.1]) {
-      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.11, 7.95, 0.09), frameMat);
-      mullion.position.set(-15.92, 3.97, mz);
+    for (const mz of [-7.9, -4.4, -0.9, 2.6, 6.2, 9.8]) {
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.11, 8.3, 0.09), frameMat);
+      mullion.position.set(-16.92, 4.15, mz);
       scene.add(mullion);
     }
-    const windowSill = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 16.9), frameMat);
-    windowSill.position.set(-15.9, 0.05, 0.7);
+    const windowSill = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 17.9), frameMat);
+    windowSill.position.set(-16.9, 0.05, 1.0);
     scene.add(windowSill);
 
     const wallCanvas = document.createElement('canvas');
@@ -1617,7 +1889,7 @@ export function Office3DScene({
       new THREE.BoxGeometry(4.5, 1.88, 0.1),
       new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.28, metalness: 0.76 })
     );
-    wallScreenFrame.position.set(0, 2.58, -7.52);
+    wallScreenFrame.position.set(0, 2.58, -7.72);
     scene.add(wallScreenFrame);
 
     const wallScreenFace = new THREE.Mesh(
@@ -1630,7 +1902,7 @@ export function Office3DScene({
         roughness: 0.18,
       })
     );
-    wallScreenFace.position.set(0, 2.58, -7.466);
+    wallScreenFace.position.set(0, 2.58, -7.666);
     scene.add(wallScreenFace);
 
     const shelfGroup = new THREE.Group();
@@ -1710,17 +1982,17 @@ export function Office3DScene({
       plantGroup.add(leaf);
     }
 
-    buildArchitecturalPartitions(scene);
-    const loungeHandles = buildLoungeAndTvZone(scene);
-    const coffeeHandles = buildCoffeeBarZone(scene);
-    const extraRooms = buildExpandedRooms(scene);
-    const floor2Group = buildSecondFloor(scene);
-    const thirdFloorHandles = buildThirdFloorAndStreet(scene);
+    buildArchitecturalPartitions(scene, isMobileGpu);
+    const loungeHandles = buildLoungeAndTvZone(scene, isMobileGpu);
+    const coffeeHandles = buildCoffeeBarZone(scene, isMobileGpu);
+    const extraRooms = buildExpandedRooms(scene, isMobileGpu);
+    const floor2Handles = buildSecondFloor(scene, isMobileGpu);
     const catRig: OfficeCatRig = buildOfficeCat(scene);
 
     const serverGroup = new THREE.Group();
     serverGroup.position.set(8.85, 0, -6.15);
     serverGroup.rotation.y = -0.22;
+    serverGroup.userData.prop = 'ping_server';
     scene.add(serverGroup);
 
     const serverPlinth = new THREE.Mesh(
@@ -1768,15 +2040,17 @@ export function Office3DScene({
       serverGroup.add(ledCyan);
     }
 
-    const serverLight = new THREE.PointLight(0x22c55e, 1.5, 6.2);
-    serverLight.position.set(8.3, 1.6, -4.8);
-    scene.add(serverLight);
+    const serverLight = isMobileGpu ? null : new THREE.PointLight(0x22c55e, 1.35, 6.2);
+    if (serverLight) {
+      serverLight.position.set(8.3, 1.6, -4.8);
+      scene.add(serverLight);
+    }
 
-    const moteCount = 85;
+    const moteCount = isMobileGpu ? 24 : 70;
     const motePos = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i++) {
-      motePos[i * 3] = (Math.random() - 0.5) * 21.5;
-      motePos[i * 3 + 1] = 0.4 + Math.random() * 3.4;
+      motePos[i * 3] = (Math.random() - 0.5) * 28.0;
+      motePos[i * 3 + 1] = 0.4 + Math.random() * 6.8;
       motePos[i * 3 + 2] = -7.0 + Math.random() * 14.0;
     }
     const moteGeo = new THREE.BufferGeometry();
@@ -1785,19 +2059,26 @@ export function Office3DScene({
       moteGeo,
       new THREE.PointsMaterial({
         color: 0xfef3c7,
-        size: 0.042,
+        size: 0.045,
         transparent: true,
-        opacity: 0.36,
+        opacity: 0.34,
         depthWrite: false,
       })
     );
     scene.add(motes);
 
-    const prizRig = buildWorkstationAndCharacter(scene, 'priz', [0.0, 0, -1.25], 0);
-    const zuttaRig = buildWorkstationAndCharacter(scene, 'zutta', [2.55, 0, -3.55], -0.16);
-    const rpgRig = buildRpgBotCharacter(scene, [-2.55, 0, -3.55], 0.16);
-    const extraRigs = buildExtraAgents(scene);
+    const prizRig = buildWorkstationAndCharacter(scene, 'priz', [0.0, 0, -1.25], 0, isMobileGpu);
+    const zuttaRig = buildWorkstationAndCharacter(scene, 'zutta', [2.55, 0, -3.55], -0.16, isMobileGpu);
+    const rpgRig = buildRpgBotCharacter(scene, [-2.55, 0, -3.55], 0.16, isMobileGpu);
+    const extraRigs = buildExtraAgents(scene, isMobileGpu);
     const extraPickables = extraRigs.flatMap((r) => [r.hitGroup, r.actorRoot]);
+    const propPickables: THREE.Object3D[] = [
+      serverGroup,
+      ...loungeHandles.interactiveObjects,
+      ...coffeeHandles.interactiveObjects,
+      ...extraRooms.interactiveObjects,
+      ...floor2Handles.interactiveObjects,
+    ];
 
     const resolveDeskCollision = resolveWorldCollision;
 
@@ -1805,8 +2086,15 @@ export function Office3DScene({
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
 
-    const pickTarget = (clientX: number, clientY: number): AgentUsername | 'cat' | null => {
+    type PickResult =
+      | { kind: 'agent'; username: AgentUsername }
+      | { kind: 'cat' }
+      | { kind: 'prop'; prop: InteractivePropId }
+      | null;
+
+    const pickTarget = (clientX: number, clientY: number): PickResult => {
       const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
       pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
@@ -1820,26 +2108,50 @@ export function Office3DScene({
           rpgRig.actorRoot,
           ...extraPickables,
           catRig.hitGroup,
+          ...propPickables,
         ],
         true
       );
       if (hits.length === 0) return null;
-      let curr: THREE.Object3D | null = hits[0].object;
-      while (curr) {
-        if (typeof curr.userData?.agent === 'string') {
-          return curr.userData.agent as AgentUsername;
+      for (const hit of hits) {
+        let curr: THREE.Object3D | null = hit.object;
+        // Skip hits on hidden floor2 objects during L1 cutaway
+        let visibleChain = true;
+        let checkVis: THREE.Object3D | null = curr;
+        while (checkVis) {
+          if (!checkVis.visible) {
+            visibleChain = false;
+            break;
+          }
+          checkVis = checkVis.parent;
         }
-        if (curr.userData?.cat === 'mochi') {
-          return 'cat';
+        if (!visibleChain) continue;
+
+        while (curr) {
+          if (typeof curr.userData?.agent === 'string') {
+            return { kind: 'agent', username: curr.userData.agent as AgentUsername };
+          }
+          if (curr.userData?.cat === 'mochi') {
+            return { kind: 'cat' };
+          }
+          if (typeof curr.userData?.prop === 'string') {
+            return { kind: 'prop', prop: curr.userData.prop as InteractivePropId };
+          }
+          curr = curr.parent;
         }
-        curr = curr.parent;
       }
       return null;
     };
 
+    let lastHoverCheck = 0;
     const handlePointerMove = (e: PointerEvent) => {
+      // Skip expensive touch-move raycasts on phones!
+      if (e.pointerType === 'touch') return;
+      const nowMs = performance.now();
+      if (nowMs - lastHoverCheck < 55) return;
+      lastHoverCheck = nowMs;
       const picked = pickTarget(e.clientX, e.clientY);
-      setHoveredAgent(picked && picked !== 'cat' ? picked : null);
+      setHoveredAgent(picked?.kind === 'agent' ? picked.username : null);
       renderer.domElement.style.cursor = picked ? 'pointer' : 'grab';
     };
 
@@ -1849,10 +2161,20 @@ export function Office3DScene({
 
     const handlePointerUp = (e: PointerEvent) => {
       const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-      if (dist > 6) return;
+      if (dist > 8) return;
       const picked = pickTarget(e.clientX, e.clientY);
-      if (picked === 'cat') onPetCatRef.current?.();
-      else if (picked) onSelectAgentRef.current(picked);
+      if (!picked) return;
+      if (picked.kind === 'cat') {
+        triggerWorldInteractionRef.current('pet_cat');
+      } else if (picked.kind === 'prop') {
+        triggerWorldInteractionRef.current(picked.prop);
+      } else if (picked.kind === 'agent') {
+        if (isMobileGpu && !showAllBubblesRef.current) {
+          setInspectedAgent(picked.username);
+        } else {
+          onSelectAgentRef.current(picked.username);
+        }
+      }
     };
 
     renderer.domElement.addEventListener('pointermove', handlePointerMove);
@@ -2023,20 +2345,24 @@ export function Office3DScene({
       if (isLive && status === 'active') {
         auraMat.color.setHex(0x34d399);
         auraMat.opacity = 0.28 + Math.sin(t * 2.2) * 0.08;
-        rig.monitorLight.color.setHex(0xfde68a);
-        rig.monitorLight.intensity = activity === 'working' ? 1.55 + Math.sin(t * 2.8) * 0.16 : 0.7;
-        rig.deskLampLight.intensity = 1.5;
+        if (rig.monitorLight) {
+          rig.monitorLight.color.setHex(0xfde68a);
+          rig.monitorLight.intensity = activity === 'working' ? 1.55 + Math.sin(t * 2.8) * 0.16 : 0.7;
+        }
+        if (rig.deskLampLight) rig.deskLampLight.intensity = 1.4;
       } else if (isLive && status === 'waiting') {
         auraMat.color.setHex(0xf59e0b);
         auraMat.opacity = 0.26 + Math.sin(t * 1.6) * 0.08;
-        rig.monitorLight.color.setHex(0xf59e0b);
-        rig.monitorLight.intensity = 0.85;
-        rig.deskLampLight.intensity = 1.0;
+        if (rig.monitorLight) {
+          rig.monitorLight.color.setHex(0xf59e0b);
+          rig.monitorLight.intensity = 0.85;
+        }
+        if (rig.deskLampLight) rig.deskLampLight.intensity = 1.0;
       } else {
         auraMat.color.setHex(0x3f3f46);
         auraMat.opacity = 0.12;
-        rig.monitorLight.intensity = 0.22;
-        rig.deskLampLight.intensity = 0.45;
+        if (rig.monitorLight) rig.monitorLight.intensity = 0.22;
+        if (rig.deskLampLight) rig.deskLampLight.intensity = 0.45;
       }
 
       let targetX = rig.deskSeatPos.x;
@@ -2540,10 +2866,48 @@ export function Office3DScene({
       return { x, y, visible };
     };
 
+    const bgWarm = new THREE.Color(0x060913);
+    const bgCyber = new THREE.Color(0x060414);
+    const bgDaylight = new THREE.Color(0x0d1526);
+    const hemiSkyWarm = new THREE.Color(0xfff7ed);
+    const hemiSkyCyber = new THREE.Color(0x67e8f9);
+    const hemiSkyDay = new THREE.Color(0xf8fafc);
+    const keyWarm = new THREE.Color(0xfffbf2);
+    const keyCyber = new THREE.Color(0xc4b5fd);
+    const keyDay = new THREE.Color(0xffffff);
+    const serverWorldPos = new THREE.Vector3(8.85, 2.55, -6.15);
+
+    const canvasRedrawInterval = isMobileGpu ? 1.15 : 0.45;
+    const anchorUpdateInterval = isMobileGpu ? 0.05 : 0.033;
+    let lastWallDigest = '';
+    let lastTvChannelDrawn = -1;
+
     const animate = () => {
       rafId = requestAnimationFrame(animate);
+      if (document.hidden) {
+        clock.getDelta();
+        return;
+      }
+
       const dt = Math.min(0.05, clock.getDelta());
       const t = clock.elapsedTime;
+      fxTimersRef.current.clockSec = t;
+
+      // Smooth live 3D Lighting Mood transition (Warm / Cyber / Daylight)
+      const mood = lightingMoodRef.current;
+      const targetBg = mood === 'cyber' ? bgCyber : mood === 'daylight' ? bgDaylight : bgWarm;
+      const targetHemi = mood === 'cyber' ? hemiSkyCyber : mood === 'daylight' ? hemiSkyDay : hemiSkyWarm;
+      const targetKey = mood === 'cyber' ? keyCyber : mood === 'daylight' ? keyDay : keyWarm;
+      const targetExposure =
+        mood === 'daylight' ? (isMobileGpu ? 1.56 : 1.48) : mood === 'cyber' ? 1.32 : isMobileGpu ? 1.38 : 1.28;
+      (scene.background as THREE.Color).lerp(targetBg, Math.min(1, dt * 3.5));
+      if (scene.fog instanceof THREE.FogExp2) scene.fog.color.copy(scene.background as THREE.Color);
+      hemiLight.color.lerp(targetHemi, Math.min(1, dt * 3.5));
+      keyLight.color.lerp(targetKey, Math.min(1, dt * 3.5));
+      renderer.toneMappingExposure += (targetExposure - renderer.toneMappingExposure) * Math.min(1, dt * 3.5);
+      if (warmAccentLight) {
+        warmAccentLight.color.setHex(mood === 'cyber' ? 0x38bdf8 : mood === 'daylight' ? 0xffffff : 0xfde68a);
+      }
 
       controls.autoRotate = autoOrbitRef.current && !targetCameraRef.current.lerping;
 
@@ -2560,7 +2924,6 @@ export function Office3DScene({
 
       controls.update();
 
-      // Gentle decorative animations (crystal sculpture + floating studio light motes)
       crystalTrophy.rotation.y = t * 0.7;
       crystalTrophy.position.y = 1.78 + Math.sin(t * 1.8) * 0.035;
       motes.rotation.y = t * 0.025;
@@ -2583,10 +2946,17 @@ export function Office3DScene({
       const zuttaAct = animateCharacter(zuttaRig, 'zutta', zuttaProf, prizExpected, zuttaIdleSec, t, dt);
       const rpgAct = animateCharacter(rpgRig, 'rpgbot', rpgProf, prizExpected, rpgIdleSec, t, dt);
 
-      animateExtraAgents(extraRigs, curProfiles, t, dt);
+      animateExtraAgents(extraRigs, curProfiles, t, dt, {
+        catPos: catRig.root.position,
+        corePositions: [
+          { id: 'priz', x: prizRig.actorRoot.position.x, z: prizRig.actorRoot.position.z },
+          { id: 'zutta', x: zuttaRig.actorRoot.position.x, z: zuttaRig.actorRoot.position.z },
+          { id: 'rpgbot', x: rpgRig.actorRoot.position.x, z: rpgRig.actorRoot.position.z },
+        ],
+        overrideActivities: localExtraOverridesRef.current,
+      });
 
-      // Unified 6-iteration floor-aware rigid-body capsule physics across ALL 11 office agents
-      // (weighted invMass: seated characters stay locked in chairs, walking agents steer & slide smoothly)
+      // Unified floor-aware rigid-body capsule physics across ALL 11 office agents (L1 + L2)!
       const physicsBodies: PhysicsBody[] = [
         {
           id: 'priz',
@@ -2617,14 +2987,13 @@ export function Office3DScene({
           x: er.actorRoot.position.x,
           y: er.actorRoot.position.y,
           z: er.actorRoot.position.z,
-          locked: true, // Seated at dedicated studio workstations
-          skipDeskOwner: er.spec.username,
+          locked: !er.isWalking && er.isSeated,
+          skipDeskOwner: er.resolvedActivity === 'working' ? er.spec.username : null,
         })),
       ];
 
       solveOfficePhysics(physicsBodies);
 
-      // Commit post-physics coordinates back to Three.js rigs & sync head anchor positions
       const coreRigs: CharacterRig[] = [prizRig, zuttaRig, rpgRig];
       for (let ci = 0; ci < 3; ci++) {
         coreRigs[ci].actorRoot.position.x = physicsBodies[ci].x;
@@ -2643,6 +3012,9 @@ export function Office3DScene({
       }
 
       animateCat(catRig, t, dt);
+      if (t < fxTimersRef.current.catHappyUntil) {
+        catRig.bodyGroup.position.y += Math.abs(Math.sin(t * 11)) * 0.14;
+      }
 
       if (
         liveActivitiesRef.current.priz !== prizAct ||
@@ -2653,33 +3025,55 @@ export function Office3DScene({
         setLiveActivities({ priz: prizAct, zutta: zuttaAct, rpgbot: rpgAct });
       }
 
-      // Animate Coffee Bar espresso machine steam continuously
+      // Espresso steam boost on brew_coffee interaction
+      const coffeeBoost = t < fxTimersRef.current.coffeeUntil ? 2.1 : 1.0;
       coffeeHandles.espressoSteam.forEach((puff, idx) => {
-        const cycle = (t * 0.5 + idx * 0.33) % 1;
-        puff.position.y = 1.06 + cycle * 0.26;
-        puff.scale.setScalar(0.75 + cycle * 0.7);
-        (puff.material as THREE.MeshBasicMaterial).opacity = Math.sin(cycle * Math.PI) * 0.28;
+        const cycle = (t * 0.5 * coffeeBoost + idx * 0.33) % 1;
+        puff.position.y = 1.06 + cycle * 0.28 * coffeeBoost;
+        puff.scale.setScalar((0.75 + cycle * 0.7) * (coffeeBoost > 1 ? 1.35 : 1));
+        (puff.material as THREE.MeshBasicMaterial).opacity =
+          Math.sin(cycle * Math.PI) * (coffeeBoost > 1 ? 0.52 : 0.28);
       });
 
       const tvWatching =
+        tvChannelRef.current > 0 ||
         prizAct === 'sofa_tv' ||
         zuttaAct === 'sofa_tv' ||
         rpgAct === 'sofa_tv' ||
         prizAct === 'lying' ||
         zuttaAct === 'lying';
-      loungeHandles.tvLight.intensity = tvWatching ? 1.45 + Math.sin(t * 2.2) * 0.25 : 0.25;
+      if (loungeHandles.tvLight) {
+        loungeHandles.tvLight.intensity = tvWatching ? 1.45 + Math.sin(t * 2.2) * 0.25 : 0.25;
+      }
 
-      const isGamingActive = prizAct === 'gaming' || zuttaAct === 'gaming' || rpgAct === 'gaming';
-      extraRooms.gamingLight.intensity = isGamingActive ? 1.65 + Math.sin(t * 3.5) * 0.3 : 0.45;
+      const isGamingActive =
+        t < fxTimersRef.current.gamingUntil ||
+        prizAct === 'gaming' ||
+        zuttaAct === 'gaming' ||
+        rpgAct === 'gaming';
+      if (extraRooms.gamingLight) {
+        extraRooms.gamingLight.intensity = isGamingActive ? 1.8 + Math.sin(t * 4.5) * 0.35 : 0.45;
+      }
 
-      // Soft warm twinkle on balcony fairy bulbs
+      // 2F Creator Photo Studio Ring-Light Strobe Flash
+      if (t < fxTimersRef.current.photoFlashUntil) {
+        const flash = Math.sin((fxTimersRef.current.photoFlashUntil - t) * 24) > 0;
+        floor2Handles.photoRingMat.color.setHex(flash ? 0xffffff : 0x38bdf8);
+      } else {
+        floor2Handles.photoRingMat.color.setHex(0xfef3c7);
+      }
+
       extraRooms.fairyBulbs.forEach((mat, i) => {
         const glow = Math.sin(t * 1.8 + i * 0.9) > -0.35;
         mat.color.setHex(glow ? 0xfef3c7 : 0xf59e0b);
       });
 
+      const pingBoost = t < fxTimersRef.current.serverPingUntil;
       serverLeds.forEach((mat, i) => {
-        if (curServer.isOnline) {
+        if (pingBoost) {
+          const wave = Math.sin(t * 16 - i * 1.2) > 0;
+          mat.color.setHex(wave ? 0x38bdf8 : 0x34d399);
+        } else if (curServer.isOnline) {
           const pulse = Math.sin(t * 4.5 + i * 1.1) > -0.2;
           mat.color.setHex(pulse ? 0x22c55e : 0x14532d);
         } else {
@@ -2687,69 +3081,175 @@ export function Office3DScene({
           mat.color.setHex(blink ? 0xef4444 : 0x450a0a);
         }
       });
-      serverLight.color.setHex(curServer.isOnline ? 0x22c55e : 0xef4444);
-      serverLight.intensity = curServer.isOnline ? 1.35 + Math.sin(t * 2.5) * 0.2 : 1.5 * Math.abs(Math.sin(t * 4));
+      floor2Handles.eastServerLeds.forEach((mat, i) => {
+        if (pingBoost) {
+          const wave = Math.sin(t * 16 - i * 0.7) > 0;
+          mat.color.setHex(wave ? 0xfef08a : 0x22d3ee);
+        } else {
+          const pulse = Math.sin(t * 3.2 + i * 0.8) > -0.15;
+          mat.color.setHex(i % 2 === 0 ? (pulse ? 0x22d3ee : 0x0e7490) : pulse ? 0x34d399 : 0x065f46);
+        }
+      });
+      if (serverLight) {
+        serverLight.color.setHex(pingBoost ? 0x38bdf8 : curServer.isOnline ? 0x22c55e : 0xef4444);
+        serverLight.intensity = pingBoost
+          ? 2.4
+          : curServer.isOnline
+          ? 1.35 + Math.sin(t * 2.5) * 0.2
+          : 1.5 * Math.abs(Math.sin(t * 4));
+      }
 
-      if (t - lastCanvasRedraw > 0.22) {
+      // Throttled GPU CanvasTexture updates (drastically cuts mobile texImage2D stalls!)
+      const channelChanged = tvChannelRef.current !== lastTvChannelDrawn;
+      if (channelChanged || t - lastCanvasRedraw > canvasRedrawInterval) {
         lastCanvasRedraw = t;
+        lastTvChannelDrawn = tvChannelRef.current;
+
         drawDeskMonitorCanvas(prizRig.screenCanvas, 'priz', prizProf, t);
         prizRig.screenTex.needsUpdate = true;
         drawDeskMonitorCanvas(zuttaRig.screenCanvas, 'zutta', zuttaProf, t);
         zuttaRig.screenTex.needsUpdate = true;
         drawDeskMonitorCanvas(rpgRig.screenCanvas, 'rpgbot', rpgProf, t);
         rpgRig.screenTex.needsUpdate = true;
-        drawWallBoardCanvas(wallCanvas, curProfiles, curTasks, curFinance, curServer);
-        wallTex.needsUpdate = true;
-        drawSmartTvCanvas(loungeHandles.tvCanvas, tvWatching, t);
-        loungeHandles.tvTex.needsUpdate = true;
-        drawGamingScreenCanvas(extraRooms.gamingCanvas, isGamingActive, t);
-        extraRooms.gamingTex.needsUpdate = true;
+
+        const wallDigest = `${curProfiles.filter((p) => p.isConnected).length}:${curTasks.length}:${curFinance.balance}:${curServer.isOnline}:${curServer.pid}`;
+        if (wallDigest !== lastWallDigest) {
+          lastWallDigest = wallDigest;
+          drawWallBoardCanvas(wallCanvas, curProfiles, curTasks, curFinance, curServer);
+          wallTex.needsUpdate = true;
+        }
+
+        if (tvWatching || channelChanged) {
+          drawSmartTvCanvas(loungeHandles.tvCanvas, tvWatching, t, tvChannelRef.current);
+          loungeHandles.tvTex.needsUpdate = true;
+        }
+        if (isGamingActive) {
+          drawGamingScreenCanvas(extraRooms.gamingCanvas, isGamingActive, t);
+          extraRooms.gamingTex.needsUpdate = true;
+        }
       }
 
-      // Apply interactive 3-story dollhouse cutaway visibility (L1 / L2 / L3 / Semua)
+      // Interactive 2-Story Cutaway Visibility (L1 / L2 / Semua) — 1F Wings ALWAYS stay visible!
       const curFloorFilter = activeFloorRef.current;
-      floor2Group.visible = curFloorFilter === 'all' || curFloorFilter >= 2;
-      thirdFloorHandles.floor3Group.visible = curFloorFilter === 'all' || curFloorFilter === 3;
+      floor2Handles.floor2Group.visible = curFloorFilter === 'all' || curFloorFilter === 2;
       for (const er of extraRigs) {
         const showRig = curFloorFilter === 'all' || er.floor <= curFloorFilter;
         er.actorRoot.visible = showRig;
         er.deskRoot.visible = showRig;
       }
 
-      // Warm twinkling fairy lights on 3rd-floor Rooftop Sky Garden pergola
-      thirdFloorHandles.fairyBulbs.forEach((bMat, bi) => {
-        const pulse = 0.72 + 0.28 * Math.sin(t * 2.2 + bi * 0.9);
-        bMat.color.setRGB(1.0 * pulse, 0.92 * pulse, 0.56 * pulse);
-      });
-
       renderer.render(scene, camera);
 
-      if (t - lastAnchorUpdate > 0.033) {
+      // ZERO-REACT-RE-RENDER Direct DOM 3D Bubble Projection & 2D Overlap Repulsion!
+      if (t - lastAnchorUpdate > anchorUpdateInterval) {
         lastAnchorUpdate = t;
-        // Dynamically follow each character wherever they are across all 7 rooms!
+        const vw = container.clientWidth || 1000;
+        const vh = container.clientHeight || 600;
+        const narrow = vw < 900;
+        const showAll = showAllBubblesRef.current;
+        const curBubbleSize = bubbleSizeRef.current;
+        const hov = hoveredAgentRef.current;
+        const camP = cameraPresetRef.current;
+        const insp = inspectedAgentRef.current;
+
         prizRig.anchorWorldPos.copy(prizRig.actorRoot.position);
         prizRig.anchorWorldPos.y += prizAct === 'lying' ? 1.05 : 1.78;
-
         zuttaRig.anchorWorldPos.copy(zuttaRig.actorRoot.position);
         zuttaRig.anchorWorldPos.y += zuttaAct === 'lying' ? 1.05 : 1.78;
-
         rpgRig.anchorWorldPos.copy(rpgRig.actorRoot.position);
         rpgRig.anchorWorldPos.y += rpgAct === 'lying' ? 1.05 : 1.78;
 
-        // Place Server Downloader badge cleanly above the primary rack in the Glass Server Lab
-        const serverWorldPos = new THREE.Vector3(8.85, 2.55, -6.15);
-
-        setAnchors({
-          priz: projectToScreen(prizRig.anchorWorldPos),
-          zutta: projectToScreen(zuttaRig.anchorWorldPos),
-          rpgbot: projectToScreen(rpgRig.anchorWorldPos),
-          server: projectToScreen(serverWorldPos),
-        });
-        const nextExtra: Record<string, ScreenAnchor> = {};
-        for (const er of extraRigs) {
-          nextExtra[er.spec.username] = projectToScreen(er.anchorWorldPos);
+        const labelInputs: Label2DItem[] = [];
+        const coreList: Array<{ id: Core3DAgentUsername; rig: CharacterRig; prof: AgentProfile | undefined }> = [
+          { id: 'priz', rig: prizRig, prof: prizProf },
+          { id: 'zutta', rig: zuttaRig, prof: zuttaProf },
+          { id: 'rpgbot', rig: rpgRig, prof: rpgProf },
+        ];
+        for (const c of coreList) {
+          const a = projectToScreen(c.rig.anchorWorldPos);
+          const isExp = showAll || hov === c.id || camP === c.id || insp === c.id;
+          const effSize: BubbleSizeMode = isExp ? (curBubbleSize === 'pill' ? 'sm' : curBubbleSize) : 'pill';
+          const txt = c.prof?.isConnected && c.prof.thought ? `“${c.prof.thought}”` : c.prof?.currentTask || '';
+          const dim = estimateBubbleDimensions(txt, isExp, narrow, effSize);
+          const vis = Boolean(a.visible && c.prof) && a.x >= 4 && a.x <= vw - 4 && a.y >= 46 && a.y <= vh - 20;
+          labelInputs.push({
+            id: c.id,
+            x: a.x,
+            y: a.y,
+            w: dim.w,
+            h: dim.h,
+            visible: vis,
+            priority: hov === c.id || camP === c.id || insp === c.id ? 3 : 2,
+          });
         }
-        setExtraAnchors(nextExtra);
+        for (const er of extraRigs) {
+          const id = er.spec.username;
+          const prof = curProfiles.find((p) => p.username === id);
+          const floorVis = curFloorFilter === 'all' || er.floor <= curFloorFilter;
+          const a = projectToScreen(er.anchorWorldPos);
+          const isExp = showAll || hov === id || camP === id || insp === id;
+          const effSize: BubbleSizeMode = isExp ? (curBubbleSize === 'pill' ? 'sm' : curBubbleSize) : 'pill';
+          const txt = prof?.isConnected && prof.thought ? `“${prof.thought}”` : prof?.title || '';
+          const dim = estimateBubbleDimensions(txt, isExp, narrow, effSize);
+          const vis =
+            floorVis && Boolean(a.visible && prof) && a.x >= 4 && a.x <= vw - 4 && a.y >= 46 && a.y <= vh - 20;
+          labelInputs.push({
+            id,
+            x: a.x,
+            y: a.y,
+            w: dim.w,
+            h: dim.h,
+            visible: vis,
+            priority: hov === id || camP === id || insp === id ? 3 : 1,
+          });
+        }
+
+        const resolved = solveLabelOverlap2D(labelInputs, vw, vh);
+
+        for (const ag of ALL_AGENT_LIST) {
+          const btn = bubbleElRefs.current[ag.username];
+          const grp = calloutGroupRefs.current[ag.username];
+          const item = resolved[ag.username];
+          if (btn) {
+            if (!item) {
+              btn.style.display = 'none';
+            } else {
+              btn.style.display = '';
+              const clampedY = Math.max(66, item.y);
+              btn.style.transform = `translate3d(${item.x.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0) translate(-50%, -100%)`;
+            }
+          }
+          if (grp) {
+            if (!item || !item.displaced || !showAll) {
+              grp.style.display = 'none';
+            } else {
+              grp.style.display = '';
+              const line = calloutLineRefs.current[ag.username];
+              const dot = calloutDotRefs.current[ag.username];
+              if (line) {
+                line.setAttribute('x1', item.x.toFixed(1));
+                line.setAttribute('y1', Math.max(66, item.y).toFixed(1));
+                line.setAttribute('x2', item.anchorX.toFixed(1));
+                line.setAttribute('y2', item.anchorY.toFixed(1));
+              }
+              if (dot) {
+                dot.setAttribute('cx', item.anchorX.toFixed(1));
+                dot.setAttribute('cy', item.anchorY.toFixed(1));
+              }
+            }
+          }
+        }
+
+        const srvEl = serverBadgeRef.current;
+        if (srvEl) {
+          const srvAnchor = projectToScreen(serverWorldPos);
+          if (srvAnchor.visible && camP === 'server') {
+            srvEl.style.display = '';
+            srvEl.style.transform = `translate3d(${srvAnchor.x.toFixed(1)}px, ${Math.max(66, srvAnchor.y).toFixed(1)}px, 0) translate(-50%, -50%)`;
+          } else {
+            srvEl.style.display = 'none';
+          }
+        }
       }
     };
 
@@ -2773,8 +3273,8 @@ export function Office3DScene({
       prizRig.screenTex.dispose();
       zuttaRig.screenTex.dispose();
       rpgRig.screenTex.dispose();
-      envTarget.dispose();
-      pmrem.dispose();
+      envTarget?.dispose();
+      pmrem?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -2782,195 +3282,35 @@ export function Office3DScene({
     };
   }, []);
 
-  const prizProfile = profiles.find((p) => p.username === 'priz');
-  const zuttaProfile = profiles.find((p) => p.username === 'zutta');
-  const rpgProfile = profiles.find((p) => p.username === 'rpgbot');
-
-  // Unified 64-iteration 2D AABB repulsion solver across ALL 11 full-text agent bubbles!
-  const viewportW = mountRef.current?.clientWidth || 1200;
-  const viewportH = mountRef.current?.clientHeight || 680;
-  const isNarrowView = viewportW > 0 && viewportW < 1024;
-
-  const getCoreDisplayText = (prof: AgentProfile | undefined, who: Core3DAgentUsername): string => {
+  const getAgentSubtitle = (prof: AgentProfile | undefined, who: AgentUsername): string => {
     if (!prof) return '';
     if (prof.isConnected && prof.thought) return `“${prof.thought}”`;
-    const effectiveAct = liveActivities[who] || resolveEffectiveActivity(prof, who);
-    const isWorkingBreak = isActivelyWorkingTask(prof) && effectiveAct !== 'working';
-    const actText = getActivityBadgeText(effectiveAct, isWorkingBreak);
-    return effectiveAct === 'working' && prof.isConnected
-      ? prof.currentTask || (who === 'priz' ? 'Memantau tim' : 'Aktif bekerja')
-      : prof.isConnected
-      ? `${actText}${prof.currentTask ? ` · ${prof.currentTask}` : ''}`
-      : `${actText} · Offline`;
-  };
-
-  const allLabelInputs: Label2DItem[] = [];
-  for (const who of ['priz', 'zutta', 'rpgbot'] as const) {
-    const a = anchors[who];
-    const prof = profiles.find((p) => p.username === who);
-    const expanded = showAllBubbles || hoveredAgent === who || cameraPreset === who;
-    const dim = estimateBubbleDimensions(getCoreDisplayText(prof, who), expanded, isNarrowView);
-    allLabelInputs.push({
-      id: who,
-      x: a.x,
-      y: a.y,
-      w: dim.w,
-      h: dim.h,
-      visible: Boolean(a.visible && prof),
-      priority: hoveredAgent === who || cameraPreset === who ? 3 : 2,
-    });
-  }
-  for (const spec of EXTRA_AGENT_SPECS) {
-    const a = extraAnchors[spec.username];
-    const prof = profiles.find((p) => p.username === spec.username);
-    const agentFloor = spec.homePos[1] > 6.5 ? 3 : spec.homePos[1] > 2.0 ? 2 : 1;
-    const floorVisible = activeFloor === 'all' || agentFloor <= activeFloor;
-    const expanded = showAllBubbles || hoveredAgent === spec.username || cameraPreset === spec.username;
-    const txt = prof?.isConnected && prof.thought ? `“${prof.thought}”` : prof?.title || '';
-    const dim = estimateBubbleDimensions(txt, expanded, isNarrowView);
-    const inBounds =
-      floorVisible &&
-      Boolean(a?.visible && prof) &&
-      a.x >= 8 &&
-      a.x <= viewportW - 8 &&
-      a.y >= 48;
-    allLabelInputs.push({
-      id: spec.username,
-      x: a?.x ?? 0,
-      y: a?.y ?? 0,
-      w: dim.w,
-      h: dim.h,
-      visible: inBounds,
-      priority: hoveredAgent === spec.username || cameraPreset === spec.username ? 3 : 1,
-    });
-  }
-
-  const resolvedLabels = solveLabelOverlap2D(allLabelInputs, viewportW, viewportH);
-
-  const bubbleCoords: Record<Core3DAgentUsername, ScreenAnchor> = {
-    priz: {
-      x: resolvedLabels.priz?.x ?? anchors.priz.x,
-      y: resolvedLabels.priz?.y ?? anchors.priz.y,
-      visible: anchors.priz.visible,
-    },
-    zutta: {
-      x: resolvedLabels.zutta?.x ?? anchors.zutta.x,
-      y: resolvedLabels.zutta?.y ?? anchors.zutta.y,
-      visible: anchors.zutta.visible,
-    },
-    rpgbot: {
-      x: resolvedLabels.rpgbot?.x ?? anchors.rpgbot.x,
-      y: resolvedLabels.rpgbot?.y ?? anchors.rpgbot.y,
-      visible: anchors.rpgbot.visible,
-    },
-  };
-
-  const renderFloatingAgentBubble = (
-    profile: AgentProfile | undefined,
-    anchor: ScreenAnchor,
-    who: Core3DAgentUsername
-  ) => {
-    if (!profile || !anchor.visible) return null;
-    const isLive = profile.isConnected;
-    const dotColor = !isLive
-      ? 'bg-zinc-500'
-      : profile.status === 'active'
-      ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]'
-      : 'bg-amber-400';
-    const isHovered = hoveredAgent === who;
-
-    const effectiveAct = liveActivities[who] || resolveEffectiveActivity(profile, who);
-    const isWorkingBreak = isActivelyWorkingTask(profile) && effectiveAct !== 'working';
-    const actText = getActivityBadgeText(effectiveAct, isWorkingBreak);
-    const actionText =
-      effectiveAct === 'working' && isLive
-        ? profile.currentTask || (who === 'priz' ? 'Memantau tim' : 'Aktif bekerja')
-        : isLive
-        ? `${actText}${profile.currentTask ? ` · ${profile.currentTask}` : ''}`
-        : `${actText} · Offline`;
-
-    // Keep bubbles clear of top 3D toolbar and inside horizontal edges on phones
-    const clampedTop = Math.max(76, anchor.y);
-    const clampedX = anchor.x;
-    const isExpandedCard = showAllBubbles || isHovered || cameraPreset === who;
-
-    if (!isExpandedCard) {
-      return (
-        <button
-          type="button"
-          onClick={() => onSelectAgent(who)}
-          onMouseEnter={() => setHoveredAgent(who)}
-          onMouseLeave={() => setHoveredAgent((cur) => (cur === who ? null : cur))}
-          style={{
-            left: `${clampedX}px`,
-            top: `${clampedTop}px`,
-            transform: 'translate(-50%, -100%)',
-          }}
-          className={`pointer-events-auto absolute z-20 flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-left backdrop-blur-md transition-all duration-150 ${
-            isLive
-              ? 'border-violet-400/55 bg-[#0f0d16]/88 shadow-[0_4px_14px_rgba(124,58,237,0.28)] hover:border-amber-300'
-              : 'border-white/12 bg-[#0c0c10]/78 opacity-80 hover:opacity-100'
-          }`}
-        >
-          <AvatarBadge username={who} status={profile.status} size="xs" showDot={false} />
-          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor}`} />
-          <span className="text-[10.5px] font-semibold text-white">{profile.name}</span>
-          {isLive && (
-            <span className="rounded bg-emerald-500/20 px-1 font-mono text-[7.5px] font-semibold text-emerald-200">
-              {profile.actionSource === 'ai' ? 'AI' : 'LIVE'}
-            </span>
-          )}
-        </button>
-      );
+    if (who === 'priz' || who === 'zutta' || who === 'rpgbot') {
+      const effectiveAct = liveActivities[who] || resolveEffectiveActivity(prof, who);
+      const isWorkingBreak = isActivelyWorkingTask(prof) && effectiveAct !== 'working';
+      const actText = getActivityBadgeText(effectiveAct, isWorkingBreak);
+      return effectiveAct === 'working' && prof.isConnected
+        ? prof.currentTask || (who === 'priz' ? 'Memantau tim' : 'Aktif bekerja')
+        : prof.isConnected
+        ? `${actText}${prof.currentTask ? ` · ${prof.currentTask}` : ''}`
+        : actText;
     }
+    if (prof.activity && prof.activity !== 'auto') {
+      return getActivityBadgeText(prof.activity, false);
+    }
+    return prof.title || 'Aktif di HQ';
+  };
 
-    const resolved = resolvedLabels[who];
-    const boxW = resolved?.w ?? (isNarrowView ? 164 : 196);
+  const inspectedProf = inspectedAgent ? profiles.find((p) => p.username === inspectedAgent) : undefined;
+  const activeAgentProf = profiles.find((p) => p.username === activityAgent);
 
-    return (
-      <button
-        type="button"
-        onClick={() => onSelectAgent(who)}
-        onMouseEnter={() => setHoveredAgent(who)}
-        onMouseLeave={() => setHoveredAgent((cur) => (cur === who ? null : cur))}
-        style={{
-          left: `${clampedX}px`,
-          top: `${clampedTop}px`,
-          width: `${boxW}px`,
-          transform: 'translate(-50%, -100%)',
-        }}
-        className={`pointer-events-auto absolute z-20 rounded-[11px] border px-2 py-1.5 text-left backdrop-blur-xl transition-colors duration-150 ${
-          isLive
-            ? isHovered
-              ? 'z-40 border-violet-300/90 bg-[#12101a]/96 shadow-[0_10px_28px_rgba(139,92,246,0.52)]'
-              : 'border-violet-400/55 bg-[#0f0d15]/92 shadow-[0_6px_18px_rgba(124,58,237,0.28)]'
-            : 'border-white/15 bg-[#0c0c10]/88 hover:border-violet-400/40'
-        }`}
-      >
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <AvatarBadge username={who} status={profile.status} size="xs" showDot={false} />
-            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor}`} />
-            <span className="truncate text-[10.5px] font-semibold text-white">{profile.name}</span>
-          </div>
-          {isLive ? (
-            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/20 px-1 py-0.5 font-mono text-[7.5px] font-semibold text-emerald-200">
-              <Radio className="h-2 w-2 animate-pulse" />
-              {profile.actionSource === 'ai' ? 'AI' : 'LIVE'}
-            </span>
-          ) : (
-            <span className="shrink-0 font-mono text-[7.5px] uppercase text-zinc-500">OFF</span>
-          )}
-        </div>
-        {isLive && profile.thought ? (
-          <p className="mt-1 whitespace-normal break-words text-[9.5px] leading-[1.32] text-amber-200">
-            &ldquo;{profile.thought}&rdquo;
-          </p>
-        ) : (
-          <p className="mt-1 whitespace-normal break-words text-[9.5px] leading-[1.3] text-zinc-300">{actionText}</p>
-        )}
-      </button>
-    );
+  const cycleLightingMood = () => {
+    setLightingMood((cur) => {
+      const next: LightingMood = cur === 'warm' ? 'cyber' : cur === 'cyber' ? 'daylight' : 'warm';
+      const label = next === 'warm' ? 'Warm Gold' : next === 'cyber' ? 'Cyber Neon' : 'Daylight Studio';
+      showWorldBanner(`💡 Suasana 3D: ${label}`);
+      return next;
+    });
   };
 
   return (
@@ -2978,250 +3318,448 @@ export function Office3DScene({
       ref={sectionRef}
       className={
         isFullscreen3D
-          ? 'fixed inset-0 z-[100] flex h-[100dvh] w-[100vw] flex-col overflow-hidden bg-[#0b0a09]'
-          : 'glass-card relative flex h-full min-h-[190px] flex-1 flex-col overflow-hidden'
+          ? 'fixed inset-0 z-[100] flex h-[100dvh] w-[100vw] flex-col overflow-hidden bg-[#060913]'
+          : 'glass-card relative flex h-full min-h-[210px] flex-1 flex-col overflow-hidden'
       }
-      aria-label="Ruang Kantor 3D Interaktif"
+      aria-label="Ruang Kantor 3D Interaktif 2 Lantai"
     >
-      {/* 3D WebGL Canvas Mount (touch-none so phone touch-orbit never conflicts with page scroll) */}
+      {/* 3D WebGL Canvas Mount */}
       <div ref={mountRef} className="relative h-full w-full flex-1 select-none touch-none" />
 
-      {/* 3D Projected Floating Character Speech Bubbles + SVG Callout Leader Lines */}
+      {/* 3D Projected Floating Character Bubbles + SVG Callout Lines (Zero React Re-Render Positioning!) */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <svg className="pointer-events-none absolute inset-0 z-[5] h-full w-full">
-          {Object.entries(resolvedLabels).map(([id, item]) => {
-            if (!item.displaced) return null;
-            return (
-              <g key={`line-${id}`}>
-                <line
-                  x1={item.x}
-                  y1={item.y}
-                  x2={item.anchorX}
-                  y2={item.anchorY}
-                  stroke="rgba(251, 191, 36, 0.42)"
-                  strokeWidth="1.2"
-                  strokeDasharray="3 3"
-                />
-                <circle cx={item.anchorX} cy={item.anchorY} r="2.8" fill="rgba(52, 211, 153, 0.85)" />
-              </g>
-            );
-          })}
+          {ALL_AGENT_LIST.map((ag) => (
+            <g
+              key={`line-${ag.username}`}
+              ref={(el) => {
+                calloutGroupRefs.current[ag.username] = el;
+              }}
+              style={{ display: 'none' }}
+            >
+              <line
+                ref={(el) => {
+                  calloutLineRefs.current[ag.username] = el;
+                }}
+                stroke="rgba(251, 191, 36, 0.38)"
+                strokeWidth="1.2"
+                strokeDasharray="3 3"
+              />
+              <circle
+                ref={(el) => {
+                  calloutDotRefs.current[ag.username] = el;
+                }}
+                r="2.6"
+                fill="rgba(52, 211, 153, 0.85)"
+              />
+            </g>
+          ))}
         </svg>
-        {renderFloatingAgentBubble(prizProfile, bubbleCoords.priz, 'priz')}
-        {renderFloatingAgentBubble(zuttaProfile, bubbleCoords.zutta, 'zutta')}
-        {renderFloatingAgentBubble(rpgProfile, bubbleCoords.rpgbot, 'rpgbot')}
 
-        {EXTRA_AGENT_SPECS.map((spec) => {
-          const anchor = extraAnchors[spec.username];
-          const prof = profiles.find((p) => p.username === spec.username);
-          const pos = resolvedLabels[spec.username];
-          if (!anchor?.visible || !prof || !pos) return null;
+        {ALL_AGENT_LIST.map((ag) => {
+          const prof = profiles.find((p) => p.username === ag.username);
+          if (!prof) return null;
+          const isCore = ag.username === 'priz' || ag.username === 'zutta' || ag.username === 'rpgbot';
           const isLive = prof.isConnected;
-          const isHov = hoveredAgent === spec.username;
-          const isExpandedCard = showAllBubbles || isHov || cameraPreset === spec.username;
+          const isHov = hoveredAgent === ag.username;
+          const isExpandedCard =
+            showAllBubbles || isHov || cameraPreset === ag.username || inspectedAgent === ag.username;
+          const dotColor = !isLive
+            ? 'bg-zinc-500'
+            : prof.status === 'active'
+            ? 'bg-emerald-400 shadow-[0_0_7px_rgba(52,211,153,0.9)]'
+            : 'bg-amber-400';
+
+          const handleBubbleClick = () => {
+            if (!showAllBubbles && inspectedAgent !== ag.username && window.innerWidth < 900) {
+              setInspectedAgent(ag.username);
+              onCameraPresetChange(ag.username);
+            } else {
+              setInspectedAgent(null);
+              onSelectAgent(ag.username);
+            }
+          };
 
           if (!isExpandedCard) {
             return (
               <button
-                key={spec.username}
-                type="button"
-                onClick={() => onSelectAgent(spec.username)}
-                onMouseEnter={() => setHoveredAgent(spec.username)}
-                onMouseLeave={() => setHoveredAgent((cur) => (cur === spec.username ? null : cur))}
-                style={{
-                  left: `${pos.x}px`,
-                  top: `${pos.y}px`,
-                  transform: 'translate(-50%, -100%)',
+                key={ag.username}
+                ref={(el) => {
+                  bubbleElRefs.current[ag.username] = el;
                 }}
-                className={`pointer-events-auto absolute z-10 flex items-center gap-1.5 whitespace-nowrap rounded-full border pl-1 pr-2 py-0.5 text-left backdrop-blur-md transition ${
+                type="button"
+                onClick={handleBubbleClick}
+                onMouseEnter={() => setHoveredAgent(ag.username)}
+                onMouseLeave={() => setHoveredAgent((cur) => (cur === ag.username ? null : cur))}
+                style={{ left: 0, top: 0, display: 'none', willChange: 'transform' }}
+                className={`pointer-events-auto absolute z-10 flex items-center gap-1 whitespace-nowrap rounded-full border pl-1 pr-2 py-0.5 text-left md:backdrop-blur-md ${
                   isLive
-                    ? 'border-emerald-400/50 bg-[#0e1116]/88 shadow-md hover:border-amber-300'
-                    : 'border-white/10 bg-[#0b0b10]/72 opacity-75 hover:opacity-100'
+                    ? isCore
+                      ? 'border-violet-400/60 bg-[#0f0d18]/92 shadow-md hover:border-amber-300'
+                      : 'border-emerald-400/50 bg-[#0d1218]/90 shadow hover:border-amber-300'
+                    : 'border-white/15 bg-[#0b0d12]/85 hover:border-white/35'
                 }`}
               >
-                <AvatarBadge username={spec.username} status={prof.status} size="xs" showDot={false} />
-                <span
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                    isLive ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-zinc-500'
-                  }`}
-                />
+                <AvatarBadge username={ag.username} status={prof.status} size="xs" showDot={false} />
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor}`} />
                 <span className="text-[10px] font-semibold text-white">{prof.name}</span>
+                {isLive && (
+                  <span className="rounded bg-emerald-500/20 px-1 font-mono text-[7px] font-semibold text-emerald-200">
+                    {prof.actionSource === 'ai' ? 'AI' : 'LIVE'}
+                  </span>
+                )}
               </button>
             );
           }
 
+          const effectiveMode: BubbleSizeMode =
+            bubbleSize === 'pill' ? 'sm' : bubbleSize;
+          const sizeCardClass =
+            effectiveMode === 'mini'
+              ? 'w-[104px] rounded-[7px] px-1.5 py-0.5 sm:w-[116px]'
+              : effectiveMode === 'sm'
+              ? 'w-[132px] rounded-[9px] px-1.5 py-1 sm:w-[148px]'
+              : 'w-[156px] rounded-[11px] px-2 py-1.5 sm:w-[182px]';
+          const nameTextClass =
+            effectiveMode === 'mini'
+              ? 'text-[8.5px]'
+              : effectiveMode === 'sm'
+              ? 'text-[9.5px]'
+              : 'text-[10px]';
+          const bodyTextClass =
+            effectiveMode === 'mini'
+              ? 'mt-0.5 line-clamp-2 text-[7.6px] leading-[1.18]'
+              : effectiveMode === 'sm'
+              ? 'mt-0.5 line-clamp-3 text-[8.7px] leading-[1.26]'
+              : 'mt-1 text-[9.5px] leading-[1.3]';
+
           return (
             <button
-              key={spec.username}
-              type="button"
-              onClick={() => onSelectAgent(spec.username)}
-              onMouseEnter={() => setHoveredAgent(spec.username)}
-              onMouseLeave={() => setHoveredAgent((cur) => (cur === spec.username ? null : cur))}
-              style={{
-                left: `${pos.x}px`,
-                top: `${pos.y}px`,
-                width: `${pos.w}px`,
-                transform: 'translate(-50%, -100%)',
+              key={ag.username}
+              ref={(el) => {
+                bubbleElRefs.current[ag.username] = el;
               }}
-              className={`pointer-events-auto absolute rounded-[11px] border px-2 py-1.5 text-left shadow-lg backdrop-blur-xl transition-colors ${
-                isHov
-                  ? 'z-40 border-amber-300/80 bg-[#12101a]/96 shadow-xl'
-                  : 'z-10 border-emerald-400/50 bg-[#0e1116]/92 hover:border-amber-300/70'
+              type="button"
+              onClick={handleBubbleClick}
+              onMouseEnter={() => setHoveredAgent(ag.username)}
+              onMouseLeave={() => setHoveredAgent((cur) => (cur === ag.username ? null : cur))}
+              style={{ left: 0, top: 0, display: 'none', willChange: 'transform' }}
+              className={`pointer-events-auto absolute border text-left shadow-lg md:backdrop-blur-xl ${sizeCardClass} ${
+                isHov || inspectedAgent === ag.username
+                  ? 'z-40 border-amber-300/85 bg-[#12101c]/96 shadow-xl'
+                  : isCore
+                  ? 'z-20 border-violet-400/55 bg-[#0f0d16]/92'
+                  : 'z-10 border-emerald-400/45 bg-[#0d1118]/90'
               }`}
             >
-              <div className="flex items-center justify-between gap-1.5">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <AvatarBadge username={spec.username} status={prof.status} size="xs" showDot={false} />
-                  <span
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                      isLive ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-zinc-500'
-                    }`}
-                  />
-                  <span className="truncate text-[10px] font-semibold text-white">{prof.name}</span>
+              <div className="flex items-center justify-between gap-1">
+                <div className="flex min-w-0 items-center gap-1">
+                  {effectiveMode !== 'mini' && (
+                    <AvatarBadge username={ag.username} status={prof.status} size="xs" showDot={false} />
+                  )}
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor}`} />
+                  <span className={`truncate font-semibold text-white ${nameTextClass}`}>{prof.name}</span>
                 </div>
-                {isLive && (
-                  <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.2 font-mono text-[7.5px] font-semibold text-emerald-200">
+                {isLive ? (
+                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/20 px-1 py-0.2 font-mono text-[6.8px] font-semibold text-emerald-200">
+                    {effectiveMode !== 'mini' && <Radio className="h-2 w-2 animate-pulse" />}
                     {prof.actionSource === 'ai' ? 'AI' : 'LIVE'}
                   </span>
+                ) : (
+                  <span className="shrink-0 font-mono text-[6.8px] uppercase text-zinc-500">L{ag.floor}</span>
                 )}
               </div>
-              {isLive && prof.thought ? (
-                <p className="mt-1 whitespace-normal break-words text-[9.5px] leading-[1.32] text-amber-200">
-                  &ldquo;{prof.thought}&rdquo;
-                </p>
-              ) : (
-                <p className="mt-0.5 whitespace-normal break-words font-mono text-[8.5px] leading-snug text-zinc-400">
-                  {prof.title}
-                </p>
-              )}
+              <p
+                className={`whitespace-normal break-words ${bodyTextClass} ${
+                  isLive && prof.thought ? 'text-amber-200' : 'text-zinc-300'
+                }`}
+              >
+                {getAgentSubtitle(prof, ag.username)}
+              </p>
             </button>
           );
         })}
 
-        {anchors.server.visible && cameraPreset === 'server' && (
-          <div
-            style={{
-              left: `${anchors.server.x}px`,
-              top: `${Math.max(66, anchors.server.y)}px`,
-              transform: 'translate(-50%, -50%)',
-            }}
-            className="absolute z-10 whitespace-nowrap rounded-[10px] border border-white/12 bg-[#0b0b10]/86 px-2 py-1 font-mono text-[9px] shadow-lg backdrop-blur-md"
-          >
-            <div className="flex items-center gap-1.5 text-zinc-300">
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  serverStatus.isOnline ? 'bg-emerald-400' : 'bg-red-500'
-                }`}
-              />
-              <span>DOWNLOADER</span>
-              <span className="data-cyan">PID {serverStatus.pid}</span>
-            </div>
+        <div
+          ref={serverBadgeRef}
+          style={{ left: 0, top: 0, display: 'none', willChange: 'transform' }}
+          className="absolute z-10 whitespace-nowrap rounded-[10px] border border-white/15 bg-[#0b0d14]/92 px-2 py-1 font-mono text-[9px] shadow-lg"
+        >
+          <div className="flex items-center gap-1.5 text-zinc-300">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                serverStatus.isOnline ? 'bg-emerald-400' : 'bg-red-500'
+              }`}
+            />
+            <span>DOWNLOADER</span>
+            <span className="data-cyan">PID {serverStatus.pid}</span>
           </div>
-        )}
+        </div>
       </div>
 
-      {/* Top-Left Blender Viewport Camera Preset Toolbar (All 7 Rooms!) */}
-      <div className="pointer-events-auto absolute left-2.5 top-2.5 z-30 flex max-w-[calc(100%-122px)] items-center gap-1.5 sm:left-3 sm:top-3 sm:max-w-[calc(100%-340px)]">
-        <div className="hidden shrink-0 items-center gap-1.5 rounded-[12px] border border-white/10 bg-[#0c0c10]/82 px-2.5 py-1.5 backdrop-blur-xl sm:flex">
-          <Box className="h-3.5 w-3.5 text-violet-400" />
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-200">
-            3D Studio
-          </span>
+      {/* Live 3D World Interaction Feedback Banner */}
+      {worldBanner && (
+        <div className="pointer-events-none absolute left-1/2 top-12 z-40 max-w-[92%] -translate-x-1/2 rounded-full border border-amber-400/45 bg-[#12101a]/95 px-3 py-1 text-center text-[11px] font-medium text-amber-100 shadow-lg sm:top-14">
+          {worldBanner}
         </div>
+      )}
 
-        {/* Cutaway 3-Floor Selector (L1 / L2 / L3 / Semua) */}
-        <div className="flex shrink-0 items-center rounded-[12px] border border-cyan-400/25 bg-[#080d18]/90 p-0.5 font-mono text-[10px] backdrop-blur-xl">
-          {(
-            [
-              { id: 1, label: 'L1', cam: 'floor1' },
-              { id: 2, label: 'L2', cam: 'floor2' },
-              { id: 3, label: 'L3', cam: 'floor3' },
-              { id: 'all', label: 'Semua', cam: 'overview' },
-            ] as const
-          ).map((fl) => (
+      {/* Top Responsive HUD Bar (2 crisp rows on mobile <640px, 1 sleek row on sm+ — ZERO text clipping!) */}
+      <div className="pointer-events-none absolute left-2 right-2 top-2 z-30 flex flex-col gap-1 sm:left-3 sm:right-3 sm:top-3 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+        <div className="flex items-center justify-between gap-1 sm:min-w-0 sm:flex-1 sm:justify-start sm:gap-1.5">
+          <div className="pointer-events-auto hidden shrink-0 items-center gap-1.5 rounded-[10px] border border-white/10 bg-[#0b0d14]/88 px-2.5 py-1.5 md:backdrop-blur-xl lg:flex">
+            <Box className="h-3.5 w-3.5 text-amber-300" />
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-zinc-200">
+              HQ 2-Lantai
+            </span>
+          </div>
+
+          {/* 2-Floor Cutaway Switcher: L1 | L2 | Semua */}
+          <div className="pointer-events-auto flex shrink-0 items-center rounded-[10px] border border-cyan-400/30 bg-[#080d18]/94 p-0.5 font-mono text-[10px] md:backdrop-blur-xl">
+            {(
+              [
+                { id: 1, label: 'L1', cam: 'floor1' },
+                { id: 2, label: 'L2', cam: 'floor2' },
+                { id: 'all', label: 'Semua', cam: 'overview' },
+              ] as const
+            ).map((fl) => (
+              <button
+                key={String(fl.id)}
+                type="button"
+                onClick={() => {
+                  setActiveFloor(fl.id);
+                  onCameraPresetChange(fl.cam);
+                }}
+                className={`rounded-[7px] px-2 py-1 font-semibold transition ${
+                  activeFloor === fl.id
+                    ? 'bg-sky-500 text-white shadow-[0_0_10px_rgba(56,189,248,0.45)]'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {fl.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Desktop inline Camera Presets */}
+          <div className="pointer-events-auto no-scrollbar hidden min-w-0 flex-1 items-center overflow-x-auto rounded-[10px] border border-white/10 bg-[#0b0d14]/88 p-0.5 font-mono text-[10px] md:backdrop-blur-xl sm:flex">
+            {(
+              [
+                { id: 'overview', label: 'Overview' },
+                { id: 'floor2', label: 'Lt.2' },
+                { id: 'priz', label: 'Priz' },
+                { id: 'zutta', label: 'Zutta' },
+                { id: 'rpgbot', label: 'XIlotlle' },
+                { id: 'meeting', label: 'Meeting' },
+                { id: 'lounge', label: 'Lounge' },
+                { id: 'rest', label: 'Game' },
+                { id: 'pantry', label: 'Pantry' },
+                { id: 'balcony', label: 'Taman' },
+                { id: 'cat', label: 'Mochi' },
+                { id: 'server', label: 'Server' },
+                { id: 'top', label: 'Top' },
+              ] as const
+            ).map((cam) => (
+              <button
+                key={cam.id}
+                type="button"
+                onClick={() => onCameraPresetChange(cam.id)}
+                className={`shrink-0 rounded-[7px] px-2 py-1 transition ${
+                  cameraPreset === cam.id
+                    ? 'accent-pill text-white shadow'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {cam.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Mobile Row-1 Right Controls */}
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1 sm:hidden">
+            <div
+              className="flex h-7 items-center rounded-[9px] border border-amber-400/35 bg-[#0b0d14]/94 p-0.5 font-mono text-[10px]"
+              title="Ubah ukuran bubble obrolan AI"
+            >
+              <button
+                type="button"
+                onClick={() => stepBubbleSize(-1)}
+                disabled={bubbleSize === 'pill'}
+                aria-label="Perkecil ukuran obrolan"
+                className="flex h-6 w-5 items-center justify-center rounded-[6px] text-zinc-300 disabled:opacity-30"
+              >
+                <Minus className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={cycleBubbleSize}
+                title={`Ukuran obrolan aktif: ${BUBBLE_SIZE_LABELS[bubbleSize]}`}
+                className={`flex h-6 items-center gap-1 rounded-[6px] px-1.5 font-semibold ${
+                  bubbleSize === 'pill' ? 'text-zinc-300' : 'bg-amber-500/20 text-amber-100'
+                }`}
+              >
+                <MessageSquare className="h-2.5 w-2.5 shrink-0 text-amber-300" />
+                <span>{BUBBLE_SIZE_LABELS[bubbleSize]}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => stepBubbleSize(1)}
+                disabled={bubbleSize === 'md'}
+                aria-label="Perbesar ukuran obrolan"
+                className="flex h-6 w-5 items-center justify-center rounded-[6px] text-zinc-300 disabled:opacity-30"
+              >
+                <Plus className="h-3 w-3" />
+              </button>
+            </div>
             <button
-              key={String(fl.id)}
+              type="button"
+              onClick={cycleLightingMood}
+              aria-label="Ganti Suasana Pencahayaan"
+              className="flex h-7 w-7 items-center justify-center rounded-[9px] border border-white/12 bg-[#0b0d14]/92 text-amber-300"
+            >
+              <Lightbulb className="h-3.5 w-3.5" />
+            </button>
+            <button
               type="button"
               onClick={() => {
-                setActiveFloor(fl.id);
-                onCameraPresetChange(fl.cam);
+                setAutoOrbit(false);
+                setActiveFloor('all');
+                setInspectedAgent(null);
+                const view = CAMERA_VIEWS.overview;
+                targetCameraRef.current.pos.set(...view.pos);
+                targetCameraRef.current.target.set(...view.target);
+                targetCameraRef.current.lerping = true;
+                onCameraPresetChange('overview');
               }}
-              className={`rounded-[9px] px-2 py-1 font-semibold transition ${
-                activeFloor === fl.id
-                  ? 'bg-sky-500 text-white shadow-[0_0_12px_rgba(56,189,248,0.55)]'
-                  : 'text-zinc-400 hover:text-white'
+              aria-label="Reset Kamera 3D"
+              className="flex h-7 w-7 items-center justify-center rounded-[9px] border border-white/12 bg-[#0b0d14]/92 text-zinc-300"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={toggleFullscreen3D}
+              aria-label="Fullscreen 3D Model"
+              className={`flex h-7 w-7 items-center justify-center rounded-[9px] border ${
+                isFullscreen3D
+                  ? 'accent-pill border-white/30 text-white'
+                  : 'border-white/12 bg-[#0b0d14]/92 text-zinc-200'
               }`}
             >
-              {fl.label}
+              {isFullscreen3D ? <Shrink className="h-3.5 w-3.5" /> : <Expand className="h-3.5 w-3.5" />}
             </button>
-          ))}
+          </div>
         </div>
 
-        <div className="no-scrollbar flex min-w-0 items-center overflow-x-auto rounded-[12px] border border-white/10 bg-[#0c0c10]/82 p-0.5 font-mono text-[10px] backdrop-blur-xl">
+        {/* Mobile Row-2: Full-width Scrollable Camera Strip (Zero clipping!) */}
+        <div className="pointer-events-auto no-scrollbar flex items-center gap-0.5 overflow-x-auto rounded-[9px] border border-white/10 bg-[#0b0d14]/86 p-0.5 font-mono text-[9.5px] sm:hidden">
           {(
             [
               { id: 'overview', label: 'Overview' },
-              { id: 'floor3', label: 'Rooftop' },
-              { id: 'floor2', label: 'Lantai 2' },
+              { id: 'floor2', label: 'Lt.2' },
               { id: 'priz', label: 'Priz' },
               { id: 'zutta', label: 'Zutta' },
               { id: 'rpgbot', label: 'XIlotlle' },
               { id: 'meeting', label: 'Meeting' },
               { id: 'lounge', label: 'Lounge' },
-              { id: 'rest', label: 'Rest/Game' },
+              { id: 'rest', label: 'Game' },
               { id: 'pantry', label: 'Pantry' },
-              { id: 'balcony', label: 'Balkon' },
+              { id: 'balcony', label: 'Taman' },
               { id: 'cat', label: 'Mochi' },
               { id: 'server', label: 'Server' },
               { id: 'top', label: 'Top' },
             ] as const
           ).map((cam) => (
             <button
-              key={cam.id}
+              key={`m-${cam.id}`}
               type="button"
               onClick={() => onCameraPresetChange(cam.id)}
-              className={`shrink-0 rounded-[9px] px-2 py-1 transition ${
-                cameraPreset === cam.id
-                  ? 'accent-pill text-white shadow'
-                  : 'text-zinc-400 hover:text-white'
+              className={`shrink-0 rounded-[6px] px-2 py-0.5 transition ${
+                cameraPreset === cam.id ? 'accent-pill text-white shadow' : 'text-zinc-400'
               }`}
             >
               {cam.label}
             </button>
           ))}
         </div>
-      </div>
 
-      {/* Top-Right Blender Axis Badge + Auto-Orbit Tour + Reset + Desktop Collapse/Expand */}
-      <div className="pointer-events-auto absolute right-2.5 top-2.5 z-30 flex items-center gap-1 sm:right-3 sm:top-3 sm:gap-1.5">
-        <div className="hidden items-center gap-1.5 rounded-[12px] border border-white/10 bg-[#0c0c10]/82 px-2.5 py-1.5 font-mono text-[10px] backdrop-blur-xl sm:flex">
+        {/* Desktop Top-Right Controls: Chat Size [- Mini +], Lighting Mood, Tour, Reset, Fullscreen */}
+        <div className="pointer-events-auto hidden shrink-0 items-center gap-1.5 sm:flex">
+        <div className="hidden items-center gap-1.5 rounded-[11px] border border-white/10 bg-[#0b0d14]/88 px-2.5 py-1.5 font-mono text-[10px] xl:flex">
           <Camera className="h-3 w-3 text-violet-400" />
           <span className="text-red-400">X</span>
           <span className="text-emerald-400">Y</span>
           <span className="text-violet-400">Z</span>
         </div>
 
+        {/* Resizable Chat Bubble Controls: [ - ] [ Chat: Mini ] [ + ] (Pill -> Mini -> Kecil -> Normal) */}
+        <div
+          className="flex h-7 items-center rounded-[9px] border border-amber-400/35 bg-[#0b0d14]/94 p-0.5 font-mono text-[10px]"
+          title="Ubah ukuran bubble obrolan AI (Pill / Mini / Kecil / Normal)"
+        >
+          <button
+            type="button"
+            onClick={() => stepBubbleSize(-1)}
+            disabled={bubbleSize === 'pill'}
+            aria-label="Perkecil ukuran obrolan"
+            title="Perkecil ukuran obrolan"
+            className="flex h-6 w-5 items-center justify-center rounded-[6px] text-zinc-300 hover:bg-white/10 hover:text-white disabled:opacity-30"
+          >
+            <Minus className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={cycleBubbleSize}
+            title={`Ukuran obrolan aktif: ${BUBBLE_SIZE_LABELS[bubbleSize]} (klik untuk ganti)`}
+            className={`flex h-6 items-center gap-1 rounded-[6px] px-1.5 font-semibold transition ${
+              bubbleSize === 'pill'
+                ? 'text-zinc-300 hover:text-white'
+                : 'bg-amber-500/20 text-amber-100 hover:bg-amber-500/30'
+            }`}
+          >
+            <MessageSquare className="h-2.5 w-2.5 shrink-0 text-amber-300" />
+            <span>{BUBBLE_SIZE_LABELS[bubbleSize]}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => stepBubbleSize(1)}
+            disabled={bubbleSize === 'md'}
+            aria-label="Perbesar ukuran obrolan"
+            title="Perbesar ukuran obrolan"
+            className="flex h-6 w-5 items-center justify-center rounded-[6px] text-zinc-300 hover:bg-white/10 hover:text-white disabled:opacity-30"
+          >
+            <Plus className="h-3 w-3" />
+          </button>
+        </div>
+
         <button
           type="button"
-          onClick={() => setShowAllBubbles((v) => !v)}
-          title={showAllBubbles ? 'Mode Label Rapi (hover/fokus untuk baca pikiran)' : 'Tampilkan Semua Bubble Pikiran'}
-          className={`flex h-7 items-center gap-1 rounded-[10px] border px-2 font-mono text-[10px] backdrop-blur-xl transition ${
-            showAllBubbles
-              ? 'border-amber-400/60 bg-amber-500/25 text-amber-100'
-              : 'border-white/10 bg-[#0c0c10]/82 text-zinc-300 hover:border-amber-400/40 hover:text-white'
+          onClick={cycleLightingMood}
+          title="Ganti Suasana Pencahayaan 3D (Warm / Cyber / Daylight)"
+          aria-label="Ganti Suasana Pencahayaan"
+          className={`flex h-7 w-7 items-center justify-center rounded-[9px] border transition sm:w-auto sm:gap-1 sm:px-2 ${
+            lightingMood === 'cyber'
+              ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
+              : lightingMood === 'daylight'
+              ? 'border-sky-300/60 bg-sky-400/20 text-sky-100'
+              : 'border-white/12 bg-[#0b0d14]/92 text-amber-300 hover:border-amber-400/50'
           }`}
         >
-          <span>{showAllBubbles ? 'Bubble: Penuh' : 'Bubble: Rapi'}</span>
+          <Lightbulb className="h-3.5 w-3.5" />
+          <span className="hidden font-mono text-[10px] md:inline">
+            {lightingMood === 'warm' ? 'Warm' : lightingMood === 'cyber' ? 'Cyber' : 'Terang'}
+          </span>
         </button>
 
         <button
           type="button"
           onClick={() => setAutoOrbit((v) => !v)}
           title={autoOrbit ? 'Matikan Auto-Orbit' : 'Aktifkan Auto-Orbit Kamera'}
-          className={`flex h-7 items-center gap-1 rounded-[10px] border px-2 font-mono text-[10px] backdrop-blur-xl transition ${
+          aria-label="Auto Orbit"
+          className={`hidden h-7 items-center gap-1 rounded-[9px] border px-2 font-mono text-[10px] transition sm:flex ${
             autoOrbit
               ? 'border-violet-400/60 bg-violet-600/35 text-violet-100'
-              : 'border-white/10 bg-[#0c0c10]/82 text-zinc-400 hover:border-violet-400/40 hover:text-white'
+              : 'border-white/12 bg-[#0b0d14]/92 text-zinc-400 hover:border-violet-400/40 hover:text-white'
           }`}
         >
           <Orbit className={`h-3.5 w-3.5 ${autoOrbit ? 'animate-spin' : ''}`} />
@@ -3232,6 +3770,8 @@ export function Office3DScene({
           type="button"
           onClick={() => {
             setAutoOrbit(false);
+            setActiveFloor('all');
+            setInspectedAgent(null);
             const view = CAMERA_VIEWS.overview;
             targetCameraRef.current.pos.set(...view.pos);
             targetCameraRef.current.target.set(...view.target);
@@ -3239,26 +3779,25 @@ export function Office3DScene({
             onCameraPresetChange('overview');
           }}
           title="Reset Kamera 3D"
-          className="btn-glass flex h-7 w-7 items-center justify-center rounded-[10px] bg-[#0c0c10]/82 backdrop-blur-xl"
+          className="flex h-7 w-7 items-center justify-center rounded-[9px] border border-white/12 bg-[#0b0d14]/92 text-zinc-300 hover:text-white"
           aria-label="Reset Kamera 3D"
         >
           <RotateCcw className="h-3.5 w-3.5" />
         </button>
 
-        {/* TRUE Fullscreen 3D Model Toggle (Visible on BOTH Mobile AND Desktop!) */}
         <button
           type="button"
           onClick={toggleFullscreen3D}
           title={isFullscreen3D ? 'Keluar Fullscreen 3D (ESC)' : 'Layar Penuh 3D Model'}
           aria-label={isFullscreen3D ? 'Keluar Fullscreen 3D' : 'Fullscreen 3D Model'}
-          className={`flex h-7 items-center gap-1 rounded-[10px] border px-2 text-[10.5px] font-medium backdrop-blur-xl transition ${
+          className={`flex h-7 items-center gap-1 rounded-[9px] border px-2 text-[10.5px] font-medium transition ${
             isFullscreen3D
               ? 'accent-pill border-white/30 text-white shadow'
-              : 'border-white/12 bg-[#0c0c10]/85 text-zinc-200 hover:border-amber-400/50 hover:text-white'
+              : 'border-white/12 bg-[#0b0d14]/92 text-zinc-200 hover:border-amber-400/50 hover:text-white'
           }`}
         >
           {isFullscreen3D ? <Shrink className="h-3.5 w-3.5" /> : <Expand className="h-3.5 w-3.5" />}
-          <span className="hidden sm:inline">{isFullscreen3D ? 'Keluar' : 'Fullscreen'}</span>
+          <span className="hidden sm:inline">{isFullscreen3D ? 'Keluar' : 'Full'}</span>
         </button>
 
         {!isFullscreen3D && onCollapse && (
@@ -3266,7 +3805,7 @@ export function Office3DScene({
             type="button"
             onClick={onCollapse}
             title="Ciutkan 3D Studio agar Papan Tugas lebih luas"
-            className="btn-glass hidden h-7 items-center gap-1 rounded-[10px] bg-[#0c0c10]/82 px-2 text-[10.5px] font-medium backdrop-blur-xl lg:flex"
+            className="btn-glass hidden h-7 items-center gap-1 rounded-[9px] bg-[#0b0d14]/90 px-2 text-[10.5px] font-medium lg:flex"
           >
             <ChevronUp className="h-3.5 w-3.5" />
             <span className="hidden md:inline">Ciutkan</span>
@@ -3281,85 +3820,266 @@ export function Office3DScene({
             className="btn-purple hidden items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium lg:flex"
           >
             {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-            <span className="hidden sm:inline">{expanded ? 'Split View' : 'Fokus 3D'}</span>
+            <span className="hidden sm:inline">{expanded ? 'Split' : 'Fokus 3D'}</span>
           </button>
         )}
+        </div>
       </div>
 
-      {/* Bottom-Left Subtle Blender Navigation Legend */}
-      <div className="pointer-events-none absolute bottom-2.5 left-3 z-20 hidden items-center gap-2 rounded-[10px] border border-white/[0.07] bg-[#0c0c10]/72 px-2.5 py-1 font-mono text-[10px] text-zinc-400 backdrop-blur-md xl:flex">
-        <span>Drag: Orbit</span>
-        <span className="text-zinc-600">•</span>
-        <span>Scroll: Zoom</span>
-        <span className="text-zinc-600">•</span>
-        <span>Klik Karakter: Buka Meja</span>
-      </div>
-
-      {/* Bottom-Right Living Activity Quick Switcher (Single-row scrollable on phones, clean on desktop) */}
-      {onChangeActivity && (
-        <div className="pointer-events-auto absolute bottom-2 right-2 left-2 z-30 flex items-center gap-1.5 rounded-[12px] border border-white/10 bg-[#0c0c10]/88 px-2 py-1.5 backdrop-blur-xl sm:bottom-2.5 sm:right-2.5 sm:left-auto">
-          <div className="flex shrink-0 items-center rounded-[8px] border border-white/10 bg-black/50 p-0.5 font-mono text-[10px]">
-            {(['priz', 'zutta', 'rpgbot'] as const).map((u) => (
+      {/* Quick Inspected Agent Pop-Card (Tap any agent on Mobile / Rapi mode!) */}
+      {inspectedProf && (
+        <div className="pointer-events-auto absolute bottom-14 left-2 right-2 z-40 rounded-[14px] border border-amber-400/40 bg-[#0d1018]/96 p-2.5 shadow-2xl sm:left-auto sm:right-3 sm:w-[310px]">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <AvatarBadge username={inspectedProf.username} status={inspectedProf.status} size="sm" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-xs font-semibold text-white">{inspectedProf.name}</span>
+                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[8px] text-emerald-200">
+                    {inspectedProf.isConnected ? 'LIVE' : 'STANDBY'}
+                  </span>
+                </div>
+                <p className="truncate font-mono text-[9.5px] text-zinc-400">{inspectedProf.title}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInspectedAgent(null)}
+              className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+              aria-label="Tutup kartu karakter"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <p className="mt-1.5 rounded-lg bg-white/[0.04] px-2 py-1.5 text-[11px] leading-snug text-amber-200">
+            {getAgentSubtitle(inspectedProf, inspectedProf.username)}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            {(
+              [
+                { id: 'working', label: 'Kerja' },
+                { id: 'coffee', label: '☕ Ngopi' },
+                { id: 'meeting', label: '📋 Rapat' },
+                { id: 'tease', label: '😜 Ganggu' },
+                { id: 'sofa_tv', label: '🛋️ Santai' },
+              ] as const
+            ).map((btn) => (
               <button
-                key={u}
+                key={btn.id}
                 type="button"
-                onClick={() => setActivityAgent(u)}
-                className={`rounded-[6px] px-2 py-0.5 font-semibold uppercase transition ${
-                  activityAgent === u
-                    ? 'accent-pill text-white'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
+                onClick={() => {
+                  const u = inspectedProf.username;
+                  if (u !== 'priz' && u !== 'zutta' && u !== 'rpgbot') {
+                    localExtraOverridesRef.current = { ...localExtraOverridesRef.current, [u]: btn.id };
+                  }
+                  onChangeActivity?.(u, btn.id);
+                }}
+                className="rounded-lg border border-white/12 bg-white/[0.05] px-2 py-1 font-mono text-[10px] text-zinc-200 hover:border-amber-400/50 hover:text-white"
               >
-                {u === 'rpgbot' ? 'XIlotlle' : u}
+                {btn.label}
               </button>
             ))}
-          </div>
-
-          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto font-mono text-[9.5px] sm:text-[10px]">
-            {ACTIVITY_OPTIONS.map((opt) => {
-              const targetProf =
-                activityAgent === 'priz'
-                  ? prizProfile
-                  : activityAgent === 'zutta'
-                  ? zuttaProfile
-                  : rpgProfile;
-              const active = (targetProf?.activity || 'auto') === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  title={`${opt.label} — ${opt.desc}`}
-                  onClick={() => {
-                    onChangeActivity(activityAgent, opt.id);
-                    if (opt.id === 'sofa_tv') onCameraPresetChange('lounge');
-                    else if (opt.id === 'lying' || opt.id === 'gaming') onCameraPresetChange('rest');
-                    else if (opt.id === 'coffee') onCameraPresetChange('pantry');
-                    else if (opt.id === 'balcony') onCameraPresetChange('balcony');
-                    else if (opt.id === 'meeting') onCameraPresetChange('meeting');
-                    else if (opt.id === 'server') onCameraPresetChange('server');
-                    else if (opt.id === 'cat') onCameraPresetChange('cat');
-                    else if (opt.id === 'working') onCameraPresetChange(activityAgent);
-                    else if (opt.id === 'roaming' || opt.id === 'auto' || opt.id === 'tease') onCameraPresetChange('overview');
-                  }}
-                  className={`flex shrink-0 items-center gap-1 rounded-[8px] border px-1.5 py-0.5 transition sm:px-2 ${
-                    active
-                      ? 'accent-pill-soft text-white'
-                      : 'border-white/10 bg-white/[0.04] text-zinc-400 hover:border-white/25 hover:text-white'
-                  }`}
-                >
-                  {opt.id === 'sofa_tv' && <Tv className="h-2.5 w-2.5 text-amber-300" />}
-                  {opt.id === 'lying' && <Sofa className="h-2.5 w-2.5 text-amber-300" />}
-                  {opt.id === 'gaming' && <Gamepad2 className="h-2.5 w-2.5 text-sky-300" />}
-                  {opt.id === 'coffee' && <Coffee className="h-2.5 w-2.5 text-amber-300" />}
-                  {opt.id === 'balcony' && <Trees className="h-2.5 w-2.5 text-emerald-300" />}
-                  {opt.id === 'meeting' && <Users className="h-2.5 w-2.5 text-amber-200" />}
-                  <span>{opt.shortLabel}</span>
-                </button>
-              );
-            })}
+            <button
+              type="button"
+              onClick={() => {
+                const u = inspectedProf.username;
+                setInspectedAgent(null);
+                onSelectAgent(u);
+              }}
+              className="ml-auto rounded-lg bg-amber-500/25 px-2.5 py-1 font-mono text-[10px] font-semibold text-amber-100 hover:bg-amber-500/40"
+            >
+              Buka Meja →
+            </button>
           </div>
         </div>
       )}
+
+      {/* Bottom Interactive World Bar + Full 11-Agent Activity Switcher */}
+      <div className="pointer-events-auto absolute bottom-2 left-2 right-2 z-30 flex flex-col gap-1.5 sm:bottom-2.5 sm:left-3 sm:right-3">
+        {/* Expandable 11-Agent Control Drawer (Toggleable on both Mobile & Desktop to keep 3D viewport ultra-spacious!) */}
+        {onChangeActivity && mobileControlOpen && (
+          <div className="flex flex-col gap-1 rounded-[12px] border border-white/12 bg-[#0b0d14]/94 px-2 py-1.5 sm:flex-row sm:items-center sm:gap-2">
+            {/* Compact 11-Agent Selector */}
+            <div className="flex shrink-0 items-center gap-1">
+              <select
+                aria-label="Pilih Karakter AI"
+                value={activityAgent}
+                onChange={(e) => {
+                  const next = e.target.value as AgentUsername;
+                  setActivityAgent(next);
+                  onCameraPresetChange(next);
+                }}
+                className="rounded-[8px] border border-amber-400/35 bg-[#141722] px-2 py-1 font-mono text-[10.5px] font-semibold text-amber-100 outline-none focus:border-amber-400"
+              >
+                <optgroup label="Lantai 1">
+                  {ALL_AGENT_LIST.filter((a) => a.floor === 1).map((a) => (
+                    <option key={a.username} value={a.username}>
+                      L1 · {a.label}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Lantai 2">
+                  {ALL_AGENT_LIST.filter((a) => a.floor === 2).map((a) => (
+                    <option key={a.username} value={a.username}>
+                      L2 · {a.label}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+            </div>
+
+            {/* Activity Pills for selected agent */}
+            <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto font-mono text-[9.5px] sm:text-[10px]">
+              {ACTIVITY_OPTIONS.map((opt) => {
+                const active = (activeAgentProf?.activity || 'auto') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    title={`${opt.label} — ${opt.desc}`}
+                    onClick={() => {
+                      if (activityAgent !== 'priz' && activityAgent !== 'zutta' && activityAgent !== 'rpgbot') {
+                        if (opt.id === 'auto') {
+                          const nextOv = { ...localExtraOverridesRef.current };
+                          delete nextOv[activityAgent];
+                          localExtraOverridesRef.current = nextOv;
+                        } else {
+                          localExtraOverridesRef.current = {
+                            ...localExtraOverridesRef.current,
+                            [activityAgent]: opt.id,
+                          };
+                        }
+                      }
+                      onChangeActivity(activityAgent, opt.id);
+                      const isL2Agent =
+                        ALL_AGENT_LIST.find((a) => a.username === activityAgent)?.floor === 2;
+                      if (isL2Agent) {
+                        onCameraPresetChange('floor2');
+                      } else if (opt.id === 'sofa_tv') onCameraPresetChange('lounge');
+                      else if (opt.id === 'lying' || opt.id === 'gaming') onCameraPresetChange('rest');
+                      else if (opt.id === 'coffee') onCameraPresetChange('pantry');
+                      else if (opt.id === 'balcony') onCameraPresetChange('balcony');
+                      else if (opt.id === 'meeting') onCameraPresetChange('meeting');
+                      else if (opt.id === 'server') onCameraPresetChange('server');
+                      else if (opt.id === 'cat') onCameraPresetChange('cat');
+                      else if (opt.id === 'working') onCameraPresetChange(activityAgent);
+                      else onCameraPresetChange('overview');
+                    }}
+                    className={`flex shrink-0 items-center gap-1 rounded-[8px] border px-2 py-0.5 transition ${
+                      active
+                        ? 'accent-pill-soft text-white'
+                        : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-white/25 hover:text-white'
+                    }`}
+                  >
+                    {opt.id === 'sofa_tv' && <Tv className="h-2.5 w-2.5 text-amber-300" />}
+                    {opt.id === 'lying' && <Sofa className="h-2.5 w-2.5 text-amber-300" />}
+                    {opt.id === 'gaming' && <Gamepad2 className="h-2.5 w-2.5 text-sky-300" />}
+                    {opt.id === 'coffee' && <Coffee className="h-2.5 w-2.5 text-amber-300" />}
+                    {opt.id === 'balcony' && <Trees className="h-2.5 w-2.5 text-emerald-300" />}
+                    {opt.id === 'meeting' && <Users className="h-2.5 w-2.5 text-amber-200" />}
+                    <span>{opt.shortLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Row 2: 1-Tap Quick World Interactions (Always accessible & super clean on Mobile + Desktop!) */}
+        <div className="flex items-center gap-1 rounded-[12px] border border-white/12 bg-[#0b0d14]/94 px-2 py-1">
+          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto font-mono text-[10px]">
+            <button
+              type="button"
+              onClick={() => triggerWorldInteraction('brew_coffee')}
+              className="flex shrink-0 items-center gap-1 rounded-[8px] border border-amber-400/25 bg-amber-500/10 px-2 py-1 text-amber-200 hover:bg-amber-500/20"
+            >
+              <Coffee className="h-3 w-3" />
+              <span>Ngopi</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerWorldInteraction('call_meeting')}
+              className="flex shrink-0 items-center gap-1 rounded-[8px] border border-violet-400/25 bg-violet-500/10 px-2 py-1 text-violet-200 hover:bg-violet-500/20"
+            >
+              <Users className="h-3 w-3" />
+              <span>Rapat</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerWorldInteraction('start_gaming')}
+              className="flex shrink-0 items-center gap-1 rounded-[8px] border border-sky-400/25 bg-sky-500/10 px-2 py-1 text-sky-200 hover:bg-sky-500/20"
+            >
+              <Gamepad2 className="h-3 w-3" />
+              <span>Mabar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerWorldInteraction('cycle_tv')}
+              className="flex shrink-0 items-center gap-1 rounded-[8px] border border-white/12 bg-white/[0.05] px-2 py-1 text-zinc-200 hover:border-amber-400/40"
+            >
+              <Tv className="h-3 w-3 text-amber-300" />
+              <span>Ganti TV</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerWorldInteraction('photo_flash')}
+              className="flex shrink-0 items-center gap-1 rounded-[8px] border border-pink-400/25 bg-pink-500/10 px-2 py-1 text-pink-200 hover:bg-pink-500/20"
+            >
+              <Sparkles className="h-3 w-3" />
+              <span>Foto L2</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerWorldInteraction('ping_server')}
+              className="flex shrink-0 items-center gap-1 rounded-[8px] border border-emerald-400/25 bg-emerald-500/10 px-2 py-1 text-emerald-200 hover:bg-emerald-500/20"
+            >
+              <Server className="h-3 w-3" />
+              <span>Ping Server</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerWorldInteraction('pet_cat');
+                onCameraPresetChange('cat');
+              }}
+              className="flex shrink-0 items-center gap-1 rounded-[8px] border border-orange-400/25 bg-orange-500/10 px-2 py-1 text-orange-200 hover:bg-orange-500/20"
+            >
+              <Cat className="h-3 w-3" />
+              <span>Mochi</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerTeamMode('chill')}
+              className="flex shrink-0 items-center gap-1 rounded-[8px] border border-white/12 bg-white/[0.05] px-2 py-1 text-zinc-200 hover:text-white"
+            >
+              <Zap className="h-3 w-3 text-emerald-300" />
+              <span>Santai Semua</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerTeamMode('work')}
+              className="flex shrink-0 items-center gap-1 rounded-[8px] border border-white/12 bg-white/[0.05] px-2 py-1 text-zinc-200 hover:text-white"
+            >
+              <span>Fokus Kerja</span>
+            </button>
+          </div>
+
+          {onChangeActivity && (
+            <button
+              type="button"
+              onClick={() => setMobileControlOpen((v) => !v)}
+              className={`flex shrink-0 items-center gap-1 rounded-[8px] border px-2 py-1 font-mono text-[10px] font-semibold transition ${
+                mobileControlOpen
+                  ? 'border-amber-400/60 bg-amber-500/25 text-amber-100'
+                  : 'border-white/15 bg-white/[0.06] text-zinc-200 hover:border-amber-400/40'
+              }`}
+            >
+              <SlidersHorizontal className="h-3 w-3" />
+              <span>11 AI</span>
+            </button>
+          )}
+        </div>
+      </div>
     </section>
   );
 }

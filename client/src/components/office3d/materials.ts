@@ -184,10 +184,11 @@ export function drawWallBoardCanvas(
   ctx.fillText('KRISTO OFFICE · LIVE COMMAND', 28, 43);
 
   const onlineMuse = profiles.filter((p) => p.isConnected).length;
+  const totalAgents = Math.max(11, profiles.length);
   ctx.fillStyle = '#67e8f9';
   ctx.font = 'bold 23px "JetBrains Mono", monospace';
   ctx.textAlign = 'right';
-  ctx.fillText(`LIVE ${onlineMuse}/2`, w - 28, 43);
+  ctx.fillText(`LIVE ${onlineMuse}/${totalAgents}`, w - 28, 43);
   ctx.textAlign = 'left';
 
   ctx.fillStyle = '#a8a29e';
@@ -325,15 +326,28 @@ export function drawDeskMonitorCanvas(
 }
 
 /**
- * Live 65" Lounge Smart TV CanvasTexture (Warm Cozy Sunset Cinema + Lo-Fi Visualizer)
+ * Live 65" Lounge Smart TV CanvasTexture (4 Interactive Live Channels!)
  */
-export function drawSmartTvCanvas(canvas: HTMLCanvasElement, isActive: boolean, phase: number) {
+export const TV_CHANNEL_NAMES = [
+  'LO-FI SUNSET · CHILL TV',
+  'KRISTO RPG · BOSS RAID',
+  'PR.SOCIAL · LIVE CHART',
+  'SYNTHWAVE · NEON DRIVE',
+] as const;
+
+export function drawSmartTvCanvas(
+  canvas: HTMLCanvasElement,
+  isActive: boolean,
+  phase: number,
+  channel = 0
+) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const w = canvas.width;
   const h = canvas.height;
+  const ch = ((channel % TV_CHANNEL_NAMES.length) + TV_CHANNEL_NAMES.length) % TV_CHANNEL_NAMES.length;
 
-  if (!isActive) {
+  if (!isActive && ch === 0) {
     ctx.fillStyle = '#090a0d';
     ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = 'rgba(245, 184, 92, 0.28)';
@@ -344,57 +358,137 @@ export function drawSmartTvCanvas(canvas: HTMLCanvasElement, isActive: boolean, 
     ctx.fillStyle = '#78716c';
     ctx.font = '600 16px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('KRISTO LOUNGE TV · STANDBY', w / 2, h / 2 + 6);
+    ctx.fillText('KRISTO LOUNGE TV · KLIK GANTI CHANNEL', w / 2, h / 2 + 6);
     ctx.textAlign = 'left';
     return;
   }
 
-  // Warm cozy coastal dusk / golden-hour cinema palette
-  const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, '#0f172a');
-  bg.addColorStop(0.5, '#1e3a5f');
-  bg.addColorStop(0.78, '#b45309');
-  bg.addColorStop(1, '#1c1917');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
+  if (ch === 1) {
+    // Channel 1: Kristo RPG Boss Raid Live
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#180814');
+    bg.addColorStop(0.6, '#2d0c24');
+    bg.addColorStop(1, '#09090d');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
 
-  // Glowing golden sunset sun
-  const sunY = h * 0.56 + Math.sin(phase * 0.7) * 4;
-  const sunGrad = ctx.createLinearGradient(0, sunY - 46, 0, sunY + 46);
-  sunGrad.addColorStop(0, '#fef08a');
-  sunGrad.addColorStop(0.55, '#fb923c');
-  sunGrad.addColorStop(1, '#ea580c');
-  ctx.fillStyle = sunGrad;
-  ctx.beginPath();
-  ctx.arc(w * 0.5, sunY, 44, 0, Math.PI * 2);
-  ctx.fill();
+    // Boss HP Bar
+    const hpRatio = 0.28 + Math.abs(Math.sin(phase * 0.45)) * 0.62;
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect(36, 56, w - 72, 20);
+    ctx.fillStyle = '#e11d48';
+    ctx.fillRect(36, 56, (w - 72) * hpRatio, 20);
+    ctx.fillStyle = '#fecdd3';
+    ctx.font = 'bold 13px "JetBrains Mono", monospace';
+    ctx.fillText(`CRIMSON WYRM · HP ${Math.round(hpRatio * 100)}%`, 42, 71);
 
-  // Subtle shimmering water horizon lines
-  ctx.strokeStyle = 'rgba(254, 243, 199, 0.42)';
-  ctx.lineWidth = 1.4;
-  const horizonY = h * 0.72;
-  for (let i = 0; i < 6; i++) {
-    const gy = horizonY + ((i * 12 + phase * 14) % (h - horizonY));
+    // Animated Combat Slash Arcs
+    const slashX = w * 0.5 + Math.sin(phase * 2.6) * 70;
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(w * 0.2, gy);
-    ctx.lineTo(w * 0.8, gy);
+    ctx.arc(slashX, h * 0.58, 46, -0.7, 1.4);
     ctx.stroke();
+
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(w * 0.28, h * 0.62, 26, 48);
+    ctx.fillStyle = '#f43f5e';
+    ctx.fillRect(w * 0.66, h * 0.48, 52, 72);
+  } else if (ch === 2) {
+    // Channel 2: PR.SOCIAL Live Market Chart
+    ctx.fillStyle = '#071117';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.14)';
+    ctx.lineWidth = 1;
+    for (let gy = 48; gy < h; gy += 36) {
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(w, gy);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    for (let i = 0; i <= 14; i++) {
+      const px = 22 + (i / 14) * (w - 44);
+      const py = h * 0.72 - i * 8 + Math.sin(phase * 1.4 + i * 0.8) * 18;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#6ee7b7';
+    ctx.font = 'bold 20px "JetBrains Mono", monospace';
+    ctx.fillText('+18.4% TODAY · PAYOUT READY', 26, h - 24);
+  } else if (ch === 3) {
+    // Channel 3: Cyber Synthwave Grid
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#13072b');
+    bg.addColorStop(0.55, '#3b0764');
+    bg.addColorStop(1, '#09090f');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#f472b6';
+    ctx.beginPath();
+    ctx.arc(w / 2, h * 0.48, 42, Math.PI, 0);
+    ctx.fill();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.5;
+    for (let i = -5; i <= 5; i++) {
+      ctx.beginPath();
+      ctx.moveTo(w / 2 + i * 18, h * 0.52);
+      ctx.lineTo(w / 2 + i * 74, h);
+      ctx.stroke();
+    }
+    for (let b = 0; b < 14; b++) {
+      const bh = 12 + Math.abs(Math.sin(phase * 3.6 + b * 0.6)) * 34;
+      ctx.fillStyle = b % 2 === 0 ? '#38bdf8' : '#f472b6';
+      ctx.fillRect(20 + b * 34, h - 10 - bh, 18, bh);
+    }
+  } else {
+    // Channel 0: Warm cozy coastal dusk / golden-hour cinema palette
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#0f172a');
+    bg.addColorStop(0.5, '#1e3a5f');
+    bg.addColorStop(0.78, '#b45309');
+    bg.addColorStop(1, '#1c1917');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    const sunY = h * 0.56 + Math.sin(phase * 0.7) * 4;
+    const sunGrad = ctx.createLinearGradient(0, sunY - 46, 0, sunY + 46);
+    sunGrad.addColorStop(0, '#fef08a');
+    sunGrad.addColorStop(0.55, '#fb923c');
+    sunGrad.addColorStop(1, '#ea580c');
+    ctx.fillStyle = sunGrad;
+    ctx.beginPath();
+    ctx.arc(w * 0.5, sunY, 44, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(254, 243, 199, 0.42)';
+    ctx.lineWidth = 1.4;
+    const horizonY = h * 0.72;
+    for (let i = 0; i < 6; i++) {
+      const gy = horizonY + ((i * 12 + phase * 14) % (h - horizonY));
+      ctx.beginPath();
+      ctx.moveTo(w * 0.2, gy);
+      ctx.lineTo(w * 0.8, gy);
+      ctx.stroke();
+    }
+
+    for (let b = 0; b < 12; b++) {
+      const bh = 10 + Math.abs(Math.sin(phase * 3.2 + b * 0.7)) * 28;
+      ctx.fillStyle = b % 3 === 0 ? '#67e8f9' : '#fcd34d';
+      ctx.fillRect(16 + b * 11, h - 14 - bh, 7, bh);
+    }
   }
 
-  // Cozy Lo-Fi Audio Equalizer Bars
-  for (let b = 0; b < 12; b++) {
-    const bh = 10 + Math.abs(Math.sin(phase * 3.2 + b * 0.7)) * 28;
-    ctx.fillStyle = b % 3 === 0 ? '#67e8f9' : '#fcd34d';
-    ctx.fillRect(16 + b * 11, h - 14 - bh, 7, bh);
-  }
-
-  ctx.fillStyle = 'rgba(12, 10, 9, 0.65)';
-  ctx.fillRect(14, 12, 232, 26);
+  ctx.fillStyle = 'rgba(12, 10, 9, 0.72)';
+  ctx.fillRect(14, 12, 260, 26);
   ctx.fillStyle = '#34d399';
   ctx.beginPath();
   ctx.arc(27, 25, 4, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#fafaf9';
   ctx.font = 'bold 12px "JetBrains Mono", monospace';
-  ctx.fillText('LO-FI SUNSET · CHILL TV', 38, 29);
+  ctx.fillText(`CH${ch + 1} · ${TV_CHANNEL_NAMES[ch]}`, 38, 29);
 }

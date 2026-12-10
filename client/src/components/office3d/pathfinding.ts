@@ -1,4 +1,4 @@
-import type { Core3DAgentUsername } from '../../types';
+import type { AgentUsername } from '../../types';
 
 export interface ObstacleBox {
   id: string;
@@ -6,13 +6,13 @@ export interface ObstacleBox {
   maxX: number;
   minZ: number;
   maxZ: number;
-  deskOwner?: Core3DAgentUsername;
+  deskOwner?: AgentUsername;
 }
 
-export const FLOOR_MIN_X = -10.5;
-export const FLOOR_MAX_X = 10.5;
-export const FLOOR_MIN_Z = -6.6;
-export const FLOOR_MAX_Z = 6.6;
+export const FLOOR_MIN_X = -15.6;
+export const FLOOR_MAX_X = 15.6;
+export const FLOOR_MIN_Z = -6.8;
+export const FLOOR_MAX_Z = 8.4;
 
 /**
  * Exact 2D footprints (with ~0.34m character radius clearance) for:
@@ -43,9 +43,13 @@ export const OFFICE_OBSTACLES: ObstacleBox[] = [
   { id: 'furn-meeting-table', minX: -9.55, maxX: -7.25, minZ: -4.85, maxZ: -3.75 },
   // 11. Pantry Espresso Counter (east wall x > 9.45)
   { id: 'furn-pantry-bar', minX: 9.45, maxX: 11.4, minZ: 0.75, maxZ: 3.45 },
+  // 12. 1F West Wing (Sumire desk, reading sofa) & East Wing (Grand Staircase)
+  { id: 'desk-sumire', deskOwner: 'teknisi_kantor', minX: -14.6, maxX: -12.6, minZ: -3.45, maxZ: -1.55 },
+  { id: 'furn-west-sofa', minX: -14.5, maxX: -13.0, minZ: 2.8, maxZ: 5.6 },
+  { id: 'furn-east-stair', minX: 13.4, maxX: 15.8, minZ: 2.1, maxZ: 6.7 },
 ];
 
-export function isPointBlocked(x: number, z: number, skipDeskOwner?: Core3DAgentUsername | null): boolean {
+export function isPointBlocked(x: number, z: number, skipDeskOwner?: AgentUsername | null): boolean {
   if (x < FLOOR_MIN_X || x > FLOOR_MAX_X || z < FLOOR_MIN_Z || z > FLOOR_MAX_Z) return true;
   for (const b of OFFICE_OBSTACLES) {
     if (skipDeskOwner && b.deskOwner === skipDeskOwner) continue;
@@ -57,7 +61,7 @@ export function isPointBlocked(x: number, z: number, skipDeskOwner?: Core3DAgent
 export function resolveWorldCollision(
   x: number,
   z: number,
-  skipDeskOwner?: Core3DAgentUsername | null
+  skipDeskOwner?: AgentUsername | null
 ): [number, number] {
   let rx = Math.max(FLOOR_MIN_X, Math.min(FLOOR_MAX_X, x));
   let rz = Math.max(FLOOR_MIN_Z, Math.min(FLOOR_MAX_Z, z));
@@ -88,7 +92,7 @@ function hasLineOfSight(
   z1: number,
   x2: number,
   z2: number,
-  skipDeskOwner?: Core3DAgentUsername | null
+  skipDeskOwner?: AgentUsername | null
 ): boolean {
   const dist = Math.hypot(x2 - x1, z2 - z1);
   const steps = Math.max(2, Math.ceil(dist / 0.25));
@@ -101,12 +105,12 @@ function hasLineOfSight(
   return true;
 }
 
-// --- Fast 0.5m Grid A* Pathfinder (44 x 28 = 1,232 cells, < 0.15ms per query) ---
+// --- Fast 0.5m Grid A* Pathfinder (65 x 32 = 2,080 cells, < 0.2ms per query) ---
 const CELL = 0.5;
-const GRID_MIN_X = -10.75;
-const GRID_MIN_Z = -6.75;
-const COLS = 44; // -10.75 .. +11.25
-const ROWS = 28; // -6.75 .. +7.25
+const GRID_MIN_X = -16.0;
+const GRID_MIN_Z = -7.0;
+const COLS = 65; // -16.0 .. +16.0
+const ROWS = 32; // -7.0 .. +8.5
 
 function toGrid(x: number, z: number): [number, number] {
   const c = Math.max(0, Math.min(COLS - 1, Math.round((x - GRID_MIN_X) / CELL)));
@@ -155,7 +159,7 @@ export function findOfficePath(
   startZ: number,
   goalX: number,
   goalZ: number,
-  skipDeskOwner?: Core3DAgentUsername | null
+  skipDeskOwner?: AgentUsername | null
 ): [number, number][] {
   const [sx, sz] = resolveWorldCollision(startX, startZ, skipDeskOwner);
   const [gx, gz] = resolveWorldCollision(goalX, goalZ, skipDeskOwner);

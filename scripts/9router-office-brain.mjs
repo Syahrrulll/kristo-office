@@ -34,11 +34,38 @@ const officeToken = getArg('--token', process.env.KRISTO_OFFICE_TOKEN || '').tri
 const router9Url = getArg('--router', process.env.ROUTER9_URL || 'http://100.110.54.0:20128/v1').replace(/\/+$/, '');
 const router9Key = getArg('--key', process.env.ROUTER9_API_KEY || process.env.OPENAI_API_KEY || '').trim();
 const router9Model = getArg('--model', process.env.ROUTER9_MODEL || 'BOT_WA_Kristo').trim();
-const intervalSec = Math.max(25, Math.min(300, Number(getArg('--interval', process.env.AI_INTERVAL_SEC || '50')) || 50));
-const agents = getArg('--agents', process.env.AI_AGENTS || 'rpgbot,priz,zutta')
+const ALL_OFFICE_AGENTS = [
+  'rpgbot',
+  'priz',
+  'zutta',
+  'kenzaki',
+  'sinsuke',
+  'kachina',
+  'pencari_desain',
+  'admin_sosmed',
+  'astrez',
+  'morry',
+  'teknisi_kantor',
+];
+const AGENT_LABEL_ALIASES = {
+  rpgbot: ['xilotlle', 'xil'],
+  priz: ['priz'],
+  zutta: ['zutta'],
+  kenzaki: ['kenzaki'],
+  sinsuke: ['sinsuke'],
+  kachina: ['kachina'],
+  pencari_desain: ['sayu', 'pencari_desain'],
+  admin_sosmed: ['amane', 'admin_sosmed'],
+  astrez: ['astrez'],
+  morry: ['morry'],
+  teknisi_kantor: ['sumire', 'teknisi_kantor'],
+};
+
+const intervalSec = Math.max(15, Math.min(300, Number(getArg('--interval', process.env.AI_INTERVAL_SEC || '28')) || 28));
+const agents = getArg('--agents', process.env.AI_AGENTS || ALL_OFFICE_AGENTS.join(','))
   .split(',')
   .map((s) => s.trim().toLowerCase())
-  .filter((s) => ['rpgbot', 'priz', 'zutta'].includes(s));
+  .filter((s) => ALL_OFFICE_AGENTS.includes(s));
 
 if (!officeToken) {
   console.error('[9Router Brain] Error: --token (atau env KRISTO_OFFICE_TOKEN) wajib diisi!');
@@ -140,16 +167,22 @@ async function checkXilotlleInbox() {
   }
 }
 
-async function keepRpgBotAlive() {
-  if (!agents.includes('rpgbot')) return;
-  try {
-    await officePost('/api/muse/heartbeat', {
-      username: 'rpgbot',
-      status: 'active',
-      clientLabel: `9Router (${router9Model})`,
-    });
-  } catch (err) {
-    console.warn('[9Router Brain] Heartbeat rpgbot gagal:', err.message);
+async function keepAllAgentsAlive() {
+  // Send heartbeats in small parallel batches so 11 agents never block brain ticks!
+  const chunkSize = 4;
+  for (let i = 0; i < agents.length; i += chunkSize) {
+    const batch = agents.slice(i, i + chunkSize);
+    await Promise.allSettled(
+      batch.map((uname) =>
+        officePost('/api/muse/heartbeat', {
+          username: uname,
+          status: 'active',
+          clientLabel: `9Router (${router9Model})`,
+        }).catch((err) => {
+          console.warn(`[9Router Brain] Heartbeat ${uname} gagal:`, err.message);
+        })
+      )
+    );
   }
   await checkXilotlleInbox();
 }
@@ -159,27 +192,26 @@ const lastTickByAgent = new Map();
 const lastReactedThought = new Map();
 
 function findPendingSocialTarget(allAgents) {
-  // Always wake XIlotlle first if its thought expired or is blank!
-  const rpg = allAgents.find((a) => a.username === 'rpgbot');
-  if (agents.includes('rpgbot') && (!rpg?.thought || rpg?.actionSource !== 'ai')) {
-    return { target: 'rpgbot', sig: `wake:${Date.now()}`, provocateurName: 'kantor' };
+  // Always wake any silent managed agent first so ALL 11 agents get fresh thoughts!
+  for (let i = 0; i < agents.length; i++) {
+    const candidate = agents[(turnIdx + i) % agents.length];
+    const ag = allAgents.find((a) => a.username === candidate);
+    if (!ag?.thought || ag?.actionSource !== 'ai') {
+      return { target: candidate, sig: `wake:${candidate}:${Math.floor(Date.now() / 60000)}`, provocateurName: 'kantor' };
+    }
   }
 
-  // Rotate candidate check order using turnIdx so Priz & Zutta never starve XIlotlle!
-  const order = ['rpgbot', 'priz', 'zutta'];
-  const offset = turnIdx % order.length;
-  for (let i = 0; i < order.length; i++) {
-    const candidate = order[(i + offset) % order.length];
-    if (!agents.includes(candidate)) continue;
-    const label = candidate === 'rpgbot' ? 'xilotlle' : candidate;
-    const altLabel = candidate === 'rpgbot' ? 'xil' : label;
+  // Rotate candidate check order across all active agents so everyone reacts socially!
+  const offset = turnIdx % agents.length;
+  for (let i = 0; i < agents.length; i++) {
+    const candidate = agents[(i + offset) % agents.length];
+    const aliases = AGENT_LABEL_ALIASES[candidate] || [candidate];
     const provocateur = allAgents.find(
       (a) =>
         a.username !== candidate &&
         a.thought &&
-        (a.activity === 'tease' ||
-          a.thought.toLowerCase().includes(label) ||
-          a.thought.toLowerCase().includes(altLabel))
+        (aliases.some((alias) => a.thought.toLowerCase().includes(alias)) ||
+          (candidate === 'rpgbot' && a.activity === 'tease'))
     );
     if (!provocateur) continue;
     const sig = `${provocateur.username}:${provocateur.thought}`;
@@ -256,10 +288,10 @@ async function runBrainTick() {
   }
 }
 
-await keepRpgBotAlive();
-const hbTimer = setInterval(keepRpgBotAlive, 30_000);
+void keepAllAgentsAlive();
+const hbTimer = setInterval(() => void keepAllAgentsAlive(), 45_000);
 await runBrainTick();
-const brainTimer = setInterval(runBrainTick, intervalSec * 1000);
+const brainTimer = setInterval(() => void runBrainTick(), intervalSec * 1000);
 
 process.on('SIGINT', () => {
   clearInterval(hbTimer);
