@@ -3661,8 +3661,8 @@ export function Office3DScene({
       ref={sectionRef}
       className={
         isFullscreen3D
-          ? 'fixed inset-0 z-[100] flex h-[100dvh] w-[100vw] flex-col overflow-hidden bg-[#060913]'
-          : 'glass-card relative flex h-full min-h-[210px] flex-1 flex-col overflow-hidden'
+          ? 'fixed inset-0 z-[100] flex h-[100dvh] w-[100vw] flex-col overflow-hidden bg-[#0b0f18]'
+          : 'relative flex h-full min-h-[210px] flex-1 flex-col overflow-hidden bg-[#0d111a]'
       }
       aria-label="Ruang Kantor 3D Interaktif 2 Lantai"
     >
@@ -3684,7 +3684,7 @@ export function Office3DScene({
                 ref={(el) => {
                   calloutLineRefs.current[ag.username] = el;
                 }}
-                stroke="rgba(251, 191, 36, 0.38)"
+                stroke="rgba(19, 175, 240, 0.45)"
                 strokeWidth="1.2"
                 strokeDasharray="3 3"
               />
@@ -3693,7 +3693,7 @@ export function Office3DScene({
                   calloutDotRefs.current[ag.username] = el;
                 }}
                 r="2.6"
-                fill="rgba(52, 211, 153, 0.85)"
+                fill="rgba(56, 210, 255, 0.9)"
               />
             </g>
           ))}
@@ -4259,7 +4259,7 @@ export function Office3DScene({
           </button>
         )}
 
-        {!isFullscreen3D && (
+        {!isFullscreen3D && onCollapse && (
           <button
             type="button"
             onClick={onToggleExpand}

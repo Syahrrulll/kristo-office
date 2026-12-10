@@ -1,31 +1,46 @@
 import { useEffect, useState } from 'react';
-import { Box, Download, Globe, ImagePlus, LogOut, Palette, PlugZap, Sparkles, Wifi, WifiOff } from 'lucide-react';
+import {
+  Activity,
+  Box,
+  Download,
+  Globe,
+  ImagePlus,
+  KanbanSquare,
+  LogOut,
+  Palette,
+  PlugZap,
+  Users,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
 import type { SocketStatus, SyncTransport } from '../hooks/useOfficeSocket';
 import { formatWitaClock } from '../lib/time';
 import type { AgentProfile, AuthUser, TunnelStatus } from '../types';
 import { AvatarBadge } from './AvatarBadge';
 
 export type Studio3DMode = 'collapsed' | 'compact' | 'expanded';
-export type OfficeTheme = 'amber' | 'emerald' | 'sky';
+export type OfficeTheme = 'sky' | 'amber' | 'emerald';
+export type DesktopView = 'studio' | 'tasks' | 'team' | 'ops';
 
 const THEME_LABELS: Record<OfficeTheme, string> = {
+  sky: 'ArtStation Cyan',
   amber: 'Warm Gold',
   emerald: 'Emerald',
-  sky: 'Obsidian Sky',
 };
 
 interface TopBarProps {
   user: AuthUser;
   profiles: AgentProfile[];
+  taskCount?: number;
   socketStatus: SocketStatus;
   syncTransport?: SyncTransport;
   tunnel?: TunnelStatus | null;
-  studio3DMode: Studio3DMode;
+  activeView: DesktopView;
+  onChangeView: (view: DesktopView) => void;
   theme: OfficeTheme;
   onCycleTheme: () => void;
   canInstallApp?: boolean;
   onInstallApp?: () => void;
-  onToggle3DMode: () => void;
   onOpenMuseConnect: () => void;
   onOpenCustomAvatars: () => void;
   onLogout: () => void;
@@ -34,15 +49,16 @@ interface TopBarProps {
 export function TopBar({
   user,
   profiles,
+  taskCount = 0,
   socketStatus,
   syncTransport = 'ws',
   tunnel,
-  studio3DMode,
+  activeView,
+  onChangeView,
   theme,
   onCycleTheme,
   canInstallApp = false,
   onInstallApp,
-  onToggle3DMode,
   onOpenMuseConnect,
   onOpenCustomAvatars,
   onLogout,
@@ -58,158 +74,154 @@ export function TopBar({
   const liveConnectedCount = profiles.filter((p) => p.isConnected).length;
   const isCloudHosted = !['localhost', '127.0.0.1'].includes(window.location.hostname);
 
+  const navItems: Array<{ id: DesktopView; label: string; icon: typeof Box; badge?: string }> = [
+    { id: 'studio', label: '3D Studio', icon: Box },
+    { id: 'tasks', label: 'Papan Tugas', icon: KanbanSquare, badge: taskCount > 0 ? String(taskCount) : undefined },
+    { id: 'team', label: 'Tim', icon: Users, badge: `${liveConnectedCount}/${profiles.length}` },
+    { id: 'ops', label: 'Operasional', icon: Activity },
+  ];
+
   return (
-    <header className="glass-card flex items-center justify-between gap-2 px-3 py-2 sm:px-4">
-      {/* Left: Brand & Honest Live Presence Chip */}
-      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-        <div className="accent-pill-soft relative flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] border sm:h-9 sm:w-9 sm:rounded-[12px]">
-          <Sparkles className="h-4 w-4 text-amber-200" />
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <h1 className="shrink-0 text-[13.5px] font-semibold tracking-tight text-white sm:text-[15px]">
-              Kristo<span className="hidden sm:inline"> Office</span>
-            </h1>
-            <span
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9.5px] sm:gap-1.5 sm:px-2.5 sm:text-[10px] ${
-                liveConnectedCount > 0
-                  ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
-                  : 'border-white/10 bg-white/[0.03] text-zinc-400'
-              }`}
-              title="Hanya menghitung koneksi aktif atau heartbeat < 65 detik"
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  liveConnectedCount > 0 ? 'bg-emerald-400' : 'bg-zinc-500'
-                }`}
-              />
-              <span className="hidden sm:inline">TERHUBUNG</span>
-              <span className="data-cyan">{liveConnectedCount}</span>/{Math.max(2, profiles.length)}
-            </span>
-          </div>
-          <p className="hidden font-mono text-[9.5px] uppercase tracking-[0.14em] text-zinc-500 sm:block">
-            Dashboard Kantor Virtual · Real-Time Monitor
-          </p>
-        </div>
-
-        {/* Ultra-wide 2xl+ mini presence pills (max 3 core/live agents to prevent header overflow) */}
-        <div className="ml-1 hidden min-w-0 items-center gap-1.5 overflow-hidden 2xl:flex">
-          {profiles
-            .filter((p) => p.isConnected || p.username === 'priz' || p.username === 'zutta' || p.username === 'rpgbot')
-            .slice(0, 4)
-            .map((p) => (
-              <div
-                key={p.username}
-                className={`flex shrink-0 items-center gap-1.5 rounded-full border pl-1 pr-2.5 py-0.5 font-mono text-[10px] transition ${
-                  p.isConnected
-                    ? 'border-emerald-400/35 bg-emerald-500/10 text-zinc-100'
-                    : 'border-white/[0.07] bg-white/[0.02] text-zinc-500'
-                }`}
-              >
-                <AvatarBadge
-                  username={p.username}
-                  status={p.isConnected ? p.status : 'offline'}
-                  museConnected={p.isConnected}
-                  size="xs"
-                  dimWhenOffline
-                />
-                <span className="whitespace-nowrap">{p.name}</span>
-                <span className={`whitespace-nowrap ${p.isConnected ? 'text-emerald-300' : 'text-zinc-600'}`}>
-                  · {p.isConnected ? (p.connectionMode === 'ws' ? 'LIVE WS' : 'LIVE HB') : 'OFF'}
-                </span>
-              </div>
-            ))}
-        </div>
-      </div>
-
-      {/* Right: Compact Mobile Single-Row Controls + Full Desktop Controls */}
-      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-        {/* Desktop 3D Studio Toggle */}
-        <button
-          type="button"
-          onClick={onToggle3DMode}
-          className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[12px] border px-2.5 py-1.5 text-xs font-medium transition lg:flex ${
-            studio3DMode !== 'collapsed'
-              ? 'accent-pill-soft'
-              : 'border-white/[0.09] bg-white/[0.04] text-zinc-400 hover:text-white'
-          }`}
-          title="Buka atau ciutkan panel 3D Studio"
-        >
-          <Box className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">
-            {studio3DMode === 'collapsed' ? 'Buka 3D' : '3D Studio'}
-          </span>
-        </button>
-
-        {/* Color Theme Switcher (Warm Gold / Emerald / Obsidian Sky) */}
-        <button
-          type="button"
-          onClick={onCycleTheme}
-          className="btn-glass flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] sm:w-auto sm:gap-1.5 sm:px-2.5"
-          title={`Ganti warna tema (aktif: ${THEME_LABELS[theme]})`}
-          aria-label="Ganti warna tema"
-        >
-          <Palette className="h-3.5 w-3.5 text-amber-300" />
-          <span className="hidden text-xs font-medium xl:inline">{THEME_LABELS[theme]}</span>
-        </button>
-
-        {/* Install Mobile/Desktop PWA App Button */}
-        {canInstallApp && onInstallApp && (
-          <button
-            type="button"
-            onClick={onInstallApp}
-            className="btn-glass flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] sm:w-auto sm:gap-1.5 sm:px-2.5"
-            title="Install Kristo Office ke layar utama HP / PC"
-            aria-label="Install Aplikasi"
+    <header className="art-nav-bar flex h-12 shrink-0 items-center justify-between gap-3 px-3 sm:h-13 sm:px-5">
+      {/* Left: Geometric ArtStation-Style Prism Brand Mark + Live Indicator */}
+      <button
+        type="button"
+        onClick={() => onChangeView('studio')}
+        className="group flex min-w-0 items-center gap-2.5 text-left focus:outline-none"
+      >
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center">
+          <svg
+            viewBox="0 0 28 24"
+            className="h-6 w-6 drop-shadow-[0_0_10px_rgba(19,175,240,0.65)] transition-transform duration-300 group-hover:scale-105"
+            aria-hidden="true"
           >
-            <Download className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
-            <span className="hidden text-xs font-medium md:inline">Install App</span>
-          </button>
-        )}
-
-        {/* WITA Clock (Tablet/Desktop) */}
-        <div className="glass-well hidden items-center gap-2 rounded-[12px] px-3 py-1.5 md:flex">
-          <span className="data-cyan text-xs font-medium tracking-tight">{clock.time}</span>
-          <span className="font-mono text-[10px] text-zinc-500">WITA</span>
-          <span className="hidden border-l border-white/10 pl-2 font-mono text-[10px] text-zinc-400 xl:inline">
-            {clock.dateStr}
+            <path d="M2.2 18.2L5.6 23.4H21.2L17.9 18.2H2.2Z" fill="#13aff0" />
+            <path d="M25.6 18.2L16.3 2.1C15.8 1.2 14.9 0.7 13.8 0.7H9.6L21.6 21.6L25.1 15.6C25.8 16.4 26.0 17.4 25.6 18.2Z" fill="#38d2ff" />
+            <path d="M8.6 6.2L3.3 15.4H13.9L8.6 6.2Z" fill="#0ea5e9" />
+          </svg>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="art-display whitespace-nowrap text-[13px] font-extrabold text-white sm:text-[14px]">
+            KRISTO<span className="font-light text-slate-400">OFFICE</span>
+          </span>
+          <span
+            className={`inline-flex shrink-0 items-center gap-1 rounded-sm border px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+              liveConnectedCount > 0
+                ? 'border-[#13aff0]/40 bg-[#13aff0]/12 text-sky-300'
+                : 'border-white/10 bg-white/[0.03] text-slate-400'
+            }`}
+            title="Jumlah AI & anggota yang terhubung real-time"
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                liveConnectedCount > 0
+                  ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
+                  : 'bg-slate-500'
+              }`}
+            />
+            <span>{liveConnectedCount}/{Math.max(2, profiles.length)}</span>
           </span>
         </div>
+      </button>
 
-        {/* Sync Connection Status (Hidden on tiny phones since header already shows live dot) */}
+      {/* Center: Minimalist Floating Navigation Tabs (ArtStation Featured / Categories / Search / My Page vibe) */}
+      <nav aria-label="Navigasi Utama" className="hidden h-full items-center gap-1 lg:flex">
+        {navItems.map((item) => {
+          const active = activeView === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onChangeView(item.id)}
+              className={`relative flex h-full items-center gap-1.5 px-4 text-[12.5px] font-medium tracking-wide transition ${
+                active ? 'text-white' : 'text-slate-400 hover:text-slate-100'
+              }`}
+            >
+              <span>{item.label}</span>
+              {item.badge && (
+                <span
+                  className={`rounded-sm px-1.5 py-0.2 font-mono text-[9.5px] ${
+                    active
+                      ? 'bg-[#13aff0]/20 text-sky-300'
+                      : 'bg-white/[0.05] text-slate-500'
+                  }`}
+                >
+                  {item.badge}
+                </span>
+              )}
+              {active && (
+                <span className="absolute inset-x-3 bottom-0 h-[2px] bg-gradient-to-r from-[#13aff0] via-[#38d2ff] to-[#13aff0] shadow-[0_0_10px_rgba(19,175,240,0.9)]" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Right: Sleek Minimal Utility Controls */}
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        {/* WITA Clock */}
+        <div className="hidden items-center gap-1.5 border-r border-white/10 pr-2.5 font-mono text-[10.5px] text-slate-400 xl:flex">
+          <span className="font-semibold text-sky-300">{clock.time}</span>
+          <span className="text-[9.5px] text-slate-500">WITA</span>
+        </div>
+
+        {/* Sync Dot */}
         <div
-          className={`hidden items-center gap-1.5 rounded-[12px] border px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-wider sm:flex ${
+          className={`hidden h-7 items-center gap-1 rounded border px-2 font-mono text-[9.5px] uppercase tracking-wider sm:flex ${
             isConnected
-              ? 'border-emerald-500/25 bg-emerald-500/[0.08] text-emerald-300'
-              : 'border-amber-500/25 bg-amber-500/[0.08] text-amber-300'
+              ? 'border-emerald-400/25 bg-emerald-500/[0.08] text-emerald-300'
+              : 'border-amber-400/25 bg-amber-500/[0.08] text-amber-300'
           }`}
           title={
             syncTransport === 'poll'
               ? `Sinkronisasi Cloud real-time: ${socketStatus}`
-              : `WebSocket layar ini: ${socketStatus}`
+              : `WebSocket: ${socketStatus}`
           }
         >
-          {isConnected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-          <span className="hidden lg:inline">{isConnected ? 'Terhubung' : 'Menyambung'}</span>
+          {isConnected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+          <span className="hidden 2xl:inline">{isConnected ? 'Live' : 'Sync'}</span>
         </div>
 
-        {/* Custom Character Photos Button (hidden on < sm since accessible in Tim -> Meja -> Ganti Foto) */}
+        {/* Theme Switcher */}
+        <button
+          type="button"
+          onClick={onCycleTheme}
+          className="flex h-7 w-7 items-center justify-center rounded border border-white/10 bg-white/[0.03] text-sky-300 transition hover:border-[#13aff0]/50 hover:bg-[#13aff0]/10"
+          title={`Tema aktif: ${THEME_LABELS[theme]} (klik untuk ganti)`}
+          aria-label="Ganti tema warna"
+        >
+          <Palette className="h-3.5 w-3.5" />
+        </button>
+
+        {/* Install PWA */}
+        {canInstallApp && onInstallApp && (
+          <button
+            type="button"
+            onClick={onInstallApp}
+            className="flex h-7 items-center gap-1 rounded border border-white/10 bg-white/[0.03] px-2 text-[11px] font-medium text-emerald-300 transition hover:border-emerald-400/45"
+            title="Install Kristo Office sebagai Aplikasi"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">App</span>
+          </button>
+        )}
+
+        {/* Custom Avatars */}
         <button
           type="button"
           onClick={onOpenCustomAvatars}
-          className="btn-glass hidden h-8 w-8 shrink-0 items-center justify-center rounded-[10px] sm:flex sm:w-auto sm:gap-1.5 sm:px-2.5"
-          title="Upload / Custom Gambar Karakter"
-          aria-label="Foto Karakter"
+          className="hidden h-7 items-center gap-1 rounded border border-white/10 bg-white/[0.03] px-2 text-[11px] font-medium text-slate-300 transition hover:border-[#13aff0]/45 hover:text-white sm:flex"
+          title="Upload / Custom Foto Karakter"
         >
-          <ImagePlus className="h-3.5 w-3.5 shrink-0 text-zinc-200" />
-          <span className="hidden text-xs font-medium md:inline">Foto</span>
+          <ImagePlus className="h-3.5 w-3.5" />
+          <span className="hidden xl:inline">Foto</span>
         </button>
 
-        {/* Muse Connect Button */}
+        {/* Muse Connect */}
         <button
           type="button"
           onClick={onOpenMuseConnect}
-          className="btn-purple flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] px-2.5 text-xs font-medium sm:h-auto sm:gap-1.5 sm:rounded-[12px] sm:px-3 sm:py-1.5"
+          className="flex h-7 items-center gap-1.5 rounded bg-[#13aff0] px-2.5 text-[11px] font-semibold text-white shadow-[0_0_16px_-4px_rgba(19,175,240,0.85)] transition hover:bg-[#23bdfc]"
         >
           {tunnel?.status === 'running' || isCloudHosted ? (
             <Globe className="h-3.5 w-3.5 shrink-0" />
@@ -218,29 +230,20 @@ export function TopBar({
           )}
           <span className="sm:hidden">Muse</span>
           <span className="hidden sm:inline">
-            {isCloudHosted
-              ? 'Muse · Cloud'
-              : tunnel?.status === 'running'
-              ? 'Muse · Publik'
-              : 'Muse Connect'}
+            {isCloudHosted ? 'Muse · Cloud' : tunnel?.status === 'running' ? 'Muse · Publik' : 'Muse'}
           </span>
         </button>
 
-        {/* Active User & Logout (Always fits cleanly inside 360px mobile!) */}
-        <div className="flex items-center gap-1.5 rounded-[10px] border border-white/[0.09] bg-white/[0.03] p-0.5 sm:gap-2 sm:rounded-[12px] sm:p-1">
+        {/* User Avatar + Logout */}
+        <div className="flex items-center gap-1.5 border-l border-white/10 pl-2">
           <div className="hidden sm:block">
             <AvatarBadge username={user.username} status="active" size="xs" showDot={false} />
           </div>
-          <div className="hidden text-right lg:block">
-            <div className="text-xs font-medium leading-tight text-white">{user.name}</div>
-            <div className="font-mono text-[9px] uppercase tracking-wider text-zinc-400">
-              {user.title}
-            </div>
-          </div>
+          <span className="hidden text-xs font-medium text-slate-200 xl:inline">{user.name}</span>
           <button
             type="button"
             onClick={onLogout}
-            className="btn-glass flex h-7 w-7 items-center justify-center rounded-[8px] text-zinc-300 hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded border border-white/10 bg-white/[0.03] text-slate-400 transition hover:border-rose-400/45 hover:text-rose-200"
             title="Keluar / Ganti Akun"
             aria-label="Keluar atau ganti akun"
           >
