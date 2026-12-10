@@ -2938,7 +2938,7 @@ export function Office3DScene({
         t,
         isMobileGpu
       );
-      animateTycoonExterior(tycoonHandles, t, dt, cycleReadout.nightFactor);
+      animateTycoonExterior(tycoonHandles, t, dt, cycleReadout.nightFactor, cycleReadout.hour);
       if (Math.floor(t) !== Math.floor(t - dt)) {
         setDayClockLabel((prev) =>
           prev.timeText === cycleReadout.timeText && prev.phase === cycleReadout.phase
