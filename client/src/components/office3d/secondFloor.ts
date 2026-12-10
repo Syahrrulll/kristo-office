@@ -224,7 +224,6 @@ export function buildSecondFloor(scene: THREE.Scene, lowPower = false): SecondFl
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e2532, roughness: 0.58, metalness: 0.08 });
   const walnutMat = new THREE.MeshStandardMaterial({ color: 0x8f6540, roughness: 0.48, metalness: 0.08 });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x181c24, roughness: 0.3, metalness: 0.78 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, roughness: 0.28, metalness: 0.82 });
   const glassMat = lowPower
     ? new THREE.MeshStandardMaterial({
         color: 0xdbeafe,
@@ -610,28 +609,43 @@ export function buildSecondFloor(scene: THREE.Scene, lowPower = false): SecondFl
   signMesh.position.set(13.6, SECOND_FLOOR_Y + 2.45, -7.72);
   floor2Group.add(signMesh);
 
-  // Sleek Architectural Open Roofline Cornice Frame (gives crisp grand 2-story silhouette without blocking view!)
-  const roofY = SECOND_FLOOR_Y + 4.02;
-  const cove2F = new THREE.Mesh(new THREE.BoxGeometry(33.4, 0.045, 0.045), warmLedMat);
-  cove2F.position.set(0, roofY - 0.16, -7.78);
+  // Stepped Architectural Open Roofline Cornice matching the Recessed West Wing + Protruding Glass Cube + East Terrace!
+  const roofY = SECOND_FLOOR_Y + 3.82;
+  const cove2F = new THREE.Mesh(new THREE.BoxGeometry(33.4, 0.045, 0.045), neonRedLedMat);
+  cove2F.position.set(0, roofY - 0.14, -7.78);
   floor2Group.add(cove2F);
 
   const topBeamBack = new THREE.Mesh(new THREE.BoxGeometry(34.2, 0.2, 0.28), trimMat);
   topBeamBack.position.set(0, roofY, -7.88);
   floor2Group.add(topBeamBack);
 
-  const topBeamFront = new THREE.Mesh(new THREE.BoxGeometry(34.2, 0.14, 0.18), trimMat);
-  topBeamFront.position.set(0, roofY, 2.62);
-  floor2Group.add(topBeamFront);
+  // Recessed West Wing roofline beam (X: -17.0..+1.8, Z = +2.0)
+  const topBeamWest = new THREE.Mesh(new THREE.BoxGeometry(18.9, 0.14, 0.18), trimMat);
+  topBeamWest.position.set(-7.55, roofY, 2.0);
+  floor2Group.add(topBeamWest);
+  // Cantilevered Glass Cube roofline frame (X: +1.8..+10.2, Z = +4.6)
+  const topBeamCubeFront = new THREE.Mesh(new THREE.BoxGeometry(8.52, 0.16, 0.2), trimMat);
+  topBeamCubeFront.position.set(6.0, roofY, 4.6);
+  floor2Group.add(topBeamCubeFront);
+  const topBeamCubeLed = new THREE.Mesh(new THREE.BoxGeometry(8.46, 0.04, 0.22), neonRedLedMat);
+  topBeamCubeLed.position.set(6.0, roofY + 0.09, 4.6);
+  floor2Group.add(topBeamCubeLed);
+  // East Terrace roofline beam (X: +10.2..+17.0, Z = +2.6)
+  const topBeamEast = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.14, 0.18), trimMat);
+  topBeamEast.position.set(13.6, roofY, 2.6);
+  floor2Group.add(topBeamEast);
 
-  const roofBrassRim = new THREE.Mesh(new THREE.BoxGeometry(34.2, 0.032, 0.2), brassMat);
-  roofBrassRim.position.set(0, roofY + 0.09, 2.62);
-  floor2Group.add(roofBrassRim);
-
-  // Subtle architectural roof cross-ribs over the rear bays (leaves interior 100% open & bright)
-  for (const rx of [-16.92, -5.8, 5.8, 16.92]) {
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 10.65), trimMat);
-    rib.position.set(rx, roofY, -2.65);
+  // Architectural roof cross-ribs aligned cleanly to the stepped volumes
+  for (const [rx, rLen, rz] of [
+    [-16.92, 10.0, -2.95],
+    [-11.2, 10.0, -2.95],
+    [-5.8, 10.0, -2.95],
+    [1.82, 12.6, -1.65],
+    [10.18, 12.6, -1.65],
+    [16.92, 10.6, -2.65],
+  ] as Array<[number, number, number]>) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, rLen), trimMat);
+    rib.position.set(rx, roofY, rz);
     floor2Group.add(rib);
   }
 
@@ -764,9 +778,9 @@ export function buildSecondFloor(scene: THREE.Scene, lowPower = false): SecondFl
   // =========================================================================
   // 6. SLEEK ARCHITECTURAL PLANTS
   // =========================================================================
-  addArchitecturalPlant(floor2Group, -15.9, SECOND_FLOOR_Y, 1.85, 1.1, lowPower);
-  addArchitecturalPlant(floor2Group, -6.2, SECOND_FLOOR_Y, 1.85, 1.0, lowPower);
-  addArchitecturalPlant(floor2Group, 6.2, SECOND_FLOOR_Y, 1.85, 1.0, lowPower);
+  addArchitecturalPlant(floor2Group, -15.9, SECOND_FLOOR_Y, 1.45, 1.1, lowPower);
+  addArchitecturalPlant(floor2Group, -6.2, SECOND_FLOOR_Y, 1.45, 1.0, lowPower);
+  addArchitecturalPlant(floor2Group, 6.0, SECOND_FLOOR_Y, 3.85, 1.0, lowPower);
   addArchitecturalPlant(floor2Group, 15.8, SECOND_FLOOR_Y, -7.2, 1.1, lowPower);
   addArchitecturalPlant(floor1WingsGroup, -15.8, 0, 8.6, 1.15, lowPower);
   addArchitecturalPlant(floor1WingsGroup, 15.9, 0, 8.6, 1.15, lowPower);
