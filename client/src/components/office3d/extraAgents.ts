@@ -215,27 +215,37 @@ function buildCompactWorkstation(
   hit.userData.agent = spec.username;
   deskRoot.add(hit);
 
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x26201c, roughness: 0.44, metalness: 0.14 });
-  const metalMat = new THREE.MeshStandardMaterial({ color: 0x3b3836, roughness: 0.32, metalness: 0.75 });
+  // Ref 1 & Ref 3 Sleek Modern Architectural White & Warm-Oak Modular Workstation + Charcoal Privacy Panel!
+  const topWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.32, metalness: 0.06 });
+  const oakSideMat = new THREE.MeshStandardMaterial({ color: 0xc2935b, roughness: 0.45, metalness: 0.06 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x1c212b, roughness: 0.32, metalness: 0.74 });
+  const dividerMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.76 });
   const accentMat = new THREE.MeshBasicMaterial({ color: spec.accentHex });
 
-  // Compact studio desk (1.45m x 0.72m)
-  const top = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.04, 0.72), woodMat);
+  // Crisp matte-white tabletop (1.52m x 0.74m) with warm oak under-apron & acoustic privacy screen
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.045, 0.74), topWhiteMat);
   top.position.set(0, 0.76, 0);
   top.castShadow = !lowPower;
   top.receiveShadow = !lowPower;
   hit.add(top);
 
-  const led = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.015, 0.02), accentMat);
-  led.position.set(0, 0.745, 0.365);
+  const privacyDivider = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.34, 0.035), dividerMat);
+  privacyDivider.position.set(0, 0.94, 0.355);
+  deskRoot.add(privacyDivider);
+
+  const led = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.018, 0.02), accentMat);
+  led.position.set(0, 0.73, 0.372);
   deskRoot.add(led);
 
-  for (const lx of [-0.62, 0.62]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.76, 0.56), metalMat);
-    leg.position.set(lx, 0.38, 0);
-    leg.castShadow = !lowPower;
-    deskRoot.add(leg);
-  }
+  // Warm blonde-oak drawer pedestal on right + slim black steel frame leg on left (Ref 3 detail!)
+  const drawerUnit = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.72, 0.56), oakSideMat);
+  drawerUnit.position.set(0.52, 0.36, 0);
+  drawerUnit.castShadow = !lowPower;
+  deskRoot.add(drawerUnit);
+  const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.76, 0.58), metalMat);
+  leftLeg.position.set(-0.66, 0.38, 0);
+  leftLeg.castShadow = !lowPower;
+  deskRoot.add(leftLeg);
 
   // Sleek glowing monitor facing the agent (-Z)
   const stand = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.04), metalMat);
@@ -335,7 +345,7 @@ function buildCompactWorkstation(
   const cStem = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.4, 8), metalMat);
   cStem.position.y = 0.23;
   chair.add(cStem);
-  const cSeat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.065, 0.42), woodMat);
+  const cSeat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.065, 0.42), dividerMat);
   cSeat.position.y = 0.45;
   chair.add(cSeat);
   const cBack = new THREE.Mesh(

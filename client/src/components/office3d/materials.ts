@@ -11,31 +11,23 @@ export function createFloorTexture(): THREE.CanvasTexture {
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#c5ccd6';
+  ctx.fillStyle = '#dde3ec';
   ctx.fillRect(0, 0, 512, 512);
 
   const tile = 128;
   for (let row = 0; row < 4; row++) {
     for (let col = 0; col < 4; col++) {
-      const v = ((row * 7 + col * 13) % 9) - 4;
-      const r = 198 + v;
-      const g = 204 + v;
-      const b = 214 + v;
+      const v = ((row * 7 + col * 13) % 7) - 3;
+      const r = 220 + v;
+      const g = 226 + v;
+      const b = 234 + v;
       ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
       ctx.fillRect(col * tile + 1, row * tile + 1, tile - 2, tile - 2);
-
-      // Subtle architectural concrete micro-grain
-      ctx.fillStyle = 'rgba(30, 41, 59, 0.032)';
-      for (let s = 0; s < 14; s++) {
-        const sx = col * tile + ((s * 37 + row * 19) % (tile - 8)) + 4;
-        const sy = row * tile + ((s * 23 + col * 31) % (tile - 8)) + 4;
-        ctx.fillRect(sx, sy, 4, 2);
-      }
     }
   }
 
-  // Crisp subtle expansion joint seams
-  ctx.strokeStyle = 'rgba(51, 65, 85, 0.24)';
+  // Crisp subtle architectural concrete expansion joints
+  ctx.strokeStyle = 'rgba(71, 85, 105, 0.22)';
   ctx.lineWidth = 2;
   for (let i = 0; i <= 512; i += tile) {
     ctx.beginPath();
@@ -51,7 +43,7 @@ export function createFloorTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(8, 4.5);
+  tex.repeat.set(9, 5);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }

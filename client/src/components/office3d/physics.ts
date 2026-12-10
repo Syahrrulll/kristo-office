@@ -83,9 +83,10 @@ export const EXTRA_OBSTACLES_1F: ObstacleBox[] = [
 
 // Solid partitions & furniture on Grand 2nd floor (X: -16.5..+16.5, Z: -7.5..+2.2)
 export const OBSTACLES_2F: ObstacleBox[] = [
-  // Two smoked-glass suite dividers (open wide south promenade Z: -2.0..+2.2!)
-  { id: 'wall-2f-west-glass', minX: -6.15, maxX: -5.45, minZ: -7.9, maxZ: -2.0 },
-  { id: 'wall-2f-east-glass', minX: 5.45, maxX: 6.15, minZ: -7.9, maxZ: -2.0 },
+  // Three solid color-coded suite dividers on L2 (open wide south promenade Z: -2.3..+1.9!)
+  { id: 'wall-2f-navy-sage', minX: -11.55, maxX: -10.85, minZ: -7.9, maxZ: -2.2 },
+  { id: 'wall-2f-west-glass', minX: -6.15, maxX: -5.45, minZ: -7.9, maxZ: -2.2 },
+  { id: 'wall-2f-cube-left', minX: 1.45, maxX: 2.15, minZ: -7.9, maxZ: -2.2 },
   // 7 upstairs desks (allow own agent to sit neatly inside their chair!)
   { id: 'desk-kenzaki', deskOwner: 'kenzaki', minX: -14.3, maxX: -12.5, minZ: -4.95, maxZ: -3.95 },
   { id: 'desk-sinsuke', deskOwner: 'sinsuke', minX: -9.5, maxX: -7.7, minZ: -4.95, maxZ: -3.95 },

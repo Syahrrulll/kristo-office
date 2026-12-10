@@ -204,29 +204,42 @@ export interface OfficeCatRig {
 
 export function buildLoungeAndTvZone(scene: THREE.Scene, lowPower = false): LoungeZoneHandles {
   const interactiveObjects: THREE.Object3D[] = [];
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2c2a29, roughness: 0.35, metalness: 0.72 });
-  const sofaFabric = new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 0.86 });
-  const cushionFabric = new THREE.MeshStandardMaterial({ color: 0x4b4640, roughness: 0.88 });
-  const pillowAmber = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78 });
-  const pillowSand = new THREE.MeshStandardMaterial({ color: 0xd6c7b2, roughness: 0.82 });
-  const throwMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.9 });
-  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.32, metalness: 0.78 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, roughness: 0.28, metalness: 0.82 });
+  const sofaFabric = new THREE.MeshStandardMaterial({ color: 0x222731, roughness: 0.8 });
+  const cushionFabric = new THREE.MeshStandardMaterial({ color: 0x2d3340, roughness: 0.84 });
+  const pillowAmber = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.78 });
+  const pillowSand = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.82 });
+  const throwMat = new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.86 });
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x151922, roughness: 0.3, metalness: 0.8 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xff453a, roughness: 0.28, metalness: 0.5 });
 
-  // --- Spacious Cozy Cinema Lounge Sofa (South-West of 23.0x15.6 Multi-Room Studio) ---
+  // --- Ref 1 Architectural Raised Lounge Island with Vivid Neon Crimson-Coral LED Under-Glow ---
   const loungeGroup = new THREE.Group();
   loungeGroup.position.set(-9.85, 0, 3.45);
   loungeGroup.rotation.y = Math.PI / 2;
   scene.add(loungeGroup);
 
-  // Soft warm lounge carpet beneath sofa & TV area
+  // Raised concrete/slate platform wrapped in glowing crimson-coral LED perimeter strip!
   const loungeRug = new THREE.Mesh(
-    new THREE.BoxGeometry(4.2, 0.018, 4.4),
-    new THREE.MeshStandardMaterial({ color: 0x221f1c, roughness: 0.94 })
+    new THREE.BoxGeometry(4.4, 0.075, 4.6),
+    new THREE.MeshStandardMaterial({ color: 0xcbd2de, roughness: 0.7 })
   );
-  loungeRug.position.set(0.15, 0.009, 1.45);
+  loungeRug.position.set(0.15, 0.038, 1.45);
   loungeRug.receiveShadow = true;
   loungeGroup.add(loungeRug);
+
+  const loungeLedMat = new THREE.MeshBasicMaterial({ color: 0xff453a });
+  const lLedN = new THREE.Mesh(new THREE.BoxGeometry(4.48, 0.032, 0.05), loungeLedMat);
+  lLedN.position.set(0.15, 0.025, 1.45 - 2.31);
+  loungeGroup.add(lLedN);
+  const lLedS = new THREE.Mesh(new THREE.BoxGeometry(4.48, 0.032, 0.05), loungeLedMat);
+  lLedS.position.set(0.15, 0.025, 1.45 + 2.31);
+  loungeGroup.add(lLedS);
+  const lLedW = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.032, 4.66), loungeLedMat);
+  lLedW.position.set(0.15 - 2.21, 0.025, 1.45);
+  loungeGroup.add(lLedW);
+  const lLedE = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.032, 4.66), loungeLedMat);
+  lLedE.position.set(0.15 + 2.21, 0.025, 1.45);
+  loungeGroup.add(lLedE);
 
   // Wide daybed sofa (2.75m wide — super roomy for sitting side-by-side or full lying down)
   const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.22, 1.02), sofaFabric);
@@ -276,29 +289,29 @@ export function buildLoungeAndTvZone(scene: THREE.Scene, lowPower = false): Loun
   pillow2.rotation.x = -0.15;
   loungeGroup.add(pillow2);
 
-  // Smoked Glass Coffee Table + TV Remote
+  // Frosted White Architectural Coffee Table + TV Remote (Ref 1 Exact Style!)
   const coffeeTable = new THREE.Mesh(
-    new THREE.BoxGeometry(1.35, 0.045, 0.66),
+    new THREE.BoxGeometry(1.38, 0.05, 0.72),
     lowPower
       ? new THREE.MeshStandardMaterial({
-          color: 0x262320,
-          roughness: 0.2,
+          color: 0xf1f5f9,
+          roughness: 0.16,
           transparent: true,
-          opacity: 0.84,
+          opacity: 0.9,
         })
       : new THREE.MeshPhysicalMaterial({
-          color: 0x262320,
-          roughness: 0.08,
+          color: 0xf1f5f9,
+          roughness: 0.06,
           clearcoat: 1.0,
           transparent: true,
-          opacity: 0.8,
+          opacity: 0.88,
         })
   );
-  coffeeTable.position.set(0, 0.36, 1.28);
+  coffeeTable.position.set(0, 0.38, 1.28);
   loungeGroup.add(coffeeTable);
 
-  const coffeeBase = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.34, 0.44), frameMat);
-  coffeeBase.position.set(0, 0.17, 1.28);
+  const coffeeBase = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.34, 0.48), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3 }));
+  coffeeBase.position.set(0, 0.19, 1.28);
   loungeGroup.add(coffeeBase);
 
   const tableRemote = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.018, 0.18), darkMetal);
@@ -427,10 +440,10 @@ export function buildCoffeeBarZone(scene: THREE.Scene, lowPower = false): Coffee
   scene.add(barGroup);
   interactiveObjects.push(barGroup);
 
-  const walnutMat = new THREE.MeshStandardMaterial({ color: 0x332821, roughness: 0.48, metalness: 0.1 });
-  const counterTopMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.24, metalness: 0.38 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.22, metalness: 0.86 });
-  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.32, metalness: 0.72 });
+  const walnutMat = new THREE.MeshStandardMaterial({ color: 0xc2935b, roughness: 0.44, metalness: 0.06 });
+  const counterTopMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.2, metalness: 0.1 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.2, metalness: 0.85 });
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.3, metalness: 0.78 });
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, roughness: 0.3, metalness: 0.8 });
 
   // Bar Counter Cabinet

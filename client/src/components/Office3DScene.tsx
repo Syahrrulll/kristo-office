@@ -190,7 +190,7 @@ const EXTRA_CAMERA_VIEWS = Object.fromEntries(
 ) as Record<ExtraAgentUsername, { pos: [number, number, number]; target: [number, number, number] }>;
 
 const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
-  overview: { pos: [10.5, 14.2, 29.5], target: [0.0, 3.2, 0.4] },
+  overview: { pos: [14.5, 17.5, 28.5], target: [0.0, 2.8, 0.4] },
   floor1: { pos: [4.0, 9.2, 20.5], target: [0.0, 1.1, 0.5] },
   floor2: { pos: [3.2, 11.4, 17.5], target: [0.0, 5.2, -2.6] },
   priz: { pos: [1.65, 2.35, 1.55], target: [0.0, 1.05, -1.25] },
@@ -1913,23 +1913,53 @@ export function Office3DScene({
       scene.add(rugLedSide);
     }
 
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e2532, roughness: 0.56, metalness: 0.08 });
+    // Ref 3 Signature: Crisp Architectural White/Light-Concrete Rear Wall & Cutaway South Perimeter Window Frame!
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xdce2ec, roughness: 0.62, metalness: 0.04 });
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(34.0, 4.25, 0.16), wallMat);
     backWall.position.set(0, 2.125, -7.92);
     backWall.receiveShadow = !isMobileGpu;
     scene.add(backWall);
 
-    // Instanced 1F Warm Oak Architectural Acoustic Slats
-    const slatMat = new THREE.MeshStandardMaterial({ color: 0xa67c52, roughness: 0.48, metalness: 0.06 });
+    // Crisp matte-black perimeter cutaway front sill & mullions on South-West & South-East (leaves X=-3.0..+3.0 entrance open!)
+    const frontCutMat = new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.34, metalness: 0.72 });
+    const frontGlassMat = new THREE.MeshStandardMaterial({
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.18,
+      roughness: 0.12,
+    });
+    for (const [fx, fw] of [
+      [-10.0, 14.0],
+      [10.0, 14.0],
+    ] as Array<[number, number]>) {
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(fw, 0.34, 0.16), frontCutMat);
+      sill.position.set(fx, 0.17, 9.92);
+      scene.add(sill);
+      const lowGlass = new THREE.Mesh(new THREE.BoxGeometry(fw, 0.62, 0.04), frontGlassMat);
+      lowGlass.position.set(fx, 0.65, 9.92);
+      scene.add(lowGlass);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(fw, 0.06, 0.12), frontCutMat);
+      cap.position.set(fx, 0.98, 9.92);
+      scene.add(cap);
+      const frontLed = new THREE.Mesh(
+        new THREE.BoxGeometry(fw - 0.2, 0.04, 0.05),
+        new THREE.MeshBasicMaterial({ color: 0xff453a })
+      );
+      frontLed.position.set(fx, 0.04, 10.02);
+      scene.add(frontLed);
+    }
+
+    // Instanced 1F Warm Oak Architectural Acoustic Slats on rear feature panels only
+    const slatMat = new THREE.MeshStandardMaterial({ color: 0xc2935b, roughness: 0.46, metalness: 0.06 });
     const slat1FXs: number[] = [];
-    for (let sx = -16.6; sx <= 16.6; sx += 0.28) {
-      if ((sx > -10.1 && sx < -6.7) || (sx > -2.4 && sx < 2.4)) continue;
+    for (let sx = -16.6; sx <= 16.6; sx += 0.34) {
+      if ((sx > -11.5 && sx < -5.8) || (sx > -3.2 && sx < 3.2) || (sx > 6.2 && sx < 11.2)) continue;
       slat1FXs.push(sx);
     }
-    const slat1FInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 3.9, 0.08), slatMat, slat1FXs.length);
+    const slat1FInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 3.85, 0.07), slatMat, slat1FXs.length);
     const s1Dummy = new THREE.Object3D();
     slat1FXs.forEach((sx, idx) => {
-      s1Dummy.position.set(sx, 2.0, -7.8);
+      s1Dummy.position.set(sx, 2.0, -7.81);
       s1Dummy.updateMatrix();
       slat1FInst.setMatrixAt(idx, s1Dummy.matrix);
     });

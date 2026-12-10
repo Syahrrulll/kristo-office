@@ -33,10 +33,10 @@ export function buildRichInteriorProps(
 ): RichInteriorPropsHandles {
   const interactiveObjects: THREE.Object3D[] = [];
 
-  const walnutMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.46, metalness: 0.1 });
-  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x221f1d, roughness: 0.32, metalness: 0.78 });
+  const walnutMat = new THREE.MeshStandardMaterial({ color: 0xc2935b, roughness: 0.46, metalness: 0.06 });
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x181c24, roughness: 0.3, metalness: 0.78 });
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, roughness: 0.28, metalness: 0.84 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.45 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.38 });
   const glassMat = lowPower
     ? new THREE.MeshStandardMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.3, roughness: 0.15 })
     : new THREE.MeshPhysicalMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.28, roughness: 0.08 });

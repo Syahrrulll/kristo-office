@@ -248,27 +248,79 @@ export function buildSecondFloor(scene: THREE.Scene, lowPower = false): SecondFl
   const pinkLedMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
 
   // =========================================================================
-  // 1. GRAND 2ND FLOOR DECK (34.0m x 10.6m: X -17..+17, Z -8.0..+2.6)
+  // 1. STEPPED MULTI-VOLUME 2ND FLOOR DECK (FUSING REF 1 CANTILEVERED GLASS CUBE + REF 2 SUITES!)
   // =========================================================================
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(34.0, 0.24, 10.6), floorMat);
-  slab.position.set(0, SECOND_FLOOR_Y - 0.12, -2.7);
-  slab.receiveShadow = !lowPower;
-  floor2Group.add(slab);
+  // Volume A: West & Center-Left Recessed Oak Mezzanine (X: -17.0 .. +1.8, Z: -8.0 .. +2.0)
+  const westSlab = new THREE.Mesh(new THREE.BoxGeometry(18.8, 0.26, 10.0), floorMat);
+  westSlab.position.set(-7.6, SECOND_FLOOR_Y - 0.13, -3.0);
+  westSlab.receiveShadow = !lowPower;
+  floor2Group.add(westSlab);
 
-  // Architectural matte-black front fascia beam + Ref 1 iconic Neon Crimson-Coral LED Strip!
-  const fascia = new THREE.Mesh(new THREE.BoxGeometry(34.08, 0.3, 0.18), trimMat);
-  fascia.position.set(0, SECOND_FLOOR_Y - 0.12, 2.62);
-  floor2Group.add(fascia);
+  // Volume B: REF 1 ICONIC PROTRUDING CANTILEVERED GLASS-CUBE STUDIO POD (X: +1.8 .. +10.2, Z: -8.0 .. +4.6 — juts 2.6m forward!)
+  const whiteConcreteMat = new THREE.MeshStandardMaterial({ color: 0xeaf0f6, roughness: 0.44, metalness: 0.04 });
+  const cubeSlab = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.28, 12.6), whiteConcreteMat);
+  cubeSlab.position.set(6.0, SECOND_FLOOR_Y - 0.14, -1.7);
+  cubeSlab.receiveShadow = !lowPower;
+  floor2Group.add(cubeSlab);
 
-  const neonFrontRibbon = new THREE.Mesh(new THREE.BoxGeometry(34.02, 0.055, 0.2), neonRedLedMat);
-  neonFrontRibbon.position.set(0, SECOND_FLOOR_Y - 0.13, 2.63);
-  floor2Group.add(neonFrontRibbon);
+  // Volume C: East Oak Amphitheater Terrace (X: +10.2 .. +17.0, Z: -8.0 .. +2.6)
+  const eastSlab = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.26, 10.6), floorMat);
+  eastSlab.position.set(13.6, SECOND_FLOOR_Y - 0.13, -2.7);
+  eastSlab.receiveShadow = !lowPower;
+  floor2Group.add(eastSlab);
 
-  const underGlow = new THREE.Mesh(new THREE.BoxGeometry(33.4, 0.028, 0.05), neonRedLedMat);
-  underGlow.position.set(0, SECOND_FLOOR_Y - 0.27, 2.62);
-  floor2Group.add(underGlow);
+  // Ref 1 Signature Vivid Glowing Neon Crimson-Coral LED Fascia tracing ALL stepped mezzanine front edges!
+  const addFasciaWithNeon = (cx: number, cz: number, w: number, alongZ = false) => {
+    const beam = new THREE.Mesh(
+      alongZ ? new THREE.BoxGeometry(0.18, 0.3, w) : new THREE.BoxGeometry(w, 0.3, 0.18),
+      trimMat
+    );
+    beam.position.set(cx, SECOND_FLOOR_Y - 0.13, cz);
+    floor2Group.add(beam);
 
-  // Ref 1 Signature: 3 Glossy Wall-Mounted Atrium Display Screens on Center Mezzanine Fascia!
+    const led = new THREE.Mesh(
+      alongZ ? new THREE.BoxGeometry(0.22, 0.07, w) : new THREE.BoxGeometry(w, 0.07, 0.22),
+      neonRedLedMat
+    );
+    led.position.set(cx, SECOND_FLOOR_Y - 0.14, cz);
+    floor2Group.add(led);
+  };
+  addFasciaWithNeon(-7.6, 2.02, 18.88, false);   // West recessed front
+  addFasciaWithNeon(1.82, 3.3, 2.64, true);      // Cantilevered cube left step
+  addFasciaWithNeon(6.0, 4.62, 8.48, false);     // Cantilevered cube bold jutting front!
+  addFasciaWithNeon(10.18, 3.6, 2.04, true);     // Cantilevered cube right step
+  addFasciaWithNeon(13.6, 2.62, 6.88, false);    // East amphitheater terrace front
+
+  // Ref 1 Signature Matte-Black Aluminum Glass-Grid Curtain Enclosure around the Protruding Glass Cube (X: 1.8..10.2, Z: 2.0..4.6)!
+  const cubeH = 3.72;
+  const addGlassGridWall = (cx: number, cz: number, len: number, alongZ: boolean, cols: number) => {
+    const g = new THREE.Group();
+    g.position.set(cx, SECOND_FLOOR_Y, cz);
+    if (alongZ) g.rotation.y = Math.PI / 2;
+    floor2Group.add(g);
+
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(len, cubeH, 0.04), glassMat);
+    pane.position.y = cubeH / 2;
+    g.add(pane);
+
+    // Top, middle transom, and bottom matte-black steel rails
+    for (const ry of [0.06, cubeH * 0.52, cubeH - 0.06]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(len + 0.08, 0.11, 0.12), trimMat);
+      rail.position.y = ry;
+      g.add(rail);
+    }
+    for (let ci = 0; ci <= cols; ci++) {
+      const px = -len / 2 + (ci / cols) * len;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, cubeH, 0.12), trimMat);
+      post.position.set(px, cubeH / 2, 0);
+      g.add(post);
+    }
+  };
+  addGlassGridWall(6.0, 4.56, 8.4, false, 4);   // Cantilevered Cube South Glass Facade
+  addGlassGridWall(1.84, 3.28, 2.56, true, 2);  // Cantilevered Cube West Glass Facade
+  addGlassGridWall(10.16, 3.58, 1.96, true, 1); // Cantilevered Cube East Glass Facade
+
+  // Ref 1 Signature: 3 Large Glossy Black Atrium Display Screens mounted across the Protruding Glass Cube's South Facade!
   const makeAtriumScreen = (label: string, accent: string) => {
     const c = document.createElement('canvas');
     c.width = 256;
@@ -292,20 +344,33 @@ export function buildSecondFloor(scene: THREE.Scene, lowPower = false): SecondFl
     return new THREE.MeshBasicMaterial({ map: tex });
   };
   const screenConfigs: Array<[number, string, string]> = [
-    [-2.05, 'LIVE METRICS', '#ff453a'],
-    [0.0, 'KRISTO AI HQ', '#13aff0'],
-    [2.05, 'DEPLOY STATUS', '#34d399'],
+    [3.85, 'LIVE METRICS', '#ff453a'],
+    [6.0, 'KRISTO AI HQ', '#13aff0'],
+    [8.15, 'DEPLOY STATUS', '#34d399'],
   ];
   for (const [sx, slabel, scol] of screenConfigs) {
-    const scrFrame = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.02, 0.08), trimMat);
-    scrFrame.position.set(sx, SECOND_FLOOR_Y + 0.56, 2.72);
+    const scrFrame = new THREE.Mesh(new THREE.BoxGeometry(1.88, 1.12, 0.1), trimMat);
+    scrFrame.position.set(sx, SECOND_FLOOR_Y + 0.92, 4.68);
     floor2Group.add(scrFrame);
-    const scrFace = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 0.9), makeAtriumScreen(slabel, scol));
-    scrFace.position.set(sx, SECOND_FLOOR_Y + 0.56, 2.765);
+    const scrFace = new THREE.Mesh(new THREE.PlaneGeometry(1.74, 0.98), makeAtriumScreen(slabel, scol));
+    scrFace.position.set(sx, SECOND_FLOOR_Y + 0.92, 4.74);
     floor2Group.add(scrFace);
   }
 
-  // Ref 2 Signature: Bold Luminous Fascia Wall Lettering ("WORKING TOGETHER · KRISTO HQ") over East Wing!
+  // Ref 1 Signature: 2 Vivid Glowing Neon-Red Wall Monitors INSIDE the White Glass Cube Studio Pod!
+  for (const rx of [4.3, 7.6]) {
+    const redMonFrame = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.08, 0.08), trimMat);
+    redMonFrame.position.set(rx, SECOND_FLOOR_Y + 2.28, -7.73);
+    floor2Group.add(redMonFrame);
+    const redMonScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.62, 0.96),
+      new THREE.MeshBasicMaterial({ color: 0xff3b30 })
+    );
+    redMonScreen.position.set(rx, SECOND_FLOOR_Y + 2.28, -7.68);
+    floor2Group.add(redMonScreen);
+  }
+
+  // Ref 2 Signature: Bold Luminous Fascia Wall Lettering ("WORKING TOGETHER IS THE WAY") over East Wing!
   const motoCanvas = document.createElement('canvas');
   motoCanvas.width = 768;
   motoCanvas.height = 140;
@@ -323,37 +388,39 @@ export function buildSecondFloor(scene: THREE.Scene, lowPower = false): SecondFl
   }
   const motoTex = new THREE.CanvasTexture(motoCanvas);
   motoTex.colorSpace = THREE.SRGBColorSpace;
-  const motoBand = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.92, 0.12), new THREE.MeshStandardMaterial({ color: 0x1b283f, roughness: 0.55 }));
-  motoBand.position.set(9.2, SECOND_FLOOR_Y + 0.48, 2.62);
+  const motoBand = new THREE.Mesh(
+    new THREE.BoxGeometry(6.1, 0.96, 0.14),
+    new THREE.MeshStandardMaterial({ color: 0x1b283f, roughness: 0.55 })
+  );
+  motoBand.position.set(13.6, SECOND_FLOOR_Y + 0.5, 2.66);
   floor2Group.add(motoBand);
-  const motoMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 0.84), new THREE.MeshBasicMaterial({ map: motoTex }));
-  motoMesh.position.set(9.2, SECOND_FLOOR_Y + 0.48, 2.69);
+  const motoMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.9, 0.88), new THREE.MeshBasicMaterial({ map: motoTex }));
+  motoMesh.position.set(13.6, SECOND_FLOOR_Y + 0.5, 2.74);
   floor2Group.add(motoMesh);
 
-  // Slim structural steel columns supporting spacious mezzanine along Z = +2.45 (clear of doorways)
-  for (const px of [-16.8, -11.5, -5.8, 5.8, 11.5, 16.8]) {
-    const col = new THREE.Mesh(new THREE.BoxGeometry(0.16, SECOND_FLOOR_Y, 0.16), trimMat);
-    col.position.set(px, SECOND_FLOOR_Y / 2, 2.45);
+  // Structural matte-black architectural columns supporting the stepped mezzanine & cantilevered glass cube!
+  for (const [px, pz] of [
+    [-16.8, 1.9],
+    [-11.2, 1.9],
+    [-5.8, 1.9],
+    [1.85, 4.45],
+    [6.0, 4.45],
+    [10.15, 4.45],
+    [16.8, 2.45],
+  ] as Array<[number, number]>) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.18, SECOND_FLOOR_Y, 0.18), trimMat);
+    col.position.set(px, SECOND_FLOOR_Y / 2, pz);
     col.castShadow = !lowPower;
     floor2Group.add(col);
   }
 
-  // --- Frameless Glass Atrium Railing along 2F Front (opening at X: 12.6..16.2 for Grand Amphitheater Stairs) ---
-  const railSegments: Array<{ x1: number; x2: number }> = [
-    { x1: -16.85, x2: 12.55 },
-    { x1: 16.25, x2: 16.85 },
-  ];
-  for (const seg of railSegments) {
-    const len = seg.x2 - seg.x1;
-    const cx = (seg.x1 + seg.x2) / 2;
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(len, 0.96, 0.035), glassMat);
-    glass.position.set(cx, SECOND_FLOOR_Y + 0.48, 2.56);
-    floor2Group.add(glass);
-
-    const handrail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.055, 0.075), trimMat);
-    handrail.position.set(cx, SECOND_FLOOR_Y + 0.98, 2.56);
-    floor2Group.add(handrail);
-  }
+  // --- Matte-Black Framed Glass Atrium Railing along Recessed West 2F Front (X: -16.85 .. +1.75) ---
+  const westRailGlass = new THREE.Mesh(new THREE.BoxGeometry(18.6, 0.96, 0.035), glassMat);
+  westRailGlass.position.set(-7.55, SECOND_FLOOR_Y + 0.48, 1.96);
+  floor2Group.add(westRailGlass);
+  const westHandrail = new THREE.Mesh(new THREE.BoxGeometry(18.65, 0.06, 0.08), trimMat);
+  westHandrail.position.set(-7.55, SECOND_FLOOR_Y + 0.98, 1.96);
+  floor2Group.add(westHandrail);
 
   // =========================================================================
   // 2. REF 2 ICONIC GRAND AMPHITHEATER BLEACHER STAIRS + TALL WALNUT BOOKSHELF WALL (X = 12.4..16.2)
@@ -430,22 +497,73 @@ export function buildSecondFloor(scene: THREE.Scene, lowPower = false): SecondFl
   backWall2F.receiveShadow = !lowPower;
   floor2Group.add(backWall2F);
 
-  // Ref 2 Color-Blocked Architectural Suite Feature Walls (Midnight Navy / Sage Green / Terracotta Coral / Obsidian)
+  // Ref 2 Color-Blocked Architectural Suite Feature Walls + Solid Cutaway Room Dividers!
   const suitePanels: Array<{ x: number; w: number; color: number }> = [
-    { x: -13.8, w: 6.2, color: 0x22324d }, // Deep Architectural Navy (Kenzaki)
-    { x: -8.3, w: 4.8, color: 0x2f5e4e },  // Sage Forest Green (Sinsuke)
-    { x: 0.0, w: 11.4, color: 0xb25435 },  // Warm Terracotta Coral (Creative Studio: Kachina, Sayu, Amane)
-    { x: 11.4, w: 11.0, color: 0x1e293b }, // Matte Obsidian Tech Slate (Astrez & Morry)
+    { x: -14.1, w: 5.8, color: 0x223454 }, // Suite 1: Deep Architectural Navy (Kenzaki)
+    { x: -8.5, w: 5.4, color: 0x3b6e57 },  // Suite 2: Sage Forest Green Presentation Room (Sinsuke)
+    { x: -2.0, w: 7.6, color: 0xc45c38 },  // Suite 3: Warm Terracotta Coral Creative Pod (Kachina & Sayu)
+    { x: 6.0, w: 8.4, color: 0xf1f5f9 },   // Suite 4: Ref 1 Luminous White Cantilevered Glass Cube! (Amane & Astrez)
+    { x: 13.6, w: 6.8, color: 0x1e2c44 },  // Suite 5: East Midnight-Navy Server & Terrace (Morry)
   ];
   for (const sp of suitePanels) {
     const panel = new THREE.Mesh(
-      new THREE.BoxGeometry(sp.w, 3.85, 0.06),
-      new THREE.MeshStandardMaterial({ color: sp.color, roughness: 0.68, metalness: 0.06 })
+      new THREE.BoxGeometry(sp.w, 3.85, 0.08),
+      new THREE.MeshStandardMaterial({ color: sp.color, roughness: 0.62, metalness: 0.05 })
     );
     panel.position.set(sp.x, SECOND_FLOOR_Y + 1.98, -7.81);
     panel.receiveShadow = !lowPower;
     floor2Group.add(panel);
   }
+
+  // Ref 2 Solid Colored Cutaway Interior Room Dividers (Navy/Sage wall at X=-11.2, Sage/Terracotta wall at X=-5.8, Terracotta/White wall at X=+1.8!)
+  const addSolidSuiteDivider = (dx: number, colorLeft: number, colorRight: number) => {
+    const dWall = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 3.7, 5.4),
+      new THREE.MeshStandardMaterial({ color: colorLeft, roughness: 0.65 })
+    );
+    dWall.position.set(dx, SECOND_FLOOR_Y + 1.85, -5.15);
+    dWall.castShadow = !lowPower;
+    floor2Group.add(dWall);
+
+    const rightFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.36, 3.66),
+      new THREE.MeshStandardMaterial({ color: colorRight, roughness: 0.65 })
+    );
+    rightFace.rotation.y = Math.PI / 2;
+    rightFace.position.set(dx + 0.095, SECOND_FLOOR_Y + 1.85, -5.15);
+    floor2Group.add(rightFace);
+
+    const wallCap = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 5.46), trimMat);
+    wallCap.position.set(dx, SECOND_FLOOR_Y + 3.72, -5.15);
+    floor2Group.add(wallCap);
+  };
+  addSolidSuiteDivider(-11.2, 0x223454, 0x3b6e57);
+  addSolidSuiteDivider(-5.8, 0x3b6e57, 0xc45c38);
+  addSolidSuiteDivider(1.8, 0xc45c38, 0xf1f5f9);
+
+  // Ref 2 Sage Auditorium Giant White Presentation Screen + Mini Auditorium Seating Chairs (X: -10.8 .. -6.2)
+  const presScreen = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 1.55, 2.95),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, emissive: 0xffffff, emissiveIntensity: 0.22 })
+  );
+  presScreen.position.set(-5.94, SECOND_FLOOR_Y + 1.95, -5.0);
+  floor2Group.add(presScreen);
+  const presChairMat = new THREE.MeshStandardMaterial({ color: 0xc45c38, roughness: 0.72 });
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 3; col++) {
+      const ch = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.38), presChairMat);
+      ch.position.set(-10.1 + row * 1.15, SECOND_FLOOR_Y + 0.28, -2.75 + col * 0.72);
+      floor2Group.add(ch);
+    }
+  }
+
+  // Ref 2 Terracotta Suite White Magnetic Presentation Board on dividing wall
+  const terraBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 1.45, 2.45),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 })
+  );
+  terraBoard.position.set(-5.66, SECOND_FLOOR_Y + 1.9, -4.9);
+  floor2Group.add(terraBoard);
 
   // Ref 2 Glowing Motivational Studio Wall Signs ("DO IT NOW!" & "THINK OUT OF THE BOX")
   const addWallPoster = (px: number, text1: string, text2: string, bgHex: string) => {
@@ -472,39 +590,24 @@ export function buildSecondFloor(scene: THREE.Scene, lowPower = false): SecondFl
       new THREE.PlaneGeometry(1.45, 1.08),
       new THREE.MeshBasicMaterial({ map: ptex })
     );
-    poster.position.set(px, SECOND_FLOOR_Y + 2.35, -7.75);
+    poster.position.set(px, SECOND_FLOOR_Y + 2.35, -7.72);
     floor2Group.add(poster);
   };
-  addWallPoster(-14.6, 'DO IT', 'NOW!', '#c25938');
-  addWallPoster(4.85, 'THINK OUT', 'OF THE BOX', '#1e2c44');
+  addWallPoster(-14.4, 'DO IT', 'NOW!', '#c25938');
+  addWallPoster(-2.0, 'THINK OUT', 'OF THE BOX', '#1e2c44');
+  void skylineTex;
+  void addGlassPartition2F;
 
-  // Subtle panoramic twilight accent windows flanking rear suites
-  for (const wx of [-10.85, 10.85]) {
-    const winSky = new THREE.Mesh(
-      new THREE.PlaneGeometry(5.6, 2.15),
-      new THREE.MeshBasicMaterial({ map: skylineTex })
-    );
-    winSky.position.set(wx, SECOND_FLOOR_Y + 2.1, -7.76);
-    floor2Group.add(winSky);
-
-    const winFrame = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(5.7, 2.25, 0.08)),
-      new THREE.LineBasicMaterial({ color: 0x13aff0, transparent: true, opacity: 0.55 })
-    );
-    winFrame.position.set(wx, SECOND_FLOOR_Y + 2.1, -7.73);
-    floor2Group.add(winFrame);
-  }
-
-  // Center Neon Studio Sign
+  // Center Studio Header Sign inside Terracotta/Glass Transition
   const signTex = createNeonSignTexture(
-    'KRISTO OFFICE · GRAND HQ LT. 2',
-    'AI RESEARCH · CREATIVE & SOCIAL · SERVER OPS · 11 LIVE AGENTS'
+    'KRISTO GRAND HQ · LT. 2',
+    'AI RESEARCH · AUDITORIUM · GLASS STUDIO · SERVER OPS'
   );
   const signMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(5.6, 1.08),
+    new THREE.PlaneGeometry(4.8, 0.92),
     new THREE.MeshBasicMaterial({ map: signTex })
   );
-  signMesh.position.set(0, SECOND_FLOOR_Y + 2.25, -7.75);
+  signMesh.position.set(13.6, SECOND_FLOOR_Y + 2.45, -7.72);
   floor2Group.add(signMesh);
 
   // Sleek Architectural Open Roofline Cornice Frame (gives crisp grand 2-story silhouette without blocking view!)
@@ -546,17 +649,12 @@ export function buildSecondFloor(scene: THREE.Scene, lowPower = false): SecondFl
   floor1WingsGroup.add(topBeamRight);
 
   // =========================================================================
-  // 4. 2ND FLOOR 3 GRAND GLASS SUITES + FURNITURE + LINEAR PENDANTS
+  // 4. 2ND FLOOR SLEEK ZONE CARPETS, LINEAR PENDANTS & MODERN CHARCOAL LOUNGE
   // =========================================================================
-  // Smoked-glass partitions (X = -5.8 & +5.8, Z: -7.8..-2.2 -> leaves wide 4.6m open promenade south!)
-  addGlassPartition2F(floor2Group, -5.8, -5.0, 5.6, 3.7, true, 0xff453a, lowPower);
-  addGlassPartition2F(floor2Group, 5.8, -5.0, 5.6, 3.7, true, 0x13aff0, lowPower);
-
-  // Spacious slate/charcoal zone rugs contrasting against the warm oak 2F deck
   const rugs = [
-    { x: -11.3, z: -4.4, w: 9.8, d: 5.8, color: 0x26344a }, // West Navy/Sage Research Suite
-    { x: 0.0, z: -4.2, w: 10.6, d: 6.2, color: 0x3b2c2a },  // Center Warm Terracotta Creative Suite
-    { x: 11.3, z: -4.4, w: 9.8, d: 5.8, color: 0x1e2c38 },  // East Obsidian Server & Media Vault
+    { x: -14.0, z: -4.6, w: 4.8, d: 5.2, color: 0x2c3d59 }, // West Navy Research Suite
+    { x: -2.0, z: -4.4, w: 6.4, d: 5.4, color: 0xd6d3d1 },  // Center Terracotta Light Stone Rug
+    { x: 6.0, z: -3.2, w: 7.4, d: 6.8, color: 0xdce4ee },   // Glass Cube Crisp White-Slate Carpet
   ];
   for (const r of rugs) {
     const rug = new THREE.Mesh(
@@ -603,23 +701,23 @@ export function buildSecondFloor(scene: THREE.Scene, lowPower = false): SecondFl
   }
   floor2Group.add(shelf2F);
 
-  // Center Suite Executive Lounge Sofa + Glass Coffee Table (Z = +1.15, facing north!)
-  const sofaMat = new THREE.MeshStandardMaterial({ color: 0x3a322d, roughness: 0.82 });
-  const cushionMat = new THREE.MeshStandardMaterial({ color: 0xd99b44, roughness: 0.78 });
-  const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.38, 0.88), sofaMat);
-  sofaBase.position.set(0, SECOND_FLOOR_Y + 0.19, 1.15);
+  // Center Suite Modern Matte-Charcoal Lounge Sofa + White Coffee Table (Ref 1 Style!)
+  const sofaMat = new THREE.MeshStandardMaterial({ color: 0x222731, roughness: 0.8 });
+  const cushionMat = new THREE.MeshStandardMaterial({ color: 0xc45c38, roughness: 0.78 });
+  const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.38, 0.88), sofaMat);
+  sofaBase.position.set(-1.6, SECOND_FLOOR_Y + 0.19, 0.85);
   sofaBase.castShadow = !lowPower;
   floor2Group.add(sofaBase);
-  const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.52, 0.16), sofaMat);
-  sofaBack.position.set(0, SECOND_FLOOR_Y + 0.56, 1.54);
+  const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.52, 0.16), sofaMat);
+  sofaBack.position.set(-1.6, SECOND_FLOOR_Y + 0.56, 1.24);
   floor2Group.add(sofaBack);
-  for (const px of [-1.15, 0, 1.15]) {
-    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.32, 0.18), cushionMat);
-    pillow.position.set(px, SECOND_FLOOR_Y + 0.52, 1.34);
+  for (const px of [-2.6, -1.6, -0.6]) {
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.18), cushionMat);
+    pillow.position.set(px, SECOND_FLOOR_Y + 0.52, 1.04);
     floor2Group.add(pillow);
   }
-  const coffeeTbl = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.055, 0.68), glassMat);
-  coffeeTbl.position.set(0, SECOND_FLOOR_Y + 0.36, 0.08);
+  const coffeeTbl = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.055, 0.65), whiteConcreteMat);
+  coffeeTbl.position.set(-1.6, SECOND_FLOOR_Y + 0.36, -0.15);
   floor2Group.add(coffeeTbl);
 
   // East Suite Server Vault Racks (Astrez & Morry — Interactive!)
@@ -628,16 +726,16 @@ export function buildSecondFloor(scene: THREE.Scene, lowPower = false): SecondFl
   addServerRack(floor2Group, 15.8, SECOND_FLOOR_Y, -3.4, lowPower, eastServerLeds, interactiveObjects);
 
   // =========================================================================
-  // 5. 1ST FLOOR WEST & EAST WINGS (Always visible in L1 cutaway!)
+  // 5. 1ST FLOOR WEST & EAST WINGS — CRISP SLATE-BLUE CARPET ZONES & MODERN SOFAS (Ref 3 Style!)
   // =========================================================================
   const westRug = new THREE.Mesh(
-    new THREE.BoxGeometry(4.2, 0.018, 10.6),
-    new THREE.MeshStandardMaterial({ color: 0x26211d, roughness: 0.92 })
+    new THREE.BoxGeometry(4.4, 0.022, 10.6),
+    new THREE.MeshStandardMaterial({ color: 0x384b63, roughness: 0.9 })
   );
-  westRug.position.set(-14.2, 0.009, 0.6);
+  westRug.position.set(-14.2, 0.011, 0.6);
   floor1WingsGroup.add(westRug);
 
-  // Reading Sofa in West Wing overlooking skyline
+  // Sleek Matte-Charcoal Reading Sofa in West Wing
   const wSofa = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.4, 2.3), sofaMat);
   wSofa.position.set(-13.8, 0.2, 4.2);
   floor1WingsGroup.add(wSofa);
@@ -645,13 +743,16 @@ export function buildSecondFloor(scene: THREE.Scene, lowPower = false): SecondFl
   wSofaBack.position.set(-13.45, 0.55, 4.2);
   floor1WingsGroup.add(wSofaBack);
 
-  // East Wing Grand Stair Lobby Rug + Visitor Lounge Sofa
+  // East Wing Grand Amphitheater Stair Lobby Platform (Slate-Blue Carpet + Glowing Crimson LED Trim!)
   const eastRug = new THREE.Mesh(
-    new THREE.BoxGeometry(4.0, 0.018, 6.2),
-    new THREE.MeshStandardMaterial({ color: 0x29201c, roughness: 0.92 })
+    new THREE.BoxGeometry(4.4, 0.025, 6.2),
+    new THREE.MeshStandardMaterial({ color: 0x384b63, roughness: 0.9 })
   );
-  eastRug.position.set(14.2, 0.009, 6.4);
+  eastRug.position.set(14.2, 0.012, 6.4);
   floor1WingsGroup.add(eastRug);
+  const eastLedEdge = new THREE.Mesh(new THREE.BoxGeometry(4.46, 0.032, 0.05), neonRedLedMat);
+  eastLedEdge.position.set(14.2, 0.02, 9.52);
+  floor1WingsGroup.add(eastLedEdge);
 
   const lobbySofa = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.38, 0.84), sofaMat);
   lobbySofa.position.set(14.3, 0.19, 8.6);
